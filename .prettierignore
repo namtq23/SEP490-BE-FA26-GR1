@@ -1,0 +1,8 @@
+dist
+node_modules
+coverage
+db
+src/db/generated
+package-lock.json
+# Spec & dữ liệu task (viết bằng BMAD / sinh từ script) — không ép định dạng
+docs/specs

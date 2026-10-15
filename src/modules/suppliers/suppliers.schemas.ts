@@ -1,0 +1,85 @@
+import { ServiceCategorySchema } from '../../docs/common.schemas.js';
+import { z } from '../../docs/zod.js';
+import { PaginationQuerySchema, paginatedSchema } from '../../shared/http/pagination.js';
+
+export const SupplierStatusSchema = z.enum(['ACTIVE', 'INACTIVE']).openapi('SupplierStatus');
+
+export const SupplierSchema = z
+  .object({
+    id: z.number().int(),
+    code: z.string(),
+    name: z.string(),
+    chineseName: z.string().nullable(),
+    serviceCategory: ServiceCategorySchema,
+    taxCode: z.string().nullable(),
+    address: z.string().nullable(),
+    status: SupplierStatusSchema,
+  })
+  .openapi('Supplier');
+
+export const SupplierContactSchema = z
+  .object({
+    id: z.number().int(),
+    supplierId: z.number().int(),
+    name: z.string(),
+    position: z.string().nullable(),
+    phone: z.string().nullable(),
+    email: z.string().nullable(),
+    zaloWechat: z.string().nullable(),
+    isPrimary: z.boolean(),
+  })
+  .openapi('SupplierContact');
+
+export const SupplierDetailSchema = SupplierSchema.extend({
+  contacts: z.array(SupplierContactSchema),
+}).openapi('SupplierDetail');
+
+export const SupplierListQuerySchema = PaginationQuerySchema.extend({
+  serviceCategory: ServiceCategorySchema.optional(),
+  status: SupplierStatusSchema.optional(),
+  search: z.string().trim().min(1).optional().openapi({ description: 'Tìm theo mã, tên, tên tiếng Trung' }),
+});
+export type SupplierListQuery = z.output<typeof SupplierListQuerySchema>;
+export const SupplierPageSchema = paginatedSchema(SupplierSchema, 'SupplierPage');
+
+const text = (max: number) => z.string().trim().max(max).nullish();
+
+export const CreateSupplierBodySchema = z
+  .object({
+    code: z.string().trim().min(1).max(50).openapi({ example: 'NCC-KS-001' }),
+    name: z.string().trim().min(1).max(255).openapi({ example: 'Khách sạn Biển Xanh' }),
+    chineseName: text(255),
+    serviceCategory: ServiceCategorySchema,
+    taxCode: text(50),
+    address: text(255),
+  })
+  .openapi('CreateSupplierBody');
+export type CreateSupplierBody = z.output<typeof CreateSupplierBodySchema>;
+
+// Loại dịch vụ không đổi được sau khi tạo (dịch vụ con đã gắn theo loại).
+export const UpdateSupplierBodySchema = CreateSupplierBodySchema.omit({ serviceCategory: true })
+  .partial()
+  .openapi('UpdateSupplierBody');
+export type UpdateSupplierBody = z.output<typeof UpdateSupplierBodySchema>;
+
+export const ContactParamsSchema = z.object({
+  id: z.coerce.number().int().positive(),
+  contactId: z.coerce.number().int().positive(),
+});
+
+export const CreateContactBodySchema = z
+  .object({
+    name: z.string().trim().min(1).max(100).openapi({ example: 'Chị Hoa' }),
+    position: text(100),
+    phone: text(30),
+    email: z.email().max(255).nullish(),
+    zaloWechat: text(100),
+    isPrimary: z.boolean().default(false),
+  })
+  .openapi('CreateSupplierContactBody');
+export type CreateContactBody = z.output<typeof CreateContactBodySchema>;
+
+export const UpdateContactBodySchema = CreateContactBodySchema.partial()
+  .extend({ isPrimary: z.boolean().optional() })
+  .openapi('UpdateSupplierContactBody');
+export type UpdateContactBody = z.output<typeof UpdateContactBodySchema>;

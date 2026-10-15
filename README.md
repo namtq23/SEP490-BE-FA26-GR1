@@ -1,0 +1,205 @@
+# BBK Travel ERP — API (erp-travel-api)
+
+Backend cho ERP báo giá tour BBK Travel: **Node.js 22 + Express 5 + TypeScript (ESM, strict) + Kysely + PostgreSQL 16**.
+Không dùng framework DI/decorator: mỗi module là vài file TypeScript thuần, nối với nhau bằng hàm factory.
+
+- Schema DB là **hợp đồng gốc**: `db/init/00_init.sql` (schema `bbk_travel`). Không thiết kế lại DB trong repo này.
+- Quy tắc nghiệp vụ quan trọng nằm trong DB (trigger, function). API gọi chúng và trả lỗi tiếng Việt của DB về client.
+- Không có luồng duyệt: Sale toàn quyền trên báo giá; giá nhập sai được ẩn bằng `is_active = false`; mọi thay đổi ghi `audit_log`.
+
+## Specs & task (đọc trước khi code)
+
+- Yêu cầu từng task: [docs/specs/README.md](docs/specs/README.md) — 16 spec `BE-*`, quy ước ở [docs/specs/be/CONVENTIONS.md](docs/specs/be/CONVENTIONS.md), chi tiết task ở `docs/specs/be/tasks/*.json`, bảng chia việc [docs/specs/be/BBK-Travel-BE-Tasks.xlsx](docs/specs/be/BBK-Travel-BE-Tasks.xlsx).
+- Dùng AI agent (Claude Code, Codex, Cursor…): hướng dẫn cho agent ở [AGENTS.md](AGENTS.md) (`CLAUDE.md` nạp file này). Chỉ cần nói "làm task BE-XXX-NN".
+
+## Chạy nhanh (Docker)
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+- Swagger UI: http://localhost:3000/docs — JSON: http://localhost:3000/docs-json
+- Health: http://localhost:3000/health
+- Tài khoản dev (mật khẩu chung `Dev@123456`, chỉ dùng cho dev):
+
+| Đăng nhập (mã hoặc email)      | Vai trò         |
+| ------------------------------ | --------------- |
+| `QT-ADMIN` / `admin@bbk.local` | QUAN_TRI + SALE |
+| `SALE-01` / `sale01@bbk.local` | SALE            |
+
+Trong Swagger: gọi `POST /api/v1/auth/login` → copy `accessToken` → bấm **Authorize**.
+
+Postgres được map ra cổng host **5433** (đổi bằng `DB_HOST_PORT`) để không đụng Postgres khác trên máy.
+
+### Dữ liệu DEMO (tuỳ chọn)
+
+```bash
+docker compose --profile demo run --rm seed-demo
+```
+
+Nạp `db/demo/02_seed_demo.sql` (NCC, giá, tour 3 ngày, báo giá `DEMO-RP3-Q001` có 2 phương án, dự toán). Chạy lại an toàn. Tài khoản DEMO bị `LOCKED`, không đăng nhập được.
+
+### Reset database
+
+Script trong `db/init/` **chỉ chạy khi volume rỗng** (lần `up` đầu tiên). Muốn chạy lại từ đầu:
+
+```bash
+docker compose down -v      # xoá container + volume db-data
+docker compose up --build
+```
+
+### Hot reload trong Docker
+
+```bash
+docker compose --profile dev up db api-dev     # tsx watch, mount ./src, cổng 3001
+```
+
+## Chạy không cần Docker cho API
+
+Cần Node 22 (`nvm use`) và một Postgres có schema `bbk_travel` (cách đơn giản nhất: `docker compose up -d db`).
+
+```bash
+npm install
+cp .env.example .env        # DATABASE_URL trỏ localhost:5433
+npm run dev                 # http://localhost:3000/docs
+```
+
+## Scripts
+
+| Lệnh                     | Việc                                                                 |
+| ------------------------ | -------------------------------------------------------------------- |
+| `npm run dev`            | Chạy dev (tsx watch, log đẹp)                                        |
+| `npm run build`          | Biên dịch `src` → `dist` (tsc)                                       |
+| `npm start`              | Chạy bản build (`node dist/server.js`)                               |
+| `npm run lint`           | ESLint (flat config + typescript-eslint)                             |
+| `npm run format`         | Prettier ghi đè; `format:check` chỉ kiểm tra                         |
+| `npm run typecheck`      | `tsc --noEmit`                                                       |
+| `npm test`               | Unit test (Vitest, không cần DB)                                     |
+| `npm run test:e2e`       | E2E qua HTTP với DB thật (`docker compose up -d db` trước)           |
+| `npm run db:types`       | Sinh lại `src/db/generated/db.d.ts` từ DB đang chạy (kysely-codegen) |
+| `npm run db:types:check` | Kiểm tra type đã khớp DB chưa                                        |
+| `npm run check`          | lint + format:check + typecheck + unit test (chạy trước khi mở PR)   |
+
+## Cấu trúc thư mục
+
+```
+erp-travel-api/
+├─ db/
+│  ├─ init/            00_init.sql (schema), 01_permissions.sql (quyền + 5 vai trò + bộ phận), 02_dev_users.sql
+│  └─ demo/            02_seed_demo.sql (profile "demo")
+├─ src/
+│  ├─ server.ts        khởi động + graceful shutdown (đóng HTTP server rồi pool pg)
+│  ├─ app.ts           createApp(ctx): middleware, router các module, /docs, error handler (dùng cho supertest)
+│  ├─ app-context.ts   AppContext { env, db, runInTx, logger } — truyền tay vào module
+│  ├─ config/env.ts    biến môi trường, validate bằng zod
+│  ├─ db/              Kysely + pool, withTransaction/TxRunner, generated/db.d.ts (sinh tự động, commit)
+│  ├─ docs/            zod có .openapi(), registry OpenAPI, schema dùng chung (ErrorResponse…)
+│  ├─ shared/
+│  │  ├─ errors/       AppError (NotFound, Conflict, BusinessRule, Unauthorized, Forbidden…) + map lỗi pg
+│  │  ├─ middlewares/  requestId, authenticate, requirePermission, validate, notFound, errorHandler
+│  │  ├─ http/         defineRoute/mountRoutes (route + validate + quyền + OpenAPI), phân trang
+│  │  └─ permissions.ts  mã quyền
+│  └─ modules/
+│     ├─ index.ts      danh sách module (thêm module = thêm 1 dòng)
+│     └─ <feature>/    *.routes.ts · *.controller.ts · *.service.ts · *.repository.ts · *.schemas.ts · *.test.ts
+└─ test/
+   ├─ e2e/             test HTTP end-to-end với DB thật
+   └─ helpers/         fake TxRunner, AppContext giả
+```
+
+Module hiện có: `health`, `auth`, `users`, `catalog` (bộ phận, vai trò/quyền, mùa, phân khúc), `suppliers` (+ liên hệ),
+`accommodation` (khách sạn, hạng phòng), `prices` (hợp đồng, giá dịch vụ, kho giá), `quotations`.
+
+## Vòng đời một request
+
+```
+HTTP → requestId → pino-http → helmet/cors/json
+     → [middleware riêng của route, vd rate-limit login]
+     → authenticate (JWT → tải user ACTIVE + quyền từ DB)
+     → requirePermission(...mã quyền)            403 nếu thiếu
+     → validate({ params, query, body }) bằng zod  400 nếu sai
+     → controller (mỏng: lấy input đã parse → gọi service)
+     → service (nghiệp vụ, mở transaction qua runInTx(userId, …))
+     → repository (NƠI DUY NHẤT có truy vấn Kysely/SQL)
+     → PostgreSQL (trigger/function kiểm tra quy tắc)
+     ← JSON (status theo khai báo route)  |  lỗi → errorHandler → ErrorResponse
+```
+
+Mỗi endpoint được khai báo **một lần** bằng `defineRoute({...})` trong `*.routes.ts`: cùng một khai báo sinh ra route Express,
+middleware xác thực/quyền/validate và tài liệu OpenAPI. Schema zod vừa để validate vừa để sinh tài liệu → tài liệu không lệch code.
+
+## Xác thực & phân quyền
+
+- `POST /api/v1/auth/login` nhận `login` (mã nhân viên hoặc email) + `password` → JWT HS256 (`JWT_EXPIRES_IN`, mặc định 8h).
+  Tài khoản `LOCKED`/`INACTIVE` bị từ chối (403). Đăng nhập sai bị giới hạn (`LOGIN_RATE_LIMIT_*`).
+- Mỗi request có token sẽ tải lại user + quyền (`user_role → role_permission → permission`), nên khoá tài khoản/đổi quyền có hiệu lực ngay.
+- `requirePermission(a, b)` cho qua nếu có **ít nhất một** quyền. Mã quyền ở `src/shared/permissions.ts`, dữ liệu ở `db/init/01_permissions.sql`.
+
+| Vai trò         | Quyền mặc định                                                               |
+| --------------- | ---------------------------------------------------------------------------- |
+| `TONG_QUAN`     | quotation.view, price.view, supplier.view, catalog.view                      |
+| `QUAN_LY`       | quotation.view, price.manage/view, supplier.manage/view, catalog.manage/view |
+| `NHAN_VIEN_GIA` | price.manage/view, supplier.manage/view, catalog.view                        |
+| `SALE`          | quotation.manage/view, price.view, supplier.view, catalog.view               |
+| `QUAN_TRI`      | user.admin, catalog.manage/view                                              |
+
+## Audit log & `app.user_id`
+
+Mọi bảng có trigger `audit_change` ghi `audit_log`. Người thao tác lấy từ `current_setting('app.user_id')`.
+**Mọi thao tác ghi phải đi qua transaction của service**:
+
+```ts
+return runInTx(actorId, async (trx) => {   // = withTransaction: BEGIN; SELECT set_config('app.user_id', '<id>', true)
+  await repo.insert(trx, {...});            // repository nhận trx
+  return repo.findById(trx, id);
+});                                         // COMMIT — trigger DEFERRED (vd kiểm tra tổng báo giá) chạy ở đây
+```
+
+Không ghi DB bằng `ctx.db` trực tiếp ngoài transaction — audit_log sẽ mất người thao tác.
+
+## Quy ước dữ liệu
+
+- JSON API dùng **camelCase** (Kysely `CamelCasePlugin`); DB dùng snake_case. Cả JSON lồng nhau (vd `export_snapshot`) cũng được trả camelCase.
+- `BIGINT` và `NUMERIC` trả về dạng `number`; cột `DATE` trả chuỗi `YYYY-MM-DD` (không lệch múi giờ); `TIMESTAMPTZ` trả ISO-8601.
+- **Không bao giờ ghi cột sinh tự động** (`service_price.net_price`, `quotation_item.cost_total_amount`, `quotation_item.total_amount`,
+  `cost_estimate_line.total_amount`). Type sinh ra đã khoá các cột này (`ColumnType<…, never, never>`) nên ghi nhầm sẽ lỗi biên dịch.
+- Phân trang: `?page=1&pageSize=20` (tối đa 100) → `{ data: [...], meta: { page, pageSize, total, totalPages } }`.
+
+## Định dạng lỗi
+
+```json
+{
+  "statusCode": 422,
+  "code": "BUSINESS_RULE",
+  "message": "Hiệu lực giá … vượt hiệu lực hợp đồng …",
+  "requestId": "…"
+}
+```
+
+| Nguồn                                      | HTTP | code                                     |
+| ------------------------------------------ | ---- | ---------------------------------------- |
+| zod validate / JSON hỏng                   | 400  | VALIDATION_ERROR                         |
+| Thiếu/sai token                            | 401  | UNAUTHORIZED                             |
+| Thiếu quyền, tài khoản bị khoá khi login   | 403  | FORBIDDEN                                |
+| Không tìm thấy                             | 404  | NOT_FOUND                                |
+| pg `P0001` (RAISE EXCEPTION trong trigger) | 422  | BUSINESS_RULE (thông điệp của DB)        |
+| pg `23505` trùng / `23503` khoá ngoại      | 409  | UNIQUE_VIOLATION / FOREIGN_KEY_VIOLATION |
+| pg `23514` CHECK / `23502` NOT NULL        | 422  | CONSTRAINT_VIOLATION                     |
+| pg lớp `22` (định dạng/tràn số)            | 400  | INVALID_INPUT                            |
+| Khác                                       | 500  | INTERNAL_ERROR (không lộ SQL)            |
+
+`requestId` lấy từ header `x-request-id` (nếu client gửi) hoặc tự sinh, có trong log và response header.
+
+## Khi schema DB thay đổi
+
+1. Cập nhật `db/init/00_init.sql` hoặc thêm file `db/init/NN_*.sql`.
+2. Áp lên DB dev: `docker compose down -v && docker compose up -d db` (hoặc chạy migration bằng psql/DBeaver).
+3. `npm run db:types` → commit `src/db/generated/db.d.ts` (cấu hình ở `.kysely-codegenrc.json`).
+4. `npm run typecheck` — TypeScript chỉ ra mọi chỗ cần sửa.
+
+## Biến môi trường
+
+Xem `.env.example`. Bắt buộc: `DATABASE_URL`, `JWT_SECRET` (≥ 32 ký tự). Sai cấu hình → API dừng ngay khi khởi động với danh sách lỗi.
+
+Xem thêm quy trình làm việc nhóm trong [CONTRIBUTING.md](CONTRIBUTING.md).

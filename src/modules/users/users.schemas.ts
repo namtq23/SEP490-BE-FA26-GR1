@@ -1,0 +1,67 @@
+import { z } from '../../docs/zod.js';
+import { PaginationQuerySchema, paginatedSchema } from '../../shared/http/pagination.js';
+
+export const UserStatusSchema = z.enum(['ACTIVE', 'LOCKED', 'INACTIVE']).openapi('UserStatus');
+
+const RefSchema = z.object({ id: z.number().int(), code: z.string(), name: z.string() });
+
+export const UserSchema = z
+  .object({
+    id: z.number().int(),
+    employeeCode: z.string().openapi({ example: 'SALE-02' }),
+    firstName: z.string(),
+    middleName: z.string().nullable(),
+    lastName: z.string(),
+    email: z.string(),
+    status: UserStatusSchema,
+    lastLoginAt: z.string().nullable().openapi({ format: 'date-time' }),
+    createdAt: z.string().openapi({ format: 'date-time' }),
+    roles: z.array(RefSchema),
+    departments: z.array(RefSchema),
+  })
+  .openapi('User');
+
+export const UserListQuerySchema = PaginationQuerySchema.extend({
+  search: z.string().trim().min(1).optional().openapi({ description: 'Tìm theo mã, tên, email' }),
+  status: UserStatusSchema.optional(),
+});
+export type UserListQuery = z.output<typeof UserListQuerySchema>;
+
+export const UserPageSchema = paginatedSchema(UserSchema, 'UserPage');
+
+const password = () =>
+  z.string().min(8, 'Mật khẩu tối thiểu 8 ký tự').max(72).openapi({ example: 'ChangeMe@2026' });
+
+export const CreateUserBodySchema = z
+  .object({
+    employeeCode: z.string().trim().min(1).max(50).openapi({ example: 'SALE-02' }),
+    firstName: z.string().trim().min(1).max(100).openapi({ example: 'Lan' }),
+    middleName: z.string().trim().max(100).nullish(),
+    lastName: z.string().trim().min(1).max(100).openapi({ example: 'Nguyễn' }),
+    email: z.email().max(255).openapi({ example: 'lan.nguyen@bbk.local' }),
+    password: password(),
+    roleIds: z.array(z.number().int().positive()).default([]),
+    departmentIds: z.array(z.number().int().positive()).default([]),
+  })
+  .openapi('CreateUserBody');
+export type CreateUserBody = z.output<typeof CreateUserBodySchema>;
+
+export const UpdateUserBodySchema = z
+  .object({
+    firstName: z.string().trim().min(1).max(100),
+    middleName: z.string().trim().max(100).nullable(),
+    lastName: z.string().trim().min(1).max(100),
+    email: z.email().max(255),
+    password: password().openapi({ description: 'Đặt lại mật khẩu (tuỳ chọn)' }),
+  })
+  .partial()
+  .openapi('UpdateUserBody');
+export type UpdateUserBody = z.output<typeof UpdateUserBodySchema>;
+
+export const SetUserRolesBodySchema = z
+  .object({ roleIds: z.array(z.number().int().positive()).openapi({ example: [4] }) })
+  .openapi('SetUserRolesBody');
+
+export const SetUserDepartmentsBodySchema = z
+  .object({ departmentIds: z.array(z.number().int().positive()).openapi({ example: [4] }) })
+  .openapi('SetUserDepartmentsBody');

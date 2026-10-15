@@ -1,0 +1,110 @@
+import { IdParamSchema } from '../../docs/common.schemas.js';
+import { defineRoute } from '../../shared/http/route.js';
+import { Permission } from '../../shared/permissions.js';
+import { createPasswordHasher } from '../../shared/security.js';
+import { API_PREFIX, type AppModule } from '../module.js';
+import { createUsersController } from './users.controller.js';
+import { usersRepository } from './users.repository.js';
+import {
+  CreateUserBodySchema,
+  SetUserDepartmentsBodySchema,
+  SetUserRolesBodySchema,
+  UpdateUserBodySchema,
+  UserListQuerySchema,
+  UserPageSchema,
+  UserSchema,
+} from './users.schemas.js';
+import { createUsersService } from './users.service.js';
+
+const admin = [Permission.UserAdmin];
+const ok = { status: 200 as const, schema: UserSchema };
+
+export const usersModule: AppModule = {
+  tag: { name: 'Users', description: 'Quản trị người dùng: tạo/sửa, khoá/mở, gán vai trò & bộ phận' },
+  basePath: API_PREFIX,
+  routes: (ctx) => {
+    const c = createUsersController(
+      createUsersService({
+        db: ctx.db,
+        runInTx: ctx.runInTx,
+        repo: usersRepository,
+        passwords: createPasswordHasher(ctx.env.BCRYPT_ROUNDS),
+      }),
+    );
+    const byId = { params: IdParamSchema };
+    return [
+      defineRoute({
+        method: 'get',
+        path: '/users',
+        summary: 'Danh sách người dùng',
+        permissions: admin,
+        request: { query: UserListQuerySchema },
+        response: { status: 200, schema: UserPageSchema },
+        handler: c.list,
+      }),
+      defineRoute({
+        method: 'get',
+        path: '/users/:id',
+        summary: 'Chi tiết người dùng',
+        permissions: admin,
+        request: byId,
+        response: ok,
+        handler: c.get,
+      }),
+      defineRoute({
+        method: 'post',
+        path: '/users',
+        summary: 'Tạo người dùng',
+        permissions: admin,
+        request: { body: CreateUserBodySchema },
+        response: { status: 201, schema: UserSchema },
+        handler: c.create,
+      }),
+      defineRoute({
+        method: 'patch',
+        path: '/users/:id',
+        summary: 'Sửa thông tin / đặt lại mật khẩu',
+        permissions: admin,
+        request: { ...byId, body: UpdateUserBodySchema },
+        response: ok,
+        handler: c.update,
+      }),
+      defineRoute({
+        method: 'post',
+        path: '/users/:id/lock',
+        summary: 'Khoá tài khoản',
+        permissions: admin,
+        request: byId,
+        response: ok,
+        handler: c.lock,
+      }),
+      defineRoute({
+        method: 'post',
+        path: '/users/:id/unlock',
+        summary: 'Mở khoá tài khoản',
+        permissions: admin,
+        request: byId,
+        response: ok,
+        handler: c.unlock,
+      }),
+      defineRoute({
+        method: 'put',
+        path: '/users/:id/roles',
+        summary: 'Gán vai trò (thay toàn bộ)',
+        permissions: admin,
+        request: { ...byId, body: SetUserRolesBodySchema },
+        response: ok,
+        handler: c.setRoles,
+      }),
+      defineRoute({
+        method: 'put',
+        path: '/users/:id/departments',
+        summary: 'Gán bộ phận (thay toàn bộ)',
+        permissions: admin,
+        request: { ...byId, body: SetUserDepartmentsBodySchema },
+        response: ok,
+        handler: c.setDepartments,
+      }),
+    ];
+  },
+};

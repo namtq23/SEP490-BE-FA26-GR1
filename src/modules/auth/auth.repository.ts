@@ -1,0 +1,87 @@
+import { sql } from 'kysely';
+import type { Executor } from '../../db/database.js';
+
+export const authRepository = {
+  findByLogin(db: Executor, login: string) {
+    return db
+      .selectFrom('appUser')
+      .select(['id', 'employeeCode', 'email', 'passwordHash', 'status'])
+      .where((eb) =>
+        eb.or([
+          eb('employeeCode', '=', login),
+          eb(sql`lower(btrim(email))`, '=', login.trim().toLowerCase()),
+        ]),
+      )
+      .executeTakeFirst();
+  },
+
+  async touchLastLogin(db: Executor, userId: number): Promise<void> {
+    await db
+      .updateTable('appUser')
+      .set({ lastLoginAt: sql`now()` })
+      .where('id', '=', userId)
+      .execute();
+  },
+
+  findActiveUser(db: Executor, userId: number) {
+    return db
+      .selectFrom('appUser')
+      .select(['id', 'employeeCode'])
+      .where('id', '=', userId)
+      .where('status', '=', 'ACTIVE')
+      .executeTakeFirst();
+  },
+
+  async listPermissionCodes(db: Executor, userId: number): Promise<string[]> {
+    const rows = await db
+      .selectFrom('userRole as ur')
+      .innerJoin('rolePermission as rp', 'rp.roleId', 'ur.roleId')
+      .innerJoin('permission as p', 'p.id', 'rp.permissionId')
+      .select('p.code')
+      .distinct()
+      .where('ur.userId', '=', userId)
+      .orderBy('p.code')
+      .execute();
+    return rows.map((r) => r.code);
+  },
+
+  findProfile(db: Executor, userId: number) {
+    return db
+      .selectFrom('appUser')
+      .select([
+        'id',
+        'employeeCode',
+        'firstName',
+        'middleName',
+        'lastName',
+        'email',
+        'status',
+        'lastLoginAt',
+        'createdAt',
+      ])
+      .where('id', '=', userId)
+      .executeTakeFirst();
+  },
+
+  listRoles(db: Executor, userId: number) {
+    return db
+      .selectFrom('userRole as ur')
+      .innerJoin('role as r', 'r.id', 'ur.roleId')
+      .select(['r.id', 'r.code', 'r.name'])
+      .where('ur.userId', '=', userId)
+      .orderBy('r.code')
+      .execute();
+  },
+
+  listDepartments(db: Executor, userId: number) {
+    return db
+      .selectFrom('userDepartment as ud')
+      .innerJoin('department as d', 'd.id', 'ud.departmentId')
+      .select(['d.id', 'd.code', 'd.name'])
+      .where('ud.userId', '=', userId)
+      .orderBy('d.code')
+      .execute();
+  },
+};
+
+export type AuthRepository = typeof authRepository;

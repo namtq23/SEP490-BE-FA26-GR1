@@ -1,0 +1,89 @@
+import type { Insertable, Updateable } from 'kysely';
+import type { DB, Executor } from '../../db/database.js';
+import { offsetOf } from '../../shared/http/pagination.js';
+import { compact, hasKeys } from '../../shared/object.js';
+import type { SupplierListQuery } from './suppliers.schemas.js';
+
+export const suppliersRepository = {
+  async list(db: Executor, q: SupplierListQuery) {
+    let base = db.selectFrom('supplier');
+    if (q.serviceCategory) base = base.where('serviceCategory', '=', q.serviceCategory);
+    if (q.status) base = base.where('status', '=', q.status);
+    if (q.search) {
+      const term = `%${q.search}%`;
+      base = base.where((eb) =>
+        eb.or([eb('code', 'ilike', term), eb('name', 'ilike', term), eb('chineseName', 'ilike', term)]),
+      );
+    }
+    const [rows, count] = await Promise.all([
+      base.selectAll().orderBy('name').orderBy('id').limit(q.pageSize).offset(offsetOf(q)).execute(),
+      base.select((eb) => eb.fn.countAll<number>().as('total')).executeTakeFirstOrThrow(),
+    ]);
+    return { rows, total: count.total };
+  },
+
+  findById: (db: Executor, id: number) =>
+    db.selectFrom('supplier').selectAll().where('id', '=', id).executeTakeFirst(),
+
+  insert: (db: Executor, v: Insertable<DB['supplier']>) =>
+    db.insertInto('supplier').values(v).returningAll().executeTakeFirstOrThrow(),
+
+  update(db: Executor, id: number, v: Updateable<DB['supplier']>) {
+    const values = compact(v);
+    if (!hasKeys(values)) return suppliersRepository.findById(db, id);
+    return db.updateTable('supplier').set(values).where('id', '=', id).returningAll().executeTakeFirst();
+  },
+
+  // ---- Liên hệ ----
+  listContacts: (db: Executor, supplierId: number) =>
+    db
+      .selectFrom('supplierContact')
+      .selectAll()
+      .where('supplierId', '=', supplierId)
+      .orderBy('isPrimary', 'desc')
+      .orderBy('id')
+      .execute(),
+
+  insertContact: (db: Executor, v: Insertable<DB['supplierContact']>) =>
+    db.insertInto('supplierContact').values(v).returningAll().executeTakeFirstOrThrow(),
+
+  updateContact(db: Executor, supplierId: number, id: number, v: Updateable<DB['supplierContact']>) {
+    const values = compact(v);
+    if (!hasKeys(values))
+      return db
+        .selectFrom('supplierContact')
+        .selectAll()
+        .where('id', '=', id)
+        .where('supplierId', '=', supplierId)
+        .executeTakeFirst();
+    return db
+      .updateTable('supplierContact')
+      .set(values)
+      .where('id', '=', id)
+      .where('supplierId', '=', supplierId)
+      .returningAll()
+      .executeTakeFirst();
+  },
+
+  /** Bỏ cờ liên hệ chính hiện tại (index duy nhất: mỗi NCC tối đa 1 liên hệ chính). */
+  async clearPrimaryContact(db: Executor, supplierId: number, exceptId?: number) {
+    let q = db
+      .updateTable('supplierContact')
+      .set({ isPrimary: false })
+      .where('supplierId', '=', supplierId)
+      .where('isPrimary', '=', true);
+    if (exceptId !== undefined) q = q.where('id', '<>', exceptId);
+    await q.execute();
+  },
+
+  async deleteContact(db: Executor, supplierId: number, id: number): Promise<boolean> {
+    const res = await db
+      .deleteFrom('supplierContact')
+      .where('id', '=', id)
+      .where('supplierId', '=', supplierId)
+      .executeTakeFirst();
+    return res.numDeletedRows > 0n;
+  },
+};
+
+export type SuppliersRepository = typeof suppliersRepository;

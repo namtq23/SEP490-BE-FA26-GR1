@@ -1,0 +1,164 @@
+import type { Executor } from '../../db/database.js';
+import type { TxRunner } from '../../db/transaction.js';
+import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
+import { compact } from '../../shared/object.js';
+import type { PricesRepository } from '../prices/prices.repository.js';
+import { loadQuotationDetail, requireEditableQuotation, type QuotationRepos } from './quotation-detail.js';
+import { resolveItemPricing, type PriceRef } from './quotation-pricing.js';
+import type { CreateItemBody, CreateOptionBody, UpdateItemBody } from './quotation-items.schemas.js';
+
+export interface QuotationItemsServiceDeps extends QuotationRepos {
+  db: Executor;
+  runInTx: TxRunner;
+  prices: Pick<PricesRepository, 'findServicePrice'>;
+}
+
+const PRICE_FIELDS = ['servicePriceId', 'sourceUnitPrice', 'sourceCurrencyCode', 'conversionRate'] as const;
+
+/**
+ * Dòng, phương án, bậc số khách, điều khoản của báo giá. Mọi thao tác trả về chi tiết báo giá
+ * (tổng đã được trigger tính lại). Bản đã gửi bị DB khoá; service báo lỗi sớm cho dễ hiểu.
+ */
+export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
+  const { runInTx } = deps;
+  const repos: QuotationRepos = { quotations: deps.quotations, items: deps.items };
+
+  async function loadPrice(
+    trx: Executor,
+    servicePriceId: number | null | undefined,
+  ): Promise<PriceRef | undefined> {
+    if (!servicePriceId) return undefined;
+    const price = await deps.prices.findServicePrice(trx, servicePriceId);
+    if (!price) throw new BusinessRuleError(`Giá dịch vụ #${servicePriceId} không tồn tại`);
+    return price;
+  }
+
+  async function assertBelongs(
+    trx: Executor,
+    quotationId: number,
+    itemIds: number[],
+    optionIds: number[] = [],
+  ) {
+    const [items, options] = await Promise.all([
+      itemIds.length ? deps.items.listItems(trx, quotationId) : Promise.resolve([]),
+      optionIds.length ? deps.items.listOptions(trx, quotationId) : Promise.resolve([]),
+    ]);
+    const badItems = itemIds.filter((id) => !items.some((i) => i.id === id));
+    const badOptions = optionIds.filter((id) => !options.some((o) => o.id === id));
+    if (badItems.length || badOptions.length) {
+      throw new BusinessRuleError('Dòng/phương án không thuộc báo giá này', { badItems, badOptions });
+    }
+  }
+
+  /** Mở transaction, kiểm tra báo giá còn sửa được, chạy fn, trả chi tiết. */
+  const mutate = (actorId: number, quotationId: number, fn: (trx: Executor) => Promise<void>) =>
+    runInTx(actorId, async (trx) => {
+      await requireEditableQuotation(trx, repos, quotationId);
+      await fn(trx);
+      return loadQuotationDetail(trx, repos, quotationId);
+    });
+
+  return {
+    addItem: (actorId: number, quotationId: number, input: CreateItemBody) =>
+      runInTx(actorId, async (trx) => {
+        const q = await requireEditableQuotation(trx, repos, quotationId);
+        await assertBelongs(trx, quotationId, [], input.optionIds);
+        const { optionIds, ...fields } = input;
+        const pricing = resolveItemPricing(fields, q, await loadPrice(trx, fields.servicePriceId));
+        const itemId = await deps.items.insertItem(trx, {
+          ...fields,
+          ...pricing,
+          quotationId,
+          itemOrder: fields.itemOrder ?? (await deps.items.nextItemOrder(trx, quotationId)),
+        });
+        await deps.items.addOptionItems(
+          trx,
+          optionIds.map((quotationOptionId) => ({ quotationOptionId, quotationItemId: itemId })),
+        );
+        return loadQuotationDetail(trx, repos, quotationId);
+      }),
+
+    updateItem: (actorId: number, quotationId: number, itemId: number, patch: UpdateItemBody) =>
+      runInTx(actorId, async (trx) => {
+        const q = await requireEditableQuotation(trx, repos, quotationId);
+        const current = await deps.items.findItem(trx, quotationId, itemId);
+        if (!current) throw new NotFoundError('dòng báo giá', itemId);
+        const priceChanged = PRICE_FIELDS.some((k) => patch[k] !== undefined);
+        const qtyChanged = patch.quantity !== undefined || patch.supplierFocQuantity !== undefined;
+        // Đổi giá kho → bỏ giá nguồn/tỷ giá/đơn vị cũ để lấy theo giá mới; đổi tiền nguồn → suy lại tỷ giá.
+        const reset =
+          patch.servicePriceId !== undefined
+            ? {
+                sourceUnitPrice: undefined,
+                sourceCurrencyCode: undefined,
+                conversionRate: undefined,
+                unit: undefined,
+              }
+            : patch.sourceCurrencyCode !== undefined
+              ? { conversionRate: undefined }
+              : {};
+        const merged = { ...current, ...reset, ...compact(patch) };
+        const pricing = resolveItemPricing(
+          {
+            ...merged,
+            // Tính lại giá vốn/số lượng khi đầu vào liên quan đổi mà không gửi giá trị mới.
+            costUnitPrice: patch.costUnitPrice ?? (priceChanged ? undefined : current.costUnitPrice),
+            costQuantity: patch.costQuantity ?? (qtyChanged ? undefined : current.costQuantity),
+            saleQuantity:
+              patch.saleQuantity ?? (patch.quantity !== undefined ? undefined : current.saleQuantity),
+            unitPrice: patch.unitPrice ?? current.unitPrice,
+          },
+          q,
+          priceChanged ? await loadPrice(trx, merged.servicePriceId) : undefined,
+        );
+        await deps.items.updateItem(trx, itemId, { ...patch, ...pricing });
+        return loadQuotationDetail(trx, repos, quotationId);
+      }),
+
+    removeItem: (actorId: number, quotationId: number, itemId: number) =>
+      mutate(actorId, quotationId, async (trx) => {
+        if (!(await deps.items.deleteItem(trx, quotationId, itemId)))
+          throw new NotFoundError('dòng báo giá', itemId);
+      }),
+
+    createOption: (actorId: number, quotationId: number, input: CreateOptionBody) =>
+      mutate(actorId, quotationId, async (trx) => {
+        await assertBelongs(trx, quotationId, input.itemIds);
+        if (input.isSelected) await deps.items.unselectOtherOptions(trx, quotationId);
+        const option = await deps.items.insertOption(trx, {
+          quotationId,
+          code: input.code,
+          name: input.name,
+          isSelected: input.isSelected,
+        });
+        await deps.items.replaceOptionItems(trx, option.id, input.itemIds);
+      }),
+
+    setOptionItems: (actorId: number, quotationId: number, optionId: number, itemIds: number[]) =>
+      mutate(actorId, quotationId, async (trx) => {
+        await assertBelongs(trx, quotationId, itemIds, [optionId]);
+        await deps.items.replaceOptionItems(trx, optionId, [...new Set(itemIds)]);
+      }),
+
+    selectOption: (actorId: number, quotationId: number, optionId: number) =>
+      mutate(actorId, quotationId, async (trx) => {
+        await assertBelongs(trx, quotationId, [], [optionId]);
+        await deps.items.unselectOtherOptions(trx, quotationId, optionId);
+        await deps.items.markOptionSelected(trx, optionId);
+      }),
+
+    setPaxTiers: (
+      actorId: number,
+      quotationId: number,
+      tiers: { minPayingGuests: number; maxPayingGuests: number }[],
+    ) => mutate(actorId, quotationId, (trx) => deps.items.replacePaxTiers(trx, quotationId, tiers)),
+
+    setTerms: (
+      actorId: number,
+      quotationId: number,
+      terms: { termType: string; content: string; languageCode: string }[],
+    ) => mutate(actorId, quotationId, (trx) => deps.items.replaceTerms(trx, quotationId, terms)),
+  };
+}
+
+export type QuotationItemsService = ReturnType<typeof createQuotationItemsService>;

@@ -1,0 +1,85 @@
+# BBK Travel API — môi trường chạy local.
+#   cp .env.example .env && docker compose up --build      → http://localhost:3000/docs
+#   docker compose --profile demo run --rm seed-demo       → nạp dữ liệu DEMO (tuỳ chọn)
+#   docker compose --profile dev up db api-dev             → API hot reload (tsx watch) ở cổng 3001
+#   docker compose down -v                                 → xoá volume, lần up sau chạy lại db/init/*.sql
+name: erp-travel-api
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-bbk_travel}
+      POSTGRES_USER: ${POSTGRES_USER:-bbk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bbk_dev_password}
+      TZ: Asia/Ho_Chi_Minh
+      PGTZ: Asia/Ho_Chi_Minh
+    ports:
+      - '${DB_HOST_PORT:-5433}:5432'
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      # Chỉ chạy khi volume rỗng (lần đầu). Thứ tự theo tên file.
+      - ./db/init/00_init.sql:/docker-entrypoint-initdb.d/00_init.sql:ro
+      - ./db/init/01_permissions.sql:/docker-entrypoint-initdb.d/01_permissions.sql:ro
+      - ./db/init/02_dev_users.sql:/docker-entrypoint-initdb.d/02_dev_users.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      target: runtime
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgres://${POSTGRES_USER:-bbk}:${POSTGRES_PASSWORD:-bbk_dev_password}@db:5432/${POSTGRES_DB:-bbk_travel}
+    ports:
+      - '${API_HOST_PORT:-3000}:3000'
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Dev: hot reload bằng tsx watch, mount mã nguồn (profile "dev").
+  api-dev:
+    profiles: ['dev']
+    build:
+      context: .
+      target: deps
+    command: ['npx', 'tsx', 'watch', 'src/server.ts']
+    working_dir: /app
+    env_file: .env
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      DATABASE_URL: postgres://${POSTGRES_USER:-bbk}:${POSTGRES_PASSWORD:-bbk_dev_password}@db:5432/${POSTGRES_DB:-bbk_travel}
+    ports:
+      - '${API_DEV_HOST_PORT:-3001}:3000'
+    volumes:
+      - ./src:/app/src
+      - ./tsconfig.json:/app/tsconfig.json:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Dữ liệu DEMO (tài khoản DEMO bị LOCKED, không có mật khẩu). Chạy lại an toàn.
+  seed-demo:
+    profiles: ['demo']
+    image: postgres:16-alpine
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-bbk_dev_password}
+    command: >
+      psql -h db -U ${POSTGRES_USER:-bbk} -d ${POSTGRES_DB:-bbk_travel} -v ON_ERROR_STOP=1 -f /seed/02_seed_demo.sql
+    volumes:
+      - ./db/demo:/seed:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:

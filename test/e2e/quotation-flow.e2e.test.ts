@@ -1,0 +1,323 @@
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { withTransaction } from '../../src/db/transaction.js';
+import { addDays, createE2EContext, login, uniqueSuffix, type E2EContext } from './setup.js';
+
+/**
+ * Luồng chính: admin tạo nhân viên giá → nhân viên giá nhập NCC/KS/hạng phòng/HĐ/giá →
+ * kho giá → Sale (admin có vai trò SALE) lập báo giá → gửi → xác nhận → phiên bản → dự toán.
+ * Chạy với DB của docker compose: `docker compose up -d db && npm run test:e2e`.
+ */
+describe('E2E: price repository → quotation lifecycle', () => {
+  let ctx: E2EContext;
+  const sfx = uniqueSuffix();
+  const s: Record<string, number> = {};
+  let adminToken = '';
+  let staffToken = '';
+  const asAdmin = (r: request.Test) => r.set('authorization', `Bearer ${adminToken}`);
+  const asStaff = (r: request.Test) => r.set('authorization', `Bearer ${staffToken}`);
+  const api = () => request(ctx.app);
+
+  beforeAll(async () => {
+    ctx = createE2EContext();
+    adminToken = await login(ctx.app, 'admin@bbk.local');
+  });
+
+  afterAll(async () => {
+    await ctx?.database.close();
+  });
+
+  it('logs in the dev admin and returns roles + permissions on /auth/me', async () => {
+    const res = await asAdmin(api().get('/api/v1/auth/me')).expect(200);
+    expect(res.body.employeeCode).toBe('QT-ADMIN');
+    expect(res.body.roles.map((r: { code: string }) => r.code)).toEqual(['QUAN_TRI', 'SALE']);
+    expect(res.body.permissions).toEqual(expect.arrayContaining(['user.admin', 'quotation.manage']));
+    s.adminId = res.body.id;
+  });
+
+  it('admin creates a pricing staff user (NHAN_VIEN_GIA) who can log in', async () => {
+    const roles = await asAdmin(api().get('/api/v1/catalog/roles')).expect(200);
+    const staffRole = roles.body.find((r: { code: string }) => r.code === 'NHAN_VIEN_GIA');
+    const res = await asAdmin(api().post('/api/v1/users'))
+      .send({
+        employeeCode: `NVG-${sfx}`,
+        firstName: 'Mai',
+        lastName: 'Trần',
+        email: `nvg-${sfx.toLowerCase()}@bbk.local`,
+        password: 'Staff@12345',
+        roleIds: [staffRole.id],
+      })
+      .expect(201);
+    s.staffId = res.body.id;
+    staffToken = await login(ctx.app, `NVG-${sfx}`, 'Staff@12345');
+  });
+
+  it('a user without quotation.manage gets 403 on quotation writes', async () => {
+    const res = await asStaff(api().post('/api/v1/quotations')).send({}).expect(403);
+    expect(res.body).toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+  });
+
+  it('admin creates a market segment', async () => {
+    const res = await asAdmin(api().post('/api/v1/catalog/market-segments'))
+      .send({ code: `SEG-${sfx}`, name: 'Đông Á', countries: ['TW'] })
+      .expect(201);
+    s.segmentId = res.body.id;
+  });
+
+  it('staff creates an ACCOMMODATION supplier, hotel and room type', async () => {
+    const sup = await asStaff(api().post('/api/v1/suppliers'))
+      .send({ code: `KS-${sfx}`, name: `Khách sạn E2E ${sfx}`, serviceCategory: 'ACCOMMODATION' })
+      .expect(201);
+    s.supplierId = sup.body.id;
+    await asStaff(api().post(`/api/v1/suppliers/${s.supplierId}/contacts`))
+      .send({ name: 'Chị Hoa', phone: '0900000000', isPrimary: true })
+      .expect(201);
+    const hotel = await asStaff(api().post(`/api/v1/suppliers/${s.supplierId}/hotels`))
+      .send({ name: 'Biển Xanh Resort', starRating: 4 })
+      .expect(201);
+    s.hotelId = hotel.body.id;
+    const room = await asStaff(api().post(`/api/v1/hotels/${s.hotelId}/room-types`))
+      .send({ name: 'Deluxe Twin', maxOccupancy: 2, bedType: 'Twin' })
+      .expect(201);
+    s.roomTypeId = room.body.id;
+    const detail = await asStaff(api().get(`/api/v1/hotels/${s.hotelId}`)).expect(200);
+    expect(detail.body.roomTypes).toHaveLength(1);
+  });
+
+  it('staff creates a contract and a service price (netPrice computed by DB)', async () => {
+    const contract = await asStaff(api().post('/api/v1/prices/contracts'))
+      .send({
+        supplierId: s.supplierId,
+        contractNumber: `HĐ-${sfx}`,
+        validFrom: addDays(-10),
+        validTo: addDays(400),
+      })
+      .expect(201);
+    s.contractId = contract.body.id;
+    expect(contract.body.recordedBy).toBe(s.staffId);
+    const price = await asStaff(api().post('/api/v1/prices/service-prices'))
+      .send({
+        priceContractId: s.contractId,
+        marketSegmentId: s.segmentId,
+        roomTypeId: s.roomTypeId,
+        unitPrice: 100,
+        offerPrice: 90,
+        currencyCode: 'USD',
+        pricingUnit: 'ROOM',
+        validFrom: addDays(30),
+        validTo: addDays(120),
+      })
+      .expect(201);
+    s.priceId = price.body.id;
+    expect(price.body.netPrice).toBe(90);
+  });
+
+  it('rejects a price outside the contract validity with 422 and the Vietnamese DB message', async () => {
+    const res = await asStaff(api().post('/api/v1/prices/service-prices'))
+      .send({
+        priceContractId: s.contractId,
+        roomTypeId: s.roomTypeId,
+        unitPrice: 100,
+        currencyCode: 'USD',
+        pricingUnit: 'NIGHT',
+        validFrom: addDays(30),
+        validTo: addDays(500),
+      })
+      .expect(422);
+    expect(res.body.code).toBe('BUSINESS_RULE');
+    expect(res.body.message).toMatch(/vượt hiệu lực hợp đồng/);
+  });
+
+  it('the price repository returns the new price for the segment and date', async () => {
+    const res = await asAdmin(api().get('/api/v1/prices/repository'))
+      .query({
+        serviceCategory: 'ACCOMMODATION',
+        marketSegmentId: s.segmentId,
+        date: addDays(45),
+        pageSize: 100,
+      })
+      .expect(200);
+    const row = res.body.data.find((r: { id: number }) => r.id === s.priceId);
+    expect(row).toMatchObject({
+      supplierId: s.supplierId,
+      netPrice: 90,
+      serviceName: 'Biển Xanh Resort – Deluxe Twin',
+    });
+    const outside = await asAdmin(api().get('/api/v1/prices/repository'))
+      .query({ supplierId: s.supplierId, date: addDays(200) })
+      .expect(200);
+    expect(outside.body.data).toHaveLength(0);
+  });
+
+  it('inserts tour/partner fixtures via SQL (no module yet)', async () => {
+    await withTransaction(ctx.database.db, s.adminId!, async (trx) => {
+      const partner = await trx
+        .insertInto('partnerAgent')
+        .values({ code: `PA-${sfx}`, name: 'Happy Travel TW', country: 'Taiwan' })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const tour = await trx
+        .insertInto('tour')
+        .values({ code: `T-${sfx}`, name: 'Đà Nẵng 3N2Đ', durationDays: 3, createdBy: s.adminId! })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const day1 = await trx
+        .insertInto('tourDay')
+        .values({ tourId: tour.id, dayNumber: 1, title: 'Đón khách' })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const tourItem = await trx
+        .insertInto('tourItem')
+        .values({
+          tourDayId: day1.id,
+          itemOrder: 1,
+          description: 'Khách sạn đêm 1',
+          serviceCategory: 'ACCOMMODATION',
+          roomTypeId: s.roomTypeId!,
+          quantity: 10,
+          unit: 'ROOM',
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      Object.assign(s, { partnerId: partner.id, tourId: tour.id, tourItemId: tourItem.id });
+    });
+  });
+
+  it('sale creates a quotation, adds an item from the repository and sees totals', async () => {
+    const q = await asAdmin(api().post('/api/v1/quotations'))
+      .send({
+        tourId: s.tourId,
+        partnerAgentId: s.partnerId,
+        marketSegmentId: s.segmentId,
+        startDate: addDays(45),
+        endDate: addDays(47),
+        payingGuestCount: 20,
+        focGuestCount: 1,
+        currencyCode: 'USD',
+        exchangeRateBaseCurrency: 'VND',
+        exchangeRate: 26000,
+        markupPercent: 20,
+        validUntil: addDays(30),
+      })
+      .expect(201);
+    s.quotationId = q.body.id;
+    expect(q.body).toMatchObject({ status: 'DRAFT', versionNumber: 1, createdBy: s.adminId });
+
+    const withItem = await asAdmin(api().post(`/api/v1/quotations/${s.quotationId}/items`))
+      .send({ tourItemId: s.tourItemId, servicePriceId: s.priceId, name: 'Biển Xanh – đêm 1', quantity: 10 })
+      .expect(201);
+    expect(withItem.body.items[0]).toMatchObject({
+      unit: 'ROOM',
+      costUnitPrice: 90,
+      unitPrice: 108,
+      costTotalAmount: 900,
+    });
+    expect(withItem.body).toMatchObject({ totalCostAmount: 900, totalAmount: 1080, pricePerPerson: 54 });
+    expect(withItem.body.dailyTotals).toEqual([
+      { dayNumber: 1, title: 'Đón khách', totalCostAmount: 900, totalAmount: 1080 },
+    ]);
+
+    await asAdmin(api().put(`/api/v1/quotations/${s.quotationId}/pax-tiers`))
+      .send({
+        tiers: [
+          { minPayingGuests: 15, maxPayingGuests: 19 },
+          { minPayingGuests: 20, maxPayingGuests: 24 },
+        ],
+      })
+      .expect(200);
+    await asAdmin(api().put(`/api/v1/quotations/${s.quotationId}/terms`))
+      .send({ terms: [{ termType: 'INCLUSION', content: '2 đêm khách sạn' }] })
+      .expect(200);
+  });
+
+  it('sends (snapshot frozen, no cost) then confirms; sent quotations are locked', async () => {
+    const sent = await asAdmin(api().post(`/api/v1/quotations/${s.quotationId}/send`)).expect(200);
+    expect(sent.body.status).toBe('SENT');
+    const snap = await asAdmin(api().get(`/api/v1/quotations/${s.quotationId}/snapshot`)).expect(200);
+    expect(snap.body.final).toBe(true);
+    expect(snap.body.snapshot.total).toBe(1080);
+    expect(JSON.stringify(snap.body.snapshot)).not.toMatch(/cost/i);
+
+    const edit = await asAdmin(api().patch(`/api/v1/quotations/${s.quotationId}`))
+      .send({ payingGuestCount: 25 })
+      .expect(422);
+    expect(edit.body.code).toBe('BUSINESS_RULE');
+
+    const confirmed = await asAdmin(api().post(`/api/v1/quotations/${s.quotationId}/confirm`)).expect(200);
+    expect(confirmed.body.status).toBe('CONFIRMED');
+    expect(confirmed.body.confirmedAt).toBeTruthy();
+
+    const cancel = await asAdmin(api().post(`/api/v1/quotations/${s.quotationId}/cancel`))
+      .send({ reason: 'test' })
+      .expect(422);
+    expect(cancel.body.message).toMatch(/Chuyển trạng thái không hợp lệ/);
+  });
+
+  it('creates version 2 with copied items, then options + cost estimate lock it', async () => {
+    const v2 = await asAdmin(api().post(`/api/v1/quotations/${s.quotationId}/versions`))
+      .send({})
+      .expect(201);
+    s.v2Id = v2.body.id;
+    expect(v2.body).toMatchObject({ versionNumber: 2, status: 'DRAFT', totalAmount: 1080 });
+    expect(v2.body.items).toHaveLength(1);
+    expect(v2.body.paxTiers).toHaveLength(2);
+    expect(v2.body.terms).toHaveLength(1);
+
+    const itemId = v2.body.items[0].id;
+    const opt = await asAdmin(api().post(`/api/v1/quotations/${s.v2Id}/options`))
+      .send({ code: 'A', name: 'Phương án 4★', isSelected: true, itemIds: [itemId] })
+      .expect(201);
+    expect(opt.body.options[0]).toMatchObject({
+      code: 'A',
+      isSelected: true,
+      totalAmount: 1080,
+      itemIds: [itemId],
+    });
+
+    const est = await asAdmin(api().post(`/api/v1/quotations/${s.v2Id}/cost-estimates`))
+      .send({})
+      .expect(201);
+    expect(est.body).toMatchObject({ estimatedCost: 900, estimatedReceipts: 1080, estimatedDifference: 180 });
+
+    const locked = await asAdmin(api().patch(`/api/v1/quotations/${s.v2Id}`))
+      .send({ isNoShopping: true })
+      .expect(422);
+    expect(locked.body.message).toMatch(/dự toán/);
+  });
+
+  it('lists quotations filtered by creator and status', async () => {
+    const res = await asAdmin(api().get('/api/v1/quotations'))
+      .query({ createdBy: 'me', status: 'CONFIRMED' })
+      .expect(200);
+    expect(res.body.data.some((q: { id: number }) => q.id === s.quotationId)).toBe(true);
+  });
+
+  it('records the acting user in audit_log for every write', async () => {
+    const rows = await ctx.database.db
+      .selectFrom('auditLog')
+      .select(['entityName', 'action', 'userId'])
+      .where((eb) =>
+        eb.or([
+          eb.and([eb('entityName', '=', 'quotation'), eb('recordId', 'in', [s.quotationId!, s.v2Id!])]),
+          eb.and([eb('entityName', '=', 'supplier'), eb('recordId', '=', s.supplierId!)]),
+          eb.and([eb('entityName', '=', 'service_price'), eb('recordId', '=', s.priceId!)]),
+        ]),
+      )
+      .execute();
+    expect(rows.length).toBeGreaterThan(5);
+    for (const r of rows) {
+      const expected = r.entityName === 'quotation' ? s.adminId : s.staffId;
+      expect(r.userId, `${r.entityName} ${r.action}`).toBe(expected);
+    }
+  });
+
+  it('locking a user blocks login immediately', async () => {
+    await asAdmin(api().post(`/api/v1/users/${s.staffId}/lock`)).expect(200);
+    await asStaff(api().get('/api/v1/auth/me')).expect(401);
+    const res = await api()
+      .post('/api/v1/auth/login')
+      .send({ login: `NVG-${sfx}`, password: 'Staff@12345' })
+      .expect(403);
+    expect(res.body.message).toMatch(/khoá/);
+  });
+});

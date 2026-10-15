@@ -1,0 +1,22 @@
+{
+  "dialect": "postgres",
+  "envFile": ".env",
+  "url": "env(DATABASE_URL)",
+  "defaultSchemas": ["bbk_travel"],
+  "includePattern": "bbk_travel.*",
+  "camelCase": true,
+  "dateParser": "string",
+  "numericParser": "number",
+  "typeMapping": {
+    "int8": "number"
+  },
+  "outFile": "src/db/generated/db.d.ts",
+  "overrides": {
+    "columns": {
+      "service_price.net_price": "ColumnType<number | null, never, never>",
+      "quotation_item.cost_total_amount": "ColumnType<number | null, never, never>",
+      "quotation_item.total_amount": "ColumnType<number | null, never, never>",
+      "cost_estimate_line.total_amount": "ColumnType<number | null, never, never>"
+    }
+  }
+}

@@ -1,0 +1,157 @@
+import { currencyCode, money } from '../../docs/common.schemas.js';
+import { z } from '../../docs/zod.js';
+
+export const ItemTypeSchema = z.enum(['SERVICE', 'ADJUSTMENT', 'OTHER']).openapi('QuotationItemType');
+export const PriceSourceSchema = z.enum(['REPOSITORY', 'ESTIMATE', 'REQUESTED']).openapi('PriceSource');
+
+export const QuotationItemSchema = z
+  .object({
+    id: z.number().int(),
+    quotationId: z.number().int(),
+    tourItemId: z.number().int().nullable(),
+    servicePriceId: z.number().int().nullable(),
+    itemOrder: z.number().int(),
+    name: z.string(),
+    description: z.string().nullable(),
+    itemType: ItemTypeSchema,
+    priceSource: PriceSourceSchema,
+    quantity: z.number(),
+    unit: z.string(),
+    occurrenceCount: z.number(),
+    supplierFocQuantity: z.number(),
+    costQuantity: z.number(),
+    saleQuantity: z.number(),
+    sourceUnitPrice: z.number().nullable(),
+    sourceCurrencyCode: z.string().nullable(),
+    conversionRate: z.number().nullable(),
+    costUnitPrice: z.number(),
+    unitPrice: z.number(),
+    currencyCode: z.string(),
+    isApplied: z.boolean(),
+    costTotalAmount: z.number().nullable().openapi({ description: 'Cột sinh tự động' }),
+    totalAmount: z.number().nullable().openapi({ description: 'Cột sinh tự động' }),
+    optionIds: z.array(z.number().int()),
+  })
+  .openapi('QuotationItem');
+
+const qty = () => z.number().min(0);
+export const itemFields = z.object({
+  tourItemId: z.number().int().positive().nullish(),
+  servicePriceId: z
+    .number()
+    .int()
+    .positive()
+    .nullish()
+    .openapi({ description: 'Giá từ kho giá; dùng để điền giá nguồn/đơn vị' }),
+  itemOrder: z.number().int().positive().optional().openapi({ description: 'Mặc định = lớn nhất + 1' }),
+  name: z.string().trim().min(1).max(200).openapi({ example: 'Khách sạn đêm 1' }),
+  description: z.string().nullish(),
+  itemType: ItemTypeSchema.default('SERVICE'),
+  priceSource: PriceSourceSchema.default('REPOSITORY'),
+  quantity: z.number().positive().openapi({ example: 10 }),
+  unit: z
+    .string()
+    .trim()
+    .min(1)
+    .max(50)
+    .optional()
+    .openapi({ description: 'Mặc định = pricingUnit của giá', example: 'ROOM' }),
+  occurrenceCount: z.number().positive().default(1),
+  supplierFocQuantity: qty().default(0),
+  costQuantity: qty().optional().openapi({ description: 'Mặc định = quantity − supplierFocQuantity' }),
+  saleQuantity: qty().optional().openapi({ description: 'Mặc định = quantity' }),
+  sourceUnitPrice: money().nullish().openapi({ description: 'Mặc định = netPrice của giá' }),
+  sourceCurrencyCode: currencyCode().nullish(),
+  conversionRate: z.number().positive().nullish().openapi({ description: 'Mặc định suy từ tỷ giá báo giá' }),
+  costUnitPrice: money().optional().openapi({ description: 'Mặc định = sourceUnitPrice × conversionRate' }),
+  unitPrice: money().optional().openapi({ description: 'Giá bán/đv. Mặc định = giá vốn × (1 + markup%)' }),
+  isApplied: z.boolean().default(true),
+});
+
+export const CreateItemBodySchema = itemFields
+  .extend({
+    optionIds: z
+      .array(z.number().int().positive())
+      .default([])
+      .openapi({ description: 'Nối dòng vào các phương án (bắt buộc nếu báo giá đã có phương án)' }),
+  })
+  .openapi('CreateQuotationItemBody');
+export type CreateItemBody = z.output<typeof CreateItemBodySchema>;
+
+export const UpdateItemBodySchema = itemFields
+  .partial()
+  .extend({
+    itemType: ItemTypeSchema.optional(),
+    priceSource: PriceSourceSchema.optional(),
+    occurrenceCount: z.number().positive().optional(),
+    supplierFocQuantity: qty().optional(),
+    isApplied: z.boolean().optional(),
+  })
+  .openapi('UpdateQuotationItemBody');
+export type UpdateItemBody = z.output<typeof UpdateItemBodySchema>;
+
+export const ItemParamsSchema = z.object({
+  id: z.coerce.number().int().positive(),
+  itemId: z.coerce.number().int().positive(),
+});
+export const OptionParamsSchema = z.object({
+  id: z.coerce.number().int().positive(),
+  optionId: z.coerce.number().int().positive(),
+});
+
+export const QuotationOptionSchema = z
+  .object({
+    id: z.number().int(),
+    quotationId: z.number().int(),
+    code: z.string(),
+    name: z.string(),
+    isSelected: z.boolean(),
+  })
+  .openapi('QuotationOption');
+
+export const CreateOptionBodySchema = z
+  .object({
+    code: z.string().trim().min(1).max(30).openapi({ example: 'A' }),
+    name: z.string().trim().min(1).max(150).openapi({ example: 'Phương án khách sạn 4★' }),
+    isSelected: z.boolean().default(false),
+    itemIds: z
+      .array(z.number().int().positive())
+      .default([])
+      .openapi({ description: 'Dòng thuộc phương án' }),
+  })
+  .openapi('CreateQuotationOptionBody');
+export type CreateOptionBody = z.output<typeof CreateOptionBodySchema>;
+
+export const SetOptionItemsBodySchema = z
+  .object({ itemIds: z.array(z.number().int().positive()) })
+  .openapi('SetQuotationOptionItemsBody');
+
+export const PaxTierSchema = z
+  .object({ minPayingGuests: z.number().int().positive(), maxPayingGuests: z.number().int().positive() })
+  .refine((t) => t.maxPayingGuests >= t.minPayingGuests, { message: 'max phải >= min' })
+  .openapi('QuotationPaxTier');
+
+export const SetPaxTiersBodySchema = z
+  .object({
+    tiers: z.array(PaxTierSchema).openapi({ example: [{ minPayingGuests: 10, maxPayingGuests: 14 }] }),
+  })
+  .refine(
+    (b) => {
+      const sorted = [...b.tiers].sort((a, c) => a.minPayingGuests - c.minPayingGuests);
+      return sorted.every((t, i) => i === 0 || t.minPayingGuests > sorted[i - 1]!.maxPayingGuests);
+    },
+    { message: 'Các bậc số khách không được chồng nhau', path: ['tiers'] },
+  )
+  .openapi('SetQuotationPaxTiersBody');
+
+export const QuotationTermSchema = z
+  .object({
+    termType: z.string().trim().min(1).max(30).openapi({ example: 'INCLUSION' }),
+    content: z.string().trim().min(1),
+    languageCode: z.string().trim().min(2).max(10).default('en'),
+  })
+  .openapi('QuotationTerm');
+
+export const SetTermsBodySchema = z
+  .object({ terms: z.array(QuotationTermSchema) })
+  .openapi('SetQuotationTermsBody');
