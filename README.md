@@ -1,4 +1,4 @@
-# BBK Travel — API (erp-travel-api)
+# BBK Travel — API (bbk-travel-api)
 
 Backend cho báo giá tour BBK Travel: **Node.js 22 + Express 5 + TypeScript (ESM, strict) + Kysely + PostgreSQL 16**.
 Không dùng framework DI/decorator: mỗi module là vài file TypeScript thuần, nối với nhau bằng hàm factory.
