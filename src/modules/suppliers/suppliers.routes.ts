@@ -41,10 +41,10 @@ export const suppliersModule: AppModule = {
       defineRoute({
         method: 'post',
         path: '/suppliers',
-        summary: 'Tạo NCC',
+        summary: 'Tạo NCC (kèm liên hệ tuỳ chọn, cùng transaction)',
         permissions: canWrite,
         request: { body: S.CreateSupplierBodySchema },
-        response: { status: 201, schema: S.SupplierSchema },
+        response: { status: 201, schema: S.SupplierDetailSchema },
         handler: c.create,
       }),
       defineRoute({

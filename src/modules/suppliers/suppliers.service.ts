@@ -1,6 +1,6 @@
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
-import { NotFoundError } from '../../shared/errors/index.js';
+import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
 import { toPage } from '../../shared/http/pagination.js';
 import type { SuppliersRepository } from './suppliers.repository.js';
 import type {
@@ -16,6 +16,16 @@ export interface SuppliersServiceDeps {
   runInTx: TxRunner;
   repo: SuppliersRepository;
 }
+
+/** Mỗi NCC tối đa 1 liên hệ chính (index uq_supplier_primary_contact) — báo lỗi rõ trước khi ghi. */
+function assertSinglePrimary(contacts: { isPrimary?: boolean }[]) {
+  if (contacts.filter((c) => c.isPrimary).length > 1)
+    throw new BusinessRuleError('Mỗi nhà cung cấp chỉ có 1 liên hệ chính');
+}
+
+/** Cùng thứ tự với listContacts: liên hệ chính trước, rồi theo id. */
+const byPrimaryThenId = (a: { isPrimary: boolean; id: number }, b: { isPrimary: boolean; id: number }) =>
+  Number(b.isPrimary) - Number(a.isPrimary) || a.id - b.id;
 
 export function createSuppliersService(deps: SuppliersServiceDeps) {
   const { db, runInTx, repo } = deps;
@@ -47,8 +57,18 @@ export function createSuppliersService(deps: SuppliersServiceDeps) {
       return { ...supplier, contacts: await repo.listContacts(db, id) };
     },
 
-    create: (actorId: number, input: CreateSupplierBody) =>
-      runInTx(actorId, (trx) => repo.insert(trx, input)),
+    /** Tạo NCC kèm liên hệ (tuỳ chọn) trong cùng transaction: lỗi liên hệ thì không có NCC mới. */
+    async create(actorId: number, { contacts = [], ...input }: CreateSupplierBody) {
+      assertSinglePrimary(contacts);
+      return runInTx(actorId, async (trx) => {
+        const supplier = await repo.insert(trx, input);
+        const rows = await repo.insertContacts(
+          trx,
+          contacts.map((c) => ({ ...c, supplierId: supplier.id })),
+        );
+        return { ...supplier, contacts: rows.sort(byPrimaryThenId) };
+      });
+    },
 
     update: (actorId: number, id: number, input: UpdateSupplierBody) =>
       runInTx(actorId, async (trx) => {
