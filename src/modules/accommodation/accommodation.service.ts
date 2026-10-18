@@ -1,11 +1,13 @@
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
-import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
+import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/errors/index.js';
+import { toPage } from '../../shared/http/pagination.js';
 import type { SuppliersRepository } from '../suppliers/suppliers.repository.js';
 import type { AccommodationRepository } from './accommodation.repository.js';
 import type {
   CreateHotelBody,
   CreateRoomTypeBody,
+  HotelListQuery,
   UpdateHotelBody,
   UpdateRoomTypeBody,
 } from './accommodation.schemas.js';
@@ -77,6 +79,50 @@ export function createAccommodationService(deps: AccommodationServiceDeps) {
         const row = await repo.updateRoomType(trx, id, input);
         if (!row) throw new NotFoundError('hạng phòng', id);
         return row;
+      }),
+
+    /** BE-ACC-08: tra cứu khách sạn toàn hệ thống (phân trang, tìm tên/địa chỉ). */
+    async searchHotels(query: HotelListQuery) {
+      const { rows, total } = await repo.searchHotels(db, query);
+      return toPage(rows, total, query);
+    },
+
+    /** BE-ACC-09: chi tiết hạng phòng kèm khách sạn và NCC. */
+    async getRoomType(id: number) {
+      const r = await repo.findRoomTypeDetail(db, id);
+      if (!r) throw new NotFoundError('hạng phòng', id);
+      return {
+        id: r.id,
+        hotelId: r.hotelId,
+        name: r.name,
+        maxOccupancy: r.maxOccupancy,
+        bedType: r.bedType,
+        isRoh: r.isRoh,
+        hotel: { id: r.hotelId, name: r.hotelName, starRating: r.hotelStarRating },
+        supplier: { id: r.supplierId, code: r.supplierCode, name: r.supplierName, status: r.supplierStatus },
+      };
+    },
+
+    /** BE-ACC-10: xoá khách sạn chưa có hạng phòng (không cascade). */
+    deleteHotel: (actorId: number, id: number) =>
+      runInTx(actorId, async (trx) => {
+        await requireHotel(trx, id);
+        const roomTypeCount = await repo.countRoomTypes(trx, id);
+        if (roomTypeCount > 0)
+          throw new ConflictError(`Khách sạn còn ${roomTypeCount} hạng phòng — xoá hạng phòng trước`, {
+            roomTypeCount,
+          });
+        await repo.deleteHotel(trx, id);
+      }),
+
+    /** BE-ACC-11: xoá hạng phòng chưa có giá, chưa dùng trong tour / dịch vụ đoàn. */
+    deleteRoomType: (actorId: number, id: number) =>
+      runInTx(actorId, async (trx) => {
+        if (!(await repo.findRoomTypeDetail(trx, id))) throw new NotFoundError('hạng phòng', id);
+        const usage = await repo.countRoomTypeUsage(trx, id);
+        if (usage.servicePriceCount + usage.tourItemCount + usage.tourGroupServiceCount > 0)
+          throw new ConflictError('Hạng phòng đã có giá hoặc đang được dùng — không xoá được', usage);
+        await repo.deleteRoomType(trx, id);
       }),
   };
 }
