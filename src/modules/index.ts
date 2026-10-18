@@ -7,6 +7,14 @@ import { pricesModule } from './prices/prices.routes.js';
 import { quotationsModule } from './quotations/quotations.routes.js';
 import { suppliersModule } from './suppliers/suppliers.routes.js';
 import { usersModule } from './users/users.routes.js';
+import { transportModule } from './transport/transport.routes.js';
+import { visaModule } from './visa/visa.routes.js';
+import { diningModule } from './dining/dining.routes.js';
+import { attractionsModule } from './attractions/attractions.routes.js';
+import { partnersModule } from './partners/partners.routes.js';
+import { toursModule } from './tours/tours.routes.js';
+import { reportsModule } from './reports/reports.routes.js';
+import { costEstimatesModule } from './cost-estimates/cost-estimates.routes.js';
 
 /** Đăng ký module: thêm module mới = thêm 1 dòng vào mảng này. */
 export const modules: AppModule[] = [
@@ -18,4 +26,12 @@ export const modules: AppModule[] = [
   accommodationModule,
   pricesModule,
   quotationsModule,
+  transportModule,
+  visaModule,
+  diningModule,
+  attractionsModule,
+  partnersModule,
+  toursModule,
+  reportsModule,
+  costEstimatesModule,
 ];
