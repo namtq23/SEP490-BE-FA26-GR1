@@ -6,7 +6,6 @@ import { createPricesService } from './prices.service.js';
 
 function setup(overrides: Partial<Record<keyof PricesRepository, unknown>> = {}) {
   const repo = {
-    insertContract: vi.fn().mockResolvedValue({ id: 1 }),
     insertServicePrice: vi.fn().mockResolvedValue({ id: 2 }),
     updateServicePrice: vi.fn().mockResolvedValue({ id: 2, isActive: false }),
     ...overrides,
@@ -16,20 +15,6 @@ function setup(overrides: Partial<Record<keyof PricesRepository, unknown>> = {})
 }
 
 describe('prices.service', () => {
-  it('records the actor as recordedBy on contracts', async () => {
-    const { service, repo } = setup();
-    await service.createContract(4, {
-      supplierId: 3,
-      contractNumber: 'HĐ-1',
-      validFrom: '2026-01-01',
-      validTo: '2026-12-31',
-    });
-    expect(repo.insertContract).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ recordedBy: 4 }),
-    );
-  });
-
   it('records the actor as updatedBy and never writes netPrice', async () => {
     const { service, repo } = setup();
     await service.createServicePrice(4, {

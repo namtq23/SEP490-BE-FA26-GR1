@@ -4,12 +4,9 @@ import { NotFoundError } from '../../shared/errors/index.js';
 import { toPage } from '../../shared/http/pagination.js';
 import type { PricesRepository } from './prices.repository.js';
 import type {
-  ContractListQuery,
-  CreateContractBody,
   CreateServicePriceBody,
   PriceRepositoryQuery,
   ServicePriceListQuery,
-  UpdateContractBody,
   UpdateServicePriceBody,
 } from './prices.schemas.js';
 
@@ -32,16 +29,6 @@ export function createPricesService(deps: PricesServiceDeps) {
   const { db, runInTx, repo } = deps;
 
   return {
-    async listContracts(query: ContractListQuery) {
-      const { rows, total } = await repo.listContracts(db, query);
-      return toPage(rows, total, query);
-    },
-    getContract: async (id: number) => found(await repo.findContract(db, id), 'hợp đồng', id),
-    createContract: (actorId: number, input: CreateContractBody) =>
-      runInTx(actorId, (trx) => repo.insertContract(trx, { ...input, recordedBy: actorId })),
-    updateContract: (actorId: number, id: number, input: UpdateContractBody) =>
-      runInTx(actorId, async (trx) => found(await repo.updateContract(trx, id, input), 'hợp đồng', id)),
-
     async listServicePrices(query: ServicePriceListQuery) {
       const { rows, total } = await repo.listServicePrices(db, query);
       return toPage(rows, total, query);
