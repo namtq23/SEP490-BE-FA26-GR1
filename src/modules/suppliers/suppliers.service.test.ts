@@ -83,6 +83,82 @@ describe('suppliers.service', () => {
     });
   });
 
+  describe('replaceContacts (BE-SUP-11)', () => {
+    const existing = [
+      { id: 1, name: 'A', isPrimary: false },
+      { id: 2, name: 'B', isPrimary: true },
+    ];
+    const replaceSetup = () => {
+      const calls: string[] = [];
+      const track =
+        (name: string, value?: unknown) =>
+        (..._args: unknown[]) => {
+          calls.push(name);
+          return Promise.resolve(value);
+        };
+      const ctx = setup({
+        listContacts: vi.fn().mockResolvedValue(existing),
+        clearPrimaryContact: vi.fn(track('clearPrimary')),
+        deleteContactsExcept: vi.fn(track('delete')),
+        updateContact: vi.fn(track('update', {})),
+        insertContacts: vi.fn(track('insert', [])),
+      });
+      return { ...ctx, calls };
+    };
+
+    it('keeps A as primary, adds C, deletes B — in the safe order', async () => {
+      const { service, repo, calls, tx } = replaceSetup();
+      await service.replaceContacts(9, 3, {
+        contacts: [
+          { id: 1, name: 'A', isPrimary: true },
+          { name: 'C', isPrimary: false },
+        ],
+      });
+      expect(calls).toEqual(['clearPrimary', 'delete', 'update', 'insert']);
+      expect(repo.deleteContactsExcept).toHaveBeenCalledWith(expect.anything(), 3, [1]);
+      expect(repo.updateContact).toHaveBeenCalledWith(expect.anything(), 3, 1, {
+        name: 'A',
+        position: null,
+        phone: null,
+        email: null,
+        zaloWechat: null,
+        isPrimary: true,
+      });
+      expect(repo.insertContacts).toHaveBeenCalledWith(expect.anything(), [
+        expect.objectContaining({ name: 'C', supplierId: 3, isPrimary: false }),
+      ]);
+      expect(tx.actors).toEqual([9]);
+    });
+
+    it('an empty list deletes every contact', async () => {
+      const { service, repo } = replaceSetup();
+      await service.replaceContacts(9, 3, { contacts: [] });
+      expect(repo.deleteContactsExcept).toHaveBeenCalledWith(expect.anything(), 3, []);
+      expect(repo.updateContact).not.toHaveBeenCalled();
+    });
+
+    it('rejects two primary contacts with 422 and writes nothing', async () => {
+      const { service, calls } = replaceSetup();
+      await expect(
+        service.replaceContacts(9, 3, {
+          contacts: [
+            { id: 1, name: 'A', isPrimary: true },
+            { name: 'C', isPrimary: true },
+          ],
+        }),
+      ).rejects.toMatchObject({ statusCode: 422 });
+      expect(calls).toEqual([]);
+    });
+
+    it('returns 404 for a contact id that belongs to another supplier', async () => {
+      const { service, calls } = replaceSetup();
+      await expect(
+        service.replaceContacts(9, 3, { contacts: [{ id: 99, name: 'X', isPrimary: false }] }),
+      ).rejects.toThrow(NotFoundError);
+      expect(calls).toEqual([]);
+    });
+  });
+
   it('clears the previous primary contact before adding a new primary one', async () => {
     const { service, repo } = setup();
     await service.addContact(9, 3, { name: 'Hoa', isPrimary: true });
