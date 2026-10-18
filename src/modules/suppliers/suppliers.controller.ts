@@ -21,6 +21,12 @@ export function createSuppliersController(s: SuppliersService) {
     listContacts: ({ params }: HandlerInput<Id, undefined, undefined>) => s.listContacts(params.id),
     addContact: ({ user, params, body }: HandlerInput<Id, undefined, typeof S.CreateContactBodySchema>) =>
       s.addContact(user.id, params.id, body),
+    replaceContacts: ({
+      user,
+      params,
+      body,
+    }: HandlerInput<Id, undefined, typeof S.ReplaceContactsBodySchema>) =>
+      s.replaceContacts(user.id, params.id, body),
     updateContact: ({
       user,
       params,
