@@ -3,7 +3,7 @@
 #   docker compose --profile demo run --rm seed-demo       → nạp dữ liệu DEMO (tuỳ chọn)
 #   docker compose --profile dev up db api-dev             → API hot reload (tsx watch) ở cổng 3001
 #   docker compose down -v                                 → xoá volume, lần up sau chạy lại db/init/*.sql
-name: erp-travel-api
+name: bbk-travel-api
 
 services:
   db:
@@ -24,7 +24,7 @@ services:
       - ./db/init/01_permissions.sql:/docker-entrypoint-initdb.d/01_permissions.sql:ro
       - ./db/init/02_dev_users.sql:/docker-entrypoint-initdb.d/02_dev_users.sql:ro
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      test: [ 'CMD-SHELL', 'pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}' ]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -47,11 +47,11 @@ services:
 
   # Dev: hot reload bằng tsx watch, mount mã nguồn (profile "dev").
   api-dev:
-    profiles: ['dev']
+    profiles: [ 'dev' ]
     build:
       context: .
       target: deps
-    command: ['npx', 'tsx', 'watch', 'src/server.ts']
+    command: [ 'npx', 'tsx', 'watch', 'src/server.ts' ]
     working_dir: /app
     env_file: .env
     environment:
@@ -69,7 +69,7 @@ services:
 
   # Dữ liệu DEMO (tài khoản DEMO bị LOCKED, không có mật khẩu). Chạy lại an toàn.
   seed-demo:
-    profiles: ['demo']
+    profiles: [ 'demo' ]
     image: postgres:16-alpine
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD:-bbk_dev_password}
