@@ -82,6 +82,13 @@ export const suppliersRepository = {
     await q.execute();
   },
 
+  /** Xoá mọi liên hệ của NCC trừ các id giữ lại (mảng rỗng = xoá hết). */
+  async deleteContactsExcept(db: Executor, supplierId: number, keepIds: number[]) {
+    let q = db.deleteFrom('supplierContact').where('supplierId', '=', supplierId);
+    if (keepIds.length > 0) q = q.where('id', 'not in', keepIds);
+    await q.execute();
+  },
+
   async deleteContact(db: Executor, supplierId: number, id: number): Promise<boolean> {
     const res = await db
       .deleteFrom('supplierContact')

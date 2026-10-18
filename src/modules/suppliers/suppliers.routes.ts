@@ -93,6 +93,15 @@ export const suppliersModule: AppModule = {
         handler: c.addContact,
       }),
       defineRoute({
+        method: 'put',
+        path: '/suppliers/:id/contacts',
+        summary: 'Ghi đè toàn bộ liên hệ (có id = sửa, không id = thêm, id cũ vắng = xoá; mảng rỗng xoá hết)',
+        permissions: canWrite,
+        request: { ...byId, body: S.ReplaceContactsBodySchema },
+        response: { status: 200, schema: S.SupplierDetailSchema },
+        handler: c.replaceContacts,
+      }),
+      defineRoute({
         method: 'patch',
         path: '/suppliers/:id/contacts/:contactId',
         summary: 'Sửa liên hệ',

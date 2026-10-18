@@ -61,6 +61,19 @@ export const CreateContactBodySchema = z
   .openapi('CreateSupplierContactBody');
 export type CreateContactBody = z.output<typeof CreateContactBodySchema>;
 
+export const ReplaceContactsBodySchema = z
+  .object({
+    contacts: z
+      .array(
+        CreateContactBodySchema.extend({
+          id: z.number().int().positive().optional().openapi({ description: 'Có id = sửa; không id = thêm' }),
+        }),
+      )
+      .max(50),
+  })
+  .openapi('ReplaceSupplierContactsBody');
+export type ReplaceContactsBody = z.output<typeof ReplaceContactsBodySchema>;
+
 const SupplierFieldsSchema = z.object({
   code: z.string().trim().min(1).max(50).openapi({ example: 'NCC-KS-001' }),
   name: z.string().trim().min(1).max(255).openapi({ example: 'Khách sạn Biển Xanh' }),
