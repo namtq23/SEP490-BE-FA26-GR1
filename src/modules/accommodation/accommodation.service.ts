@@ -1,6 +1,7 @@
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
-import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
+import { NotFoundError } from '../../shared/errors/index.js';
+import { requireSupplierOfCategory } from '../suppliers/supplier-category.js';
 import type { SuppliersRepository } from '../suppliers/suppliers.repository.js';
 import type { AccommodationRepository } from './accommodation.repository.js';
 import type {
@@ -20,16 +21,8 @@ export interface AccommodationServiceDeps {
 export function createAccommodationService(deps: AccommodationServiceDeps) {
   const { db, runInTx, repo } = deps;
 
-  async function requireAccommodationSupplier(executor: Executor, supplierId: number) {
-    const supplier = await deps.suppliers.findById(executor, supplierId);
-    if (!supplier) throw new NotFoundError('nhà cung cấp', supplierId);
-    if (supplier.serviceCategory !== 'ACCOMMODATION') {
-      throw new BusinessRuleError(
-        `Nhà cung cấp ${supplier.code} thuộc loại ${supplier.serviceCategory}, không phải ACCOMMODATION`,
-      );
-    }
-    return supplier;
-  }
+  const requireAccommodationSupplier = (executor: Executor, supplierId: number) =>
+    requireSupplierOfCategory(deps.suppliers, executor, supplierId, 'ACCOMMODATION');
 
   async function requireHotel(executor: Executor, id: number) {
     const hotel = await repo.findHotel(executor, id);
