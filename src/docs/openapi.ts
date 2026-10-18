@@ -20,9 +20,9 @@ export function buildOpenApiDocument(registry: OpenAPIRegistry, tags: DocTag[] =
   return generator.generateDocument({
     openapi: '3.0.0',
     info: {
-      title: 'BBK Travel ERP API',
+      title: 'BBK Travel API',
       version: '1.0.0',
-      description: 'Backend API cho hệ thống báo giá tour BBK Travel ERP',
+      description: 'Backend API cho hệ thống báo giá tour BBK Travel',
     },
     tags,
   });
