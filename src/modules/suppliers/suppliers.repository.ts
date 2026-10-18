@@ -47,6 +47,12 @@ export const suppliersRepository = {
   insertContact: (db: Executor, v: Insertable<DB['supplierContact']>) =>
     db.insertInto('supplierContact').values(v).returningAll().executeTakeFirstOrThrow(),
 
+  /** Thêm nhiều liên hệ một lần (mảng rỗng → không gọi DB). */
+  async insertContacts(db: Executor, values: Insertable<DB['supplierContact']>[]) {
+    if (values.length === 0) return [];
+    return db.insertInto('supplierContact').values(values).returningAll().execute();
+  },
+
   updateContact(db: Executor, supplierId: number, id: number, v: Updateable<DB['supplierContact']>) {
     const values = compact(v);
     if (!hasKeys(values))
