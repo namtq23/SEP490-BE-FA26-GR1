@@ -36,8 +36,6 @@ describe('E2E: price repository → quotation lifecycle', () => {
   });
 
   it('admin creates a pricing staff user (NHAN_VIEN_GIA) who can log in', async () => {
-    const roles = await asAdmin(api().get('/api/v1/catalog/roles')).expect(200);
-    const staffRole = roles.body.find((r: { code: string }) => r.code === 'NHAN_VIEN_GIA');
     const res = await asAdmin(api().post('/api/v1/users'))
       .send({
         employeeCode: `NVG-${sfx}`,
@@ -45,7 +43,7 @@ describe('E2E: price repository → quotation lifecycle', () => {
         lastName: 'Trần',
         email: `nvg-${sfx.toLowerCase()}@bbk.local`,
         password: 'Staff@12345',
-        roleIds: [staffRole.id],
+        roleCodes: ['NHAN_VIEN_GIA'],
       })
       .expect(201);
     s.staffId = res.body.id;

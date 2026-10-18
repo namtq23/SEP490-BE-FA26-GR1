@@ -40,6 +40,29 @@ export const usersRepository = {
         ]),
       );
     }
+    // Lọc theo vai trò/bộ phận "chính" (mã nhỏ nhất, khớp với vai trò/bộ phận FE hiển thị đầu tiên).
+    if (q.role) {
+      const roleCode = q.role;
+      base = base.where('id', 'in', (eb) =>
+        eb
+          .selectFrom('userRole as ur')
+          .innerJoin('role as r', 'r.id', 'ur.roleId')
+          .select('ur.userId')
+          .groupBy('ur.userId')
+          .having((hb) => hb.fn.min<string>('r.code'), '=', roleCode),
+      );
+    }
+    if (q.department) {
+      const departmentCode = q.department;
+      base = base.where('id', 'in', (eb) =>
+        eb
+          .selectFrom('userDepartment as ud')
+          .innerJoin('department as d', 'd.id', 'ud.departmentId')
+          .select('ud.userId')
+          .groupBy('ud.userId')
+          .having((hb) => hb.fn.min<string>('d.code'), '=', departmentCode),
+      );
+    }
     const [rows, count] = await Promise.all([
       base.select(USER_COLUMNS).orderBy('id').limit(q.pageSize).offset(offsetOf(q)).execute(),
       base.select((eb) => eb.fn.countAll<number>().as('total')).executeTakeFirstOrThrow(),
@@ -73,7 +96,42 @@ export const usersRepository = {
       .execute();
   },
 
-  async insert(db: Executor, data: Required<Omit<UserWrite, 'status'>>): Promise<number> {
+  /** Lấy id vai trò theo mã (role.code); mã không tồn tại bị bỏ qua. */
+  findRoleIdsByCodes(db: Executor, codes: string[]) {
+    if (codes.length === 0) return Promise.resolve([] as number[]);
+    return db
+      .selectFrom('role')
+      .select('id')
+      .where('code', 'in', codes)
+      .execute()
+      .then((rows) => rows.map((r) => r.id));
+  },
+
+  /** Lấy id bộ phận theo mã (department.code); mã không tồn tại bị bỏ qua. */
+  findDepartmentIdsByCodes(db: Executor, codes: string[]) {
+    if (codes.length === 0) return Promise.resolve([] as number[]);
+    return db
+      .selectFrom('department')
+      .select('id')
+      .where('code', 'in', codes)
+      .execute()
+      .then((rows) => rows.map((r) => r.id));
+  },
+
+  /** Mã NV mới: lớn nhất hiện có + 1 (chỉ đếm phần số của mã, vd NVG-012 → NV003). */
+  async nextEmployeeCode(db: Executor): Promise<string> {
+    const row = await db
+      .selectFrom('appUser')
+      .select(sql<number | null>`max((nullif(regexp_replace(employee_code, '[^0-9]', '', 'g'), ''))::int)`.as('max'))
+      .executeTakeFirstOrThrow();
+    const max = row.max ?? 0;
+    return `NV${String(max + 1).padStart(3, '0')}`;
+  },
+
+  async insert(
+    db: Executor,
+    data: Required<Omit<UserWrite, 'status'>> & { status?: string },
+  ): Promise<number> {
     const row = await db.insertInto('appUser').values(data).returning('id').executeTakeFirstOrThrow();
     return row.id;
   },

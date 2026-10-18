@@ -63,7 +63,7 @@ export const usersModule: AppModule = {
       defineRoute({
         method: 'patch',
         path: '/users/:id',
-        summary: 'Sửa thông tin / đặt lại mật khẩu',
+        summary: 'Sửa thông tin / vai trò / bộ phận / trạng thái',
         permissions: admin,
         request: { ...byId, body: UpdateUserBodySchema },
         response: ok,

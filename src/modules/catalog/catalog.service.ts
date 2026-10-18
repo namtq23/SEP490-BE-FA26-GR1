@@ -6,8 +6,10 @@ import type {
   CreateMarketSegmentBody,
   CreateRoleBody,
   CreateSeasonBody,
+  CreateStarTierBody,
   UpdateMarketSegmentBody,
   UpdateSeasonBody,
+  UpdateStarTierBody,
 } from './catalog.schemas.js';
 
 export interface CatalogServiceDeps {
@@ -84,18 +86,132 @@ export function createCatalogService(deps: CatalogServiceDeps) {
     // ---- Mùa ----
     listSeasons: () => repo.listSeasons(db),
     createSeason: (actorId: number, input: CreateSeasonBody) =>
-      runInTx(actorId, (trx) => repo.insertSeason(trx, input)),
+      runInTx(actorId, async (trx) => {
+        if (await repo.findSeasonByCode(trx, input.code))
+          throw new BusinessRuleError(`Mã mùa ${input.code} đã có`);
+        return repo.insertSeason(trx, input);
+      }),
     updateSeason: (actorId: number, id: number, input: UpdateSeasonBody) =>
-      runInTx(actorId, async (trx) => found(await repo.updateSeason(trx, id, input), 'mùa', id)),
+      runInTx(actorId, async (trx) => {
+        found(await repo.findSeason(trx, id), 'mùa', id);
+        if (input.code) {
+          const byCode = await repo.findSeasonByCode(trx, input.code);
+          if (byCode && byCode.id !== id) throw new BusinessRuleError(`Mã mùa ${input.code} đã có`);
+        }
+        return found(await repo.updateSeason(trx, id, input), 'mùa', id);
+      }),
+    setSeasonDisabled: (actorId: number, id: number, disabled: boolean) =>
+      runInTx(actorId, async (trx) =>
+        found(await repo.setSeasonDisabled(trx, id, disabled), 'mùa', id),
+      ),
+    deleteSeason: (actorId: number, id: number) =>
+      runInTx(actorId, async (trx) => {
+        found(await repo.findSeason(trx, id), 'mùa', id);
+        const total = (await repo.countServicePricesBySeason(trx, [id]))[0]?.total ?? 0;
+        if (total > 0) throw new BusinessRuleError(`Không xoá được: mùa đang dùng ở ${total} bảng giá`);
+        await repo.deleteSeason(trx, id);
+      }),
 
     // ---- Phân khúc thị trường ----
     listMarketSegments: () => repo.listMarketSegments(db),
     createMarketSegment: (actorId: number, input: CreateMarketSegmentBody) =>
-      runInTx(actorId, (trx) => repo.insertMarketSegment(trx, input)),
+      runInTx(actorId, async (trx) => {
+        if (await repo.findMarketSegmentByCode(trx, input.code))
+          throw new BusinessRuleError(`Mã phân khúc ${input.code} đã có`);
+        const sortOrder = ((await repo.maxMarketSegmentSortOrder(trx))?.maxSort ?? 0) + 1;
+        return repo.insertMarketSegment(trx, { ...input, sortOrder });
+      }),
     updateMarketSegment: (actorId: number, id: number, input: UpdateMarketSegmentBody) =>
+      runInTx(actorId, async (trx) => {
+        found(await repo.findMarketSegment(trx, id), 'phân khúc thị trường', id);
+        if (input.code) {
+          const byCode = await repo.findMarketSegmentByCode(trx, input.code);
+          if (byCode && byCode.id !== id) throw new BusinessRuleError(`Mã phân khúc ${input.code} đã có`);
+        }
+        return found(await repo.updateMarketSegment(trx, id, input), 'phân khúc thị trường', id);
+      }),
+    setMarketSegmentDisabled: (actorId: number, id: number, disabled: boolean) =>
       runInTx(actorId, async (trx) =>
-        found(await repo.updateMarketSegment(trx, id, input), 'phân khúc thị trường', id),
+        found(await repo.setMarketSegmentDisabled(trx, id, disabled), 'phân khúc thị trường', id),
       ),
+    deleteMarketSegment: (actorId: number, id: number) =>
+      runInTx(actorId, async (trx) => {
+        found(await repo.findMarketSegment(trx, id), 'phân khúc thị trường', id);
+        const [sheets, quotes] = await Promise.all([
+          repo.countServicePricesBySegment(trx, [id]),
+          repo.countQuotationsBySegment(trx, [id]),
+        ]);
+        const sheetCount = sheets[0]?.total ?? 0;
+        const quoteCount = quotes[0]?.total ?? 0;
+        if (sheetCount + quoteCount > 0)
+          throw new BusinessRuleError(
+            `Không xoá được: phân khúc đang dùng ở ${sheetCount} bảng giá, ${quoteCount} báo giá`,
+          );
+        await repo.deleteMarketSegment(trx, id);
+      }),
+
+    // ---- Hạng sao ----
+    listStarTiers: () => repo.listStarTiers(db),
+    createStarTier: (actorId: number, input: CreateStarTierBody) =>
+      runInTx(actorId, async (trx) => {
+        if (await repo.findStarTierByCode(trx, input.code))
+          throw new BusinessRuleError(`Mã hạng ${input.code} đã có`);
+        const sortOrder = ((await repo.maxStarTierSortOrder(trx))?.maxSort ?? 0) + 1;
+        return repo.insertStarTier(trx, { ...input, sortOrder });
+      }),
+    updateStarTier: (actorId: number, id: number, input: UpdateStarTierBody) =>
+      runInTx(actorId, async (trx) => {
+        found(await repo.findStarTier(trx, id), 'hạng sao', id);
+        if (input.code) {
+          const byCode = await repo.findStarTierByCode(trx, input.code);
+          if (byCode && byCode.id !== id) throw new BusinessRuleError(`Mã hạng ${input.code} đã có`);
+        }
+        return found(await repo.updateStarTier(trx, id, input), 'hạng sao', id);
+      }),
+    deleteStarTier: (actorId: number, id: number) =>
+      runInTx(actorId, async (trx) => {
+        const tier = found(await repo.findStarTier(trx, id), 'hạng sao', id);
+        const key = `${tier.stars}:${tier.equivalentTier}`;
+        const total = (await repo.countHotelsByTier(trx)).find(
+          (r) => `${r.starRating}:${r.equivalentTier}` === key,
+        )?.total ?? 0;
+        if (total > 0) throw new BusinessRuleError(`Không xoá được: hạng sao đang dùng ở ${total} khách sạn`);
+        await repo.deleteStarTier(trx, id);
+      }),
+
+    // ---- Khu vực (quốc gia) ----
+    listRegions: () => repo.listRegions(db),
+
+    // ---- Mức dùng (chặn xoá) ----
+    getUsage: async () => {
+      const [seasons, segments, tiers] = await Promise.all([
+        repo.listSeasons(db),
+        repo.listMarketSegments(db),
+        repo.listStarTiers(db),
+      ]);
+      const [seasonCounts, sheetCounts, quoteCounts, hotelCounts] = await Promise.all([
+        repo.countServicePricesBySeason(db, seasons.map((s) => s.id)),
+        repo.countServicePricesBySegment(db, segments.map((s) => s.id)),
+        repo.countQuotationsBySegment(db, segments.map((s) => s.id)),
+        repo.countHotelsByTier(db),
+      ]);
+      const bySeason = new Map(seasonCounts.map((r) => [String(r.seasonId), r.total]));
+      const bySheet = new Map(sheetCounts.map((r) => [String(r.marketSegmentId), r.total]));
+      const byQuote = new Map(quoteCounts.map((r) => [String(r.marketSegmentId), r.total]));
+      const byTier = new Map(hotelCounts.map((r) => [`${r.starRating}:${r.equivalentTier}`, r.total]));
+      return {
+        seasons: Object.fromEntries(seasons.map((s) => [String(s.id), bySeason.get(String(s.id)) ?? 0])),
+        segments: Object.fromEntries(
+          segments.map((s) => {
+            const id = String(s.id);
+            return [id, { sheets: bySheet.get(id) ?? 0, quotes: byQuote.get(id) ?? 0 }];
+          }),
+        ),
+        starTiers: Object.fromEntries(
+          tiers.map((t) => [String(t.id), byTier.get(`${t.stars}:${t.equivalentTier}`) ?? 0]),
+        ),
+      };
+    },
   };
 }
 

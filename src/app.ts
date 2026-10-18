@@ -22,7 +22,20 @@ export function createApp(ctx: AppContext, modules: AppModule[] = defaultModules
   app.use(httpLogger(ctx.logger));
   // Tắt upgrade-insecure-requests để Swagger UI chạy được qua http (LAN/dev).
   app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: null } } }));
-  app.use(cors({ origin: ctx.env.CORS_ORIGINS, credentials: true, exposedHeaders: ['x-request-id'] }));
+  const allowedOrigins = ctx.env.CORS_ORIGINS;
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+        if (ctx.env.NODE_ENV === 'development' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+          return callback(null, true);
+        }
+        return callback(null, false);
+      },
+      credentials: true,
+      exposedHeaders: ['x-request-id'],
+    }),
+  );
   app.use(express.json({ limit: '1mb' }));
 
   const registry = createRegistry();

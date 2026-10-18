@@ -94,8 +94,16 @@ BEGIN
  VALUES(sh,ua,'DEMO-RP3-CON001','2026-01-01','2027-12-31','https://example.invalid/demo-contract') RETURNING id INTO con;
  INSERT INTO contract_addendum(price_contract_id,addendum_number,valid_from,valid_to,document_url)
  VALUES(con,'DEMO-RP3-ADD001','2026-12-01','2026-12-31','https://example.invalid/demo-addendum') RETURNING id INTO addendum;
- INSERT INTO season(name,start_date,end_date) VALUES('DEMO-RP3 December','2026-12-01','2026-12-31') RETURNING id INTO season_id;
- INSERT INTO market_segment(code,name,description) VALUES('DEMO-RP3-TW','Demo Taiwan market','Fictional pricing segment') RETURNING id INTO segment;
+ -- Hạng sao chuẩn ban đầu (idempotent).
+ INSERT INTO star_tier(code,name,stars,equivalent_tier,sort_order) VALUES
+  ('3_STD','3★ tiêu chuẩn',3,'STANDARD',1),
+  ('4_STD','4★ tiêu chuẩn',4,'STANDARD',2),
+  ('5_INTL','5★ quốc tế',5,'INTERNATIONAL',3),
+  ('5_LOCAL','5★ local',5,'LOCAL',4),
+  ('5_NEAR','5★ gần ngưỡng',5,'NEAR_THRESHOLD',5)
+ ON CONFLICT(code) DO NOTHING;
+ INSERT INTO season(code,name,start_date,end_date,season_type,priority) VALUES('DEMO_DEC','DEMO-RP3 December','2026-12-01','2026-12-31','PEAK',5) RETURNING id INTO season_id;
+ INSERT INTO market_segment(code,name,description,sort_order) VALUES('DEMO-RP3-TW','Demo Taiwan market','Fictional pricing segment',1) RETURNING id INTO segment;
  INSERT INTO partner_agent(code,name,contact_name,email,phone)
  VALUES('DEMO-RP3-AGENT','Demo Happy Travel','Demo Agent','agent@example.invalid','DEMO-PHONE') RETURNING id INTO partner;
  INSERT INTO partner_service_restriction(partner_agent_id,restaurant_id,reason,valid_from,valid_to)

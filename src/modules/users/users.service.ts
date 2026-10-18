@@ -54,13 +54,20 @@ export function createUsersService(deps: UsersServiceDeps) {
     },
 
     async create(actorId: number, input: CreateUserBody) {
-      const { password, roleIds, departmentIds, ...profile } = input;
+      const { password, roleCodes, departmentCodes, status, employeeCode, ...profile } = input;
       const passwordHash = await deps.passwords.hash(password);
       return runInTx(actorId, async (trx) => {
+        const [roleIds, departmentIds, generatedCode] = await Promise.all([
+          repo.findRoleIdsByCodes(trx, roleCodes),
+          repo.findDepartmentIdsByCodes(trx, departmentCodes),
+          employeeCode ?? repo.nextEmployeeCode(trx),
+        ]);
         const id = await repo.insert(trx, {
+          employeeCode: generatedCode,
           ...profile,
           middleName: profile.middleName ?? null,
           passwordHash,
+          ...(status ? { status } : {}),
         });
         await repo.replaceRoles(trx, id, roleIds);
         await repo.replaceDepartments(trx, id, departmentIds);
@@ -69,11 +76,20 @@ export function createUsersService(deps: UsersServiceDeps) {
     },
 
     async update(actorId: number, id: number, input: UpdateUserBody) {
-      const { password, ...profile } = input;
+      const { password, roleCodes, departmentCodes, status, ...profile } = input;
+      if (status && status !== 'ACTIVE' && actorId === id)
+        throw new BusinessRuleError('Không thể tự khoá tài khoản của mình');
       const passwordHash = password ? await deps.passwords.hash(password) : undefined;
       return runInTx(actorId, async (trx) => {
         if (!(await repo.update(trx, id, { ...profile, passwordHash })))
           throw new NotFoundError('người dùng', id);
+        if (roleCodes) {
+          await repo.replaceRoles(trx, id, await repo.findRoleIdsByCodes(trx, roleCodes));
+        }
+        if (departmentCodes) {
+          await repo.replaceDepartments(trx, id, await repo.findDepartmentIdsByCodes(trx, departmentCodes));
+        }
+        if (status) await repo.update(trx, id, { status });
         return get(id, trx);
       });
     },
