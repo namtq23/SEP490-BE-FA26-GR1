@@ -147,10 +147,12 @@ export interface MarketSegment {
   code: string;
   countries: Generated<string[]>;
   description: string | null;
+  disabled: Generated<boolean>;
   id: Generated<number>;
   markupMax: Numeric | null;
   markupMin: Numeric | null;
   name: string;
+  sortOrder: Generated<number>;
 }
 
 export interface MenuPackage {
@@ -364,12 +366,24 @@ export interface RoomType {
 }
 
 export interface Season {
+  code: string;
+  defaultSurchargePct: Generated<Numeric>;
+  disabled: Generated<boolean>;
   endDate: string;
   id: Generated<number>;
   name: string;
   priority: Generated<number>;
   seasonType: string | null;
   startDate: string;
+}
+
+export interface StarTier {
+  code: string;
+  equivalentTier: string;
+  id: Generated<number>;
+  name: string;
+  sortOrder: Generated<number>;
+  stars: number;
 }
 
 export interface ServicePrice {
@@ -672,6 +686,7 @@ export interface DB {
   roomType: RoomType;
   season: Season;
   servicePrice: ServicePrice;
+  starTier: StarTier;
   supplier: Supplier;
   supplierContact: SupplierContact;
   ticketType: TicketType;

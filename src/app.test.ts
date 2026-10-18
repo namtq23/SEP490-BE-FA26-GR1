@@ -53,4 +53,13 @@ describe('app (no DB)', () => {
     const res = await request(app).get('/api/v1/nope').expect(404);
     expect(res.body.code).toBe('NOT_FOUND');
   });
+
+  it('allows configured CORS origins', async () => {
+    const res = await request(app)
+      .options('/api/v1/auth/login')
+      .set('Origin', 'http://localhost:5174')
+      .set('Access-Control-Request-Method', 'POST')
+      .expect(204);
+    expect(res.headers['access-control-allow-origin']).toBe('http://localhost:5174');
+  });
 });

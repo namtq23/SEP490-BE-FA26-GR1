@@ -24,6 +24,8 @@ export const UserSchema = z
 export const UserListQuerySchema = PaginationQuerySchema.extend({
   search: z.string().trim().min(1).optional().openapi({ description: 'Tìm theo mã, tên, email' }),
   status: UserStatusSchema.optional(),
+  role: z.string().trim().min(1).optional().openapi({ description: 'Lọc theo mã vai trò (role.code)' }),
+  department: z.string().trim().min(1).optional().openapi({ description: 'Lọc theo mã bộ phận (department.code)' }),
 });
 export type UserListQuery = z.output<typeof UserListQuerySchema>;
 
@@ -34,14 +36,21 @@ const password = () =>
 
 export const CreateUserBodySchema = z
   .object({
-    employeeCode: z.string().trim().min(1).max(50).openapi({ example: 'SALE-02' }),
+    employeeCode: z
+      .string()
+      .trim()
+      .min(1)
+      .max(50)
+      .optional()
+      .openapi({ example: 'SALE-02', description: 'Bỏ trống để tự sinh mã NV' }),
     firstName: z.string().trim().min(1).max(100).openapi({ example: 'Lan' }),
     middleName: z.string().trim().max(100).nullish(),
     lastName: z.string().trim().min(1).max(100).openapi({ example: 'Nguyễn' }),
     email: z.email().max(255).openapi({ example: 'lan.nguyen@bbk.local' }),
     password: password(),
-    roleIds: z.array(z.number().int().positive()).default([]),
-    departmentIds: z.array(z.number().int().positive()).default([]),
+    roleCodes: z.array(z.string().trim().min(1)).default([]),
+    departmentCodes: z.array(z.string().trim().min(1)).default([]),
+    status: UserStatusSchema.optional(),
   })
   .openapi('CreateUserBody');
 export type CreateUserBody = z.output<typeof CreateUserBodySchema>;
@@ -53,6 +62,11 @@ export const UpdateUserBodySchema = z
     lastName: z.string().trim().min(1).max(100),
     email: z.email().max(255),
     password: password().openapi({ description: 'Đặt lại mật khẩu (tuỳ chọn)' }),
+    roleCodes: z.array(z.string().trim().min(1)).openapi({ description: 'Thay toàn bộ vai trò theo mã' }),
+    departmentCodes: z
+      .array(z.string().trim().min(1))
+      .openapi({ description: 'Thay toàn bộ bộ phận theo mã' }),
+    status: UserStatusSchema,
   })
   .partial()
   .openapi('UpdateUserBody');

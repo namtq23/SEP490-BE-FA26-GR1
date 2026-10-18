@@ -2,8 +2,10 @@ node_modules/
 dist/
 coverage/
 docs/
+!src/docs/
 .env
 .env.*
 !.env.example
 *.log
 .DS_Store
+/nbproject/private/

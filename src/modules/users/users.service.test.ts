@@ -18,6 +18,9 @@ function setup(overrides: Partial<Record<keyof UsersRepository, unknown>> = {}) 
     findById: vi.fn().mockResolvedValue(row),
     listRoles: vi.fn().mockResolvedValue([{ userId: 5, id: 4, code: 'SALE', name: 'Sale' }]),
     listDepartments: vi.fn().mockResolvedValue([]),
+    findRoleIdsByCodes: vi.fn().mockResolvedValue([4]),
+    findDepartmentIdsByCodes: vi.fn().mockResolvedValue([2]),
+    nextEmployeeCode: vi.fn().mockResolvedValue('NV002'),
     insert: vi.fn().mockResolvedValue(5),
     update: vi.fn().mockResolvedValue(true),
     replaceRoles: vi.fn(),
@@ -39,21 +42,60 @@ describe('users.service', () => {
       lastName: 'Nguyễn',
       email: 'a@b.c',
       password: 'secret123',
-      roleIds: [4],
-      departmentIds: [2],
+      roleCodes: ['SALE'],
+      departmentCodes: ['THI_TRUONG'],
     });
     expect(hash).toHaveBeenCalledWith('secret123');
+    expect(repo.findRoleIdsByCodes).toHaveBeenCalledWith(expect.anything(), ['SALE']);
+    expect(repo.findDepartmentIdsByCodes).toHaveBeenCalledWith(expect.anything(), ['THI_TRUONG']);
     expect(repo.insert).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ passwordHash: 'bcrypt-hash' }),
+      expect.objectContaining({ passwordHash: 'bcrypt-hash', employeeCode: 'SALE-02' }),
     );
     expect(repo.replaceRoles).toHaveBeenCalledWith(expect.anything(), 5, [4]);
+    expect(repo.replaceDepartments).toHaveBeenCalledWith(expect.anything(), 5, [2]);
     expect(created.roles).toEqual([{ id: 4, code: 'SALE', name: 'Sale' }]);
     expect(tx.actors).toEqual([1]);
   });
 
+  it('auto-generates an employee code when none is provided', async () => {
+    const { service, repo, hash } = setup();
+    await service.create(1, {
+      firstName: 'Lan',
+      lastName: 'Nguyễn',
+      email: 'a@b.c',
+      password: 'secret123',
+      roleCodes: [],
+      departmentCodes: [],
+    });
+    expect(repo.nextEmployeeCode).toHaveBeenCalled();
+    expect(repo.insert).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ employeeCode: 'NV002', passwordHash: 'bcrypt-hash' }),
+    );
+    expect(hash).toHaveBeenCalledWith('secret123');
+  });
+
   it('refuses to lock your own account', async () => {
     await expect(setup().service.lock(5, 5)).rejects.toThrow(BusinessRuleError);
+  });
+
+  it('updates roles, departments and status from codes', async () => {
+    const { service, repo } = setup();
+    await service.update(1, 5, {
+      roleCodes: ['SALE'],
+      departmentCodes: ['THI_TRUONG'],
+      status: 'LOCKED',
+    });
+    expect(repo.findRoleIdsByCodes).toHaveBeenCalledWith(expect.anything(), ['SALE']);
+    expect(repo.replaceRoles).toHaveBeenCalledWith(expect.anything(), 5, [4]);
+    expect(repo.findDepartmentIdsByCodes).toHaveBeenCalledWith(expect.anything(), ['THI_TRUONG']);
+    expect(repo.replaceDepartments).toHaveBeenCalledWith(expect.anything(), 5, [2]);
+    expect(repo.update).toHaveBeenCalledWith(expect.anything(), 5, { status: 'LOCKED' });
+  });
+
+  it('refuses to lock yourself via update', async () => {
+    await expect(setup().service.update(5, 5, { status: 'LOCKED' })).rejects.toThrow(BusinessRuleError);
   });
 
   it('throws NotFound when locking a missing user', async () => {

@@ -35,5 +35,26 @@ export function createCatalogController(s: CatalogService) {
       s.createMarketSegment(user.id, body),
     updateMarketSegment: ({ user, params, body }: Update<typeof S.UpdateMarketSegmentBodySchema>) =>
       s.updateMarketSegment(user.id, params.id, body),
+
+    setSeasonDisabled: ({ user, params, body }: Update<typeof S.SetDisabledBodySchema>) =>
+      s.setSeasonDisabled(user.id, params.id, body.disabled),
+    deleteSeason: ({ user, params }: HandlerInput<Id, undefined, undefined>) =>
+      s.deleteSeason(user.id, params.id),
+
+    setMarketSegmentDisabled: ({ user, params, body }: Update<typeof S.SetDisabledBodySchema>) =>
+      s.setMarketSegmentDisabled(user.id, params.id, body.disabled),
+    deleteMarketSegment: ({ user, params }: HandlerInput<Id, undefined, undefined>) =>
+      s.deleteMarketSegment(user.id, params.id),
+
+    listStarTiers: (_: NoInput) => s.listStarTiers(),
+    createStarTier: ({ user, body }: Create<typeof S.CreateStarTierBodySchema>) =>
+      s.createStarTier(user.id, body),
+    updateStarTier: ({ user, params, body }: Update<typeof S.UpdateStarTierBodySchema>) =>
+      s.updateStarTier(user.id, params.id, body),
+    deleteStarTier: ({ user, params }: HandlerInput<Id, undefined, undefined>) =>
+      s.deleteStarTier(user.id, params.id),
+
+    listRegions: (_: NoInput) => s.listRegions(),
+    getUsage: (_: NoInput) => s.getUsage(),
   };
 }
