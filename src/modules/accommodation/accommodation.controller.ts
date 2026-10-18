@@ -20,6 +20,13 @@ export function createAccommodationController(s: AccommodationService) {
       body,
     }: HandlerInput<Id, undefined, typeof S.CreateRoomTypeBodySchema>) =>
       s.createRoomType(user.id, params.id, body),
+    searchHotels: ({ query }: HandlerInput<undefined, typeof S.HotelListQuerySchema, undefined>) =>
+      s.searchHotels(query),
+    getRoomType: ({ params }: HandlerInput<Id, undefined, undefined>) => s.getRoomType(params.id),
+    deleteHotel: ({ user, params }: HandlerInput<Id, undefined, undefined>) =>
+      s.deleteHotel(user.id, params.id),
+    deleteRoomType: ({ user, params }: HandlerInput<Id, undefined, undefined>) =>
+      s.deleteRoomType(user.id, params.id),
     updateRoomType: ({
       user,
       params,
