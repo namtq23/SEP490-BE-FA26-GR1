@@ -2,40 +2,9 @@ import { sql, type Insertable, type Updateable } from 'kysely';
 import type { DB, Executor } from '../../db/database.js';
 import { offsetOf } from '../../shared/http/pagination.js';
 import { compact, hasKeys } from '../../shared/object.js';
-import type { ContractListQuery, PriceRepositoryQuery, ServicePriceListQuery } from './prices.schemas.js';
+import type { PriceRepositoryQuery, ServicePriceListQuery } from './prices.schemas.js';
 
 export const pricesRepository = {
-  // ---------------- Hợp đồng ----------------
-  async listContracts(db: Executor, q: ContractListQuery) {
-    let base = db.selectFrom('priceContract');
-    if (q.supplierId) base = base.where('supplierId', '=', q.supplierId);
-    if (q.activeOn) base = base.where('validFrom', '<=', q.activeOn).where('validTo', '>=', q.activeOn);
-    if (q.search) base = base.where('contractNumber', 'ilike', `%${q.search}%`);
-    const [rows, count] = await Promise.all([
-      base
-        .selectAll()
-        .orderBy('validFrom', 'desc')
-        .orderBy('id')
-        .limit(q.pageSize)
-        .offset(offsetOf(q))
-        .execute(),
-      base.select((eb) => eb.fn.countAll<number>().as('total')).executeTakeFirstOrThrow(),
-    ]);
-    return { rows, total: count.total };
-  },
-
-  findContract: (db: Executor, id: number) =>
-    db.selectFrom('priceContract').selectAll().where('id', '=', id).executeTakeFirst(),
-
-  insertContract: (db: Executor, v: Insertable<DB['priceContract']>) =>
-    db.insertInto('priceContract').values(v).returningAll().executeTakeFirstOrThrow(),
-
-  updateContract(db: Executor, id: number, v: Updateable<DB['priceContract']>) {
-    const values = compact(v);
-    if (!hasKeys(values)) return pricesRepository.findContract(db, id);
-    return db.updateTable('priceContract').set(values).where('id', '=', id).returningAll().executeTakeFirst();
-  },
-
   // ---------------- Giá dịch vụ (không bao giờ ghi net_price) ----------------
   async listServicePrices(db: Executor, q: ServicePriceListQuery) {
     let base = db.selectFrom('servicePrice');

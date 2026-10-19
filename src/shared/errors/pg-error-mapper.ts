@@ -26,6 +26,14 @@ export function isPgError(err: unknown): err is PgLikeError {
  */
 export function mapPgError(err: PgLikeError): AppError | undefined {
   const details = err.constraint ? { constraint: err.constraint, table: err.table } : undefined;
+  // BE-SUP-14: khoá ngoại phức hợp / CHECK supplier_category = gắn dịch vụ vào NCC sai loại → 422.
+  if ((err.code === '23503' || err.code === '23514') && err.constraint?.includes('supplier_category'))
+    return new AppError(
+      422,
+      'BUSINESS_RULE',
+      'Dịch vụ phải thuộc nhà cung cấp đúng loại (lưu trú, vận chuyển, visa, ăn uống, cảnh điểm)',
+      details,
+    );
   switch (err.code) {
     case 'P0001':
       return new AppError(422, 'BUSINESS_RULE', err.message);

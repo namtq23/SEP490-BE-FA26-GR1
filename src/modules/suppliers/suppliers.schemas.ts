@@ -44,24 +44,6 @@ export const SupplierPageSchema = paginatedSchema(SupplierSchema, 'SupplierPage'
 
 const text = (max: number) => z.string().trim().max(max).nullish();
 
-export const CreateSupplierBodySchema = z
-  .object({
-    code: z.string().trim().min(1).max(50).openapi({ example: 'NCC-KS-001' }),
-    name: z.string().trim().min(1).max(255).openapi({ example: 'Khách sạn Biển Xanh' }),
-    chineseName: text(255),
-    serviceCategory: ServiceCategorySchema,
-    taxCode: text(50),
-    address: text(255),
-  })
-  .openapi('CreateSupplierBody');
-export type CreateSupplierBody = z.output<typeof CreateSupplierBodySchema>;
-
-// Loại dịch vụ không đổi được sau khi tạo (dịch vụ con đã gắn theo loại).
-export const UpdateSupplierBodySchema = CreateSupplierBodySchema.omit({ serviceCategory: true })
-  .partial()
-  .openapi('UpdateSupplierBody');
-export type UpdateSupplierBody = z.output<typeof UpdateSupplierBodySchema>;
-
 export const ContactParamsSchema = z.object({
   id: z.coerce.number().int().positive(),
   contactId: z.coerce.number().int().positive(),
@@ -78,6 +60,43 @@ export const CreateContactBodySchema = z
   })
   .openapi('CreateSupplierContactBody');
 export type CreateContactBody = z.output<typeof CreateContactBodySchema>;
+
+export const ReplaceContactsBodySchema = z
+  .object({
+    contacts: z
+      .array(
+        CreateContactBodySchema.extend({
+          id: z.number().int().positive().optional().openapi({ description: 'Có id = sửa; không id = thêm' }),
+        }),
+      )
+      .max(50),
+  })
+  .openapi('ReplaceSupplierContactsBody');
+export type ReplaceContactsBody = z.output<typeof ReplaceContactsBodySchema>;
+
+const SupplierFieldsSchema = z.object({
+  code: z.string().trim().min(1).max(50).openapi({ example: 'NCC-KS-001' }),
+  name: z.string().trim().min(1).max(255).openapi({ example: 'Khách sạn Biển Xanh' }),
+  chineseName: text(255),
+  serviceCategory: ServiceCategorySchema,
+  taxCode: text(50),
+  address: text(255),
+});
+
+export const CreateSupplierBodySchema = SupplierFieldsSchema.extend({
+  contacts: z
+    .array(CreateContactBodySchema)
+    .max(50)
+    .optional()
+    .openapi({ description: 'Liên hệ tạo cùng NCC trong một transaction; tối đa 1 liên hệ chính' }),
+}).openapi('CreateSupplierBody');
+export type CreateSupplierBody = z.output<typeof CreateSupplierBodySchema>;
+
+// Loại dịch vụ không đổi được sau khi tạo (dịch vụ con đã gắn theo loại). Liên hệ sửa qua /contacts.
+export const UpdateSupplierBodySchema = SupplierFieldsSchema.omit({ serviceCategory: true })
+  .partial()
+  .openapi('UpdateSupplierBody');
+export type UpdateSupplierBody = z.output<typeof UpdateSupplierBodySchema>;
 
 export const UpdateContactBodySchema = CreateContactBodySchema.partial()
   .extend({ isPrimary: z.boolean().optional() })
