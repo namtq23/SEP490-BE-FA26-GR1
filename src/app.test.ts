@@ -20,6 +20,15 @@ describe('app (no DB)', () => {
       'Accommodation',
       'Prices',
       'Quotations',
+      // Khung module đăng ký sẵn ở Sprint 0 (BE-CORE-18).
+      'Transport',
+      'Visa',
+      'Dining',
+      'Attractions',
+      'Partners',
+      'Tours',
+      'Reports',
+      'Cost estimates',
     ]);
     expect(res.body.paths['/api/v1/quotations/{id}/send'].post.security).toEqual([{ bearerAuth: [] }]);
   });

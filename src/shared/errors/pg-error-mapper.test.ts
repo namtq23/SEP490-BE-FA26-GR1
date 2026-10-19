@@ -26,6 +26,18 @@ describe('mapPgError', () => {
     expect(mapPgError(pg(code))).toMatchObject({ statusCode: status, code: appCode });
   });
 
+  it.each([
+    ['23503', 'hotel_supplier_id_supplier_category_fkey'],
+    ['23503', 'fk_hotel_supplier_category'],
+    ['23514', 'hotel_supplier_category_check'],
+  ])('maps %s on %s (NCC sai loại, BE-SUP-14) to 422 BUSINESS_RULE', (code, constraint) => {
+    expect(mapPgError(pg(code, 'x', { constraint, table: 'hotel' }))).toMatchObject({
+      statusCode: 422,
+      code: 'BUSINESS_RULE',
+      details: { constraint, table: 'hotel' },
+    });
+  });
+
   it('does not leak SQL details and returns undefined for system errors', () => {
     const e = mapPgError(
       pg('23505', 'duplicate key value violates unique constraint "x"', { constraint: 'x' }),

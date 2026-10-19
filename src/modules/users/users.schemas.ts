@@ -9,9 +9,10 @@ export const UserSchema = z
   .object({
     id: z.number().int(),
     employeeCode: z.string().openapi({ example: 'SALE-02' }),
-    firstName: z.string(),
+    // DB 57 bảng: user cũ chỉ có full_name, first/last có thể NULL (09a không tự tách họ/tên).
+    firstName: z.string().nullable(),
     middleName: z.string().nullable(),
-    lastName: z.string(),
+    lastName: z.string().nullable(),
     email: z.string(),
     status: UserStatusSchema,
     lastLoginAt: z.string().nullable().openapi({ format: 'date-time' }),

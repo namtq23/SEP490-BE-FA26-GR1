@@ -31,6 +31,43 @@ export const accommodationModule: AppModule = {
     return [
       defineRoute({
         method: 'get',
+        path: '/hotels',
+        summary:
+          'Tra cứu khách sạn toàn hệ thống (phân trang; lọc NCC, hạng sao, hạng tương đương, trạng thái NCC)',
+        permissions: canRead,
+        request: { query: S.HotelListQuerySchema },
+        response: { status: 200, schema: S.HotelPageSchema },
+        handler: c.searchHotels,
+      }),
+      defineRoute({
+        method: 'delete',
+        path: '/hotels/:id',
+        summary: 'Xoá khách sạn chưa có hạng phòng (409 kèm roomTypeCount)',
+        permissions: canWrite,
+        request: byId,
+        response: { status: 204 },
+        handler: c.deleteHotel,
+      }),
+      defineRoute({
+        method: 'get',
+        path: '/room-types/:id',
+        summary: 'Chi tiết hạng phòng kèm khách sạn và NCC',
+        permissions: canRead,
+        request: byId,
+        response: { status: 200, schema: S.RoomTypeDetailSchema },
+        handler: c.getRoomType,
+      }),
+      defineRoute({
+        method: 'delete',
+        path: '/room-types/:id',
+        summary: 'Xoá hạng phòng chưa có giá / chưa dùng (409 kèm số chỗ đang dùng)',
+        permissions: canWrite,
+        request: byId,
+        response: { status: 204 },
+        handler: c.deleteRoomType,
+      }),
+      defineRoute({
+        method: 'get',
         path: '/suppliers/:id/hotels',
         summary: 'Khách sạn của NCC lưu trú',
         permissions: canRead,

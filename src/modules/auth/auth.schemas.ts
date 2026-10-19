@@ -22,9 +22,10 @@ export const MeResponseSchema = z
   .object({
     id: z.number().int(),
     employeeCode: z.string(),
-    firstName: z.string(),
+    // DB 57 bảng: user cũ chỉ có full_name, first/last có thể NULL (09a không tự tách họ/tên).
+    firstName: z.string().nullable(),
     middleName: z.string().nullable(),
-    lastName: z.string(),
+    lastName: z.string().nullable(),
     email: z.string(),
     status: z.string(),
     lastLoginAt: z.string().nullable().openapi({ format: 'date-time' }),

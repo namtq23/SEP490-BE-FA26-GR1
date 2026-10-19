@@ -1,11 +1,12 @@
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
-import { NotFoundError } from '../../shared/errors/index.js';
+import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
 import { toPage } from '../../shared/http/pagination.js';
 import type { SuppliersRepository } from './suppliers.repository.js';
 import type {
   CreateContactBody,
   CreateSupplierBody,
+  ReplaceContactsBody,
   SupplierListQuery,
   UpdateContactBody,
   UpdateSupplierBody,
@@ -16,6 +17,16 @@ export interface SuppliersServiceDeps {
   runInTx: TxRunner;
   repo: SuppliersRepository;
 }
+
+/** Mỗi NCC tối đa 1 liên hệ chính (index uq_supplier_primary_contact) — báo lỗi rõ trước khi ghi. */
+function assertSinglePrimary(contacts: { isPrimary?: boolean }[]) {
+  if (contacts.filter((c) => c.isPrimary).length > 1)
+    throw new BusinessRuleError('Mỗi nhà cung cấp chỉ có 1 liên hệ chính');
+}
+
+/** Cùng thứ tự với listContacts: liên hệ chính trước, rồi theo id. */
+const byPrimaryThenId = (a: { isPrimary: boolean; id: number }, b: { isPrimary: boolean; id: number }) =>
+  Number(b.isPrimary) - Number(a.isPrimary) || a.id - b.id;
 
 export function createSuppliersService(deps: SuppliersServiceDeps) {
   const { db, runInTx, repo } = deps;
@@ -47,8 +58,18 @@ export function createSuppliersService(deps: SuppliersServiceDeps) {
       return { ...supplier, contacts: await repo.listContacts(db, id) };
     },
 
-    create: (actorId: number, input: CreateSupplierBody) =>
-      runInTx(actorId, (trx) => repo.insert(trx, input)),
+    /** Tạo NCC kèm liên hệ (tuỳ chọn) trong cùng transaction: lỗi liên hệ thì không có NCC mới. */
+    async create(actorId: number, { contacts = [], ...input }: CreateSupplierBody) {
+      assertSinglePrimary(contacts);
+      return runInTx(actorId, async (trx) => {
+        const supplier = await repo.insert(trx, input);
+        const rows = await repo.insertContacts(
+          trx,
+          contacts.map((c) => ({ ...c, supplierId: supplier.id })),
+        );
+        return { ...supplier, contacts: rows.sort(byPrimaryThenId) };
+      });
+    },
 
     update: (actorId: number, id: number, input: UpdateSupplierBody) =>
       runInTx(actorId, async (trx) => {
@@ -81,6 +102,44 @@ export function createSuppliersService(deps: SuppliersServiceDeps) {
         if (!row) throw new NotFoundError('liên hệ', contactId);
         return row;
       }),
+
+    /**
+     * Ghi đè toàn bộ liên hệ (BE-SUP-11): có id = sửa, không id = thêm, id cũ vắng = xoá.
+     * Thứ tự bỏ cờ chính → xoá → sửa → thêm để không vướng index 1 liên hệ chính.
+     */
+    async replaceContacts(actorId: number, supplierId: number, { contacts }: ReplaceContactsBody) {
+      assertSinglePrimary(contacts);
+      const ids = contacts.flatMap((c) => (c.id === undefined ? [] : [c.id]));
+      if (new Set(ids).size !== ids.length) throw new BusinessRuleError('Một liên hệ xuất hiện 2 lần');
+
+      return runInTx(actorId, async (trx) => {
+        await requireSupplier(supplierId, trx);
+        const existing = new Set((await repo.listContacts(trx, supplierId)).map((c) => c.id));
+        const unknown = ids.find((id) => !existing.has(id));
+        if (unknown !== undefined) throw new NotFoundError('liên hệ', unknown);
+
+        await repo.clearPrimaryContact(trx, supplierId);
+        await repo.deleteContactsExcept(trx, supplierId, ids);
+        // PUT thay toàn bộ: trường không gửi được ghi null (không giữ giá trị cũ như PATCH).
+        const full = ({ id: _id, ...c }: (typeof contacts)[number]) => ({
+          name: c.name,
+          position: c.position ?? null,
+          phone: c.phone ?? null,
+          email: c.email ?? null,
+          zaloWechat: c.zaloWechat ?? null,
+          isPrimary: c.isPrimary,
+        });
+        for (const c of contacts) {
+          if (c.id !== undefined) await repo.updateContact(trx, supplierId, c.id, full(c));
+        }
+        await repo.insertContacts(
+          trx,
+          contacts.filter((c) => c.id === undefined).map((c) => ({ ...full(c), supplierId })),
+        );
+        const supplier = await requireSupplier(supplierId, trx);
+        return { ...supplier, contacts: await repo.listContacts(trx, supplierId) };
+      });
+    },
 
     removeContact: (actorId: number, supplierId: number, contactId: number) =>
       runInTx(actorId, async (trx) => {
