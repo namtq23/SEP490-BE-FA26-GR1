@@ -1,4 +1,5 @@
 import { z } from '../../docs/zod.js';
+import { PaginationQuerySchema, paginatedSchema } from '../../shared/http/pagination.js';
 
 export const EquivalentTierSchema = z
   .enum(['STANDARD', 'INTERNATIONAL', 'LOCAL', 'NEAR_THRESHOLD'])
@@ -29,6 +30,42 @@ export const HotelSchema = z
 export const HotelDetailSchema = HotelSchema.extend({ roomTypes: z.array(RoomTypeSchema) }).openapi(
   'HotelDetail',
 );
+
+const SupplierStatusSchema = z.enum(['ACTIVE', 'INACTIVE']);
+
+// ---- BE-ACC-08: tra cứu khách sạn toàn hệ thống ----
+export const HotelListQuerySchema = PaginationQuerySchema.extend({
+  supplierId: z.coerce.number().int().positive().optional(),
+  search: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .openapi({ description: 'Tìm theo tên hoặc địa chỉ (không phân biệt hoa thường)' }),
+  starRating: z.coerce.number().int().min(1).max(5).optional(),
+  equivalentTier: EquivalentTierSchema.optional(),
+  supplierStatus: SupplierStatusSchema.optional().openapi({ description: 'Mặc định trả mọi trạng thái NCC' }),
+});
+export type HotelListQuery = z.output<typeof HotelListQuerySchema>;
+
+export const HotelListItemSchema = HotelSchema.extend({
+  supplierCode: z.string(),
+  supplierName: z.string(),
+  supplierStatus: SupplierStatusSchema,
+  roomTypeCount: z.number().int(),
+}).openapi('HotelListItem');
+export const HotelPageSchema = paginatedSchema(HotelListItemSchema, 'HotelPage');
+
+// ---- BE-ACC-09: chi tiết hạng phòng ----
+export const RoomTypeDetailSchema = RoomTypeSchema.extend({
+  hotel: z.object({ id: z.number().int(), name: z.string(), starRating: z.number().int().nullable() }),
+  supplier: z.object({
+    id: z.number().int(),
+    code: z.string(),
+    name: z.string(),
+    status: SupplierStatusSchema,
+  }),
+}).openapi('RoomTypeDetail');
 
 export const CreateHotelBodySchema = z
   .object({

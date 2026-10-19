@@ -14,45 +14,6 @@ const datesInOrder = (v: { validFrom?: string; validTo?: string }) =>
   !v.validFrom || !v.validTo || v.validFrom <= v.validTo;
 const datesMessage = { message: 'validFrom phải <= validTo', path: ['validTo'] };
 
-// ---------------- Hợp đồng giá ----------------
-export const ContractSchema = z
-  .object({
-    id: z.number().int(),
-    supplierId: z.number().int(),
-    recordedBy: z.number().int(),
-    contractNumber: z.string(),
-    validFrom: date(),
-    validTo: date(),
-    documentUrl: z.string().nullable(),
-  })
-  .openapi('PriceContract');
-export const ContractPageSchema = paginatedSchema(ContractSchema, 'PriceContractPage');
-
-export const ContractListQuerySchema = PaginationQuerySchema.extend({
-  supplierId: z.coerce.number().int().positive().optional(),
-  activeOn: isoDate().optional().openapi({ description: 'Chỉ HĐ còn hiệu lực vào ngày này' }),
-  search: z.string().trim().min(1).optional().openapi({ description: 'Tìm theo số HĐ' }),
-});
-export type ContractListQuery = z.output<typeof ContractListQuerySchema>;
-
-const contractFields = z.object({
-  supplierId: id(),
-  contractNumber: z.string().trim().min(1).max(100).openapi({ example: 'HĐ-2026/KS-001' }),
-  validFrom: isoDate(),
-  validTo: isoDate(),
-  documentUrl: z.url().nullish(),
-});
-export const CreateContractBodySchema = contractFields
-  .refine(datesInOrder, datesMessage)
-  .openapi('CreateContractBody');
-export type CreateContractBody = z.output<typeof CreateContractBodySchema>;
-export const UpdateContractBodySchema = contractFields
-  .omit({ supplierId: true })
-  .partial()
-  .refine(datesInOrder, datesMessage)
-  .openapi('UpdateContractBody');
-export type UpdateContractBody = z.output<typeof UpdateContractBodySchema>;
-
 // ---------------- Giá dịch vụ ----------------
 const SERVICE_REFS = [
   'roomTypeId',

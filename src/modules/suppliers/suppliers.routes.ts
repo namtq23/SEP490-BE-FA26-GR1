@@ -41,10 +41,10 @@ export const suppliersModule: AppModule = {
       defineRoute({
         method: 'post',
         path: '/suppliers',
-        summary: 'Tạo NCC',
+        summary: 'Tạo NCC (kèm liên hệ tuỳ chọn, cùng transaction)',
         permissions: canWrite,
         request: { body: S.CreateSupplierBodySchema },
-        response: { status: 201, schema: S.SupplierSchema },
+        response: { status: 201, schema: S.SupplierDetailSchema },
         handler: c.create,
       }),
       defineRoute({
@@ -91,6 +91,15 @@ export const suppliersModule: AppModule = {
         request: { ...byId, body: S.CreateContactBodySchema },
         response: { status: 201, schema: S.SupplierContactSchema },
         handler: c.addContact,
+      }),
+      defineRoute({
+        method: 'put',
+        path: '/suppliers/:id/contacts',
+        summary: 'Ghi đè toàn bộ liên hệ (có id = sửa, không id = thêm, id cũ vắng = xoá; mảng rỗng xoá hết)',
+        permissions: canWrite,
+        request: { ...byId, body: S.ReplaceContactsBodySchema },
+        response: { status: 200, schema: S.SupplierDetailSchema },
+        handler: c.replaceContacts,
       }),
       defineRoute({
         method: 'patch',

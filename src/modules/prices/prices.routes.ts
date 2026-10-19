@@ -2,6 +2,7 @@ import { IdParamSchema } from '../../docs/common.schemas.js';
 import { defineRoute } from '../../shared/http/route.js';
 import { Permission } from '../../shared/permissions.js';
 import { API_PREFIX, type AppModule } from '../module.js';
+import { contractRoutes } from './contracts.routes.js';
 import { createPricesController } from './prices.controller.js';
 import { pricesRepository } from './prices.repository.js';
 import * as S from './prices.schemas.js';
@@ -14,50 +15,17 @@ const RULES =
   'Ràng buộc trong DB (hiệu lực trong HĐ/phụ lục/mùa, không chồng hiệu lực, dịch vụ đúng NCC) trả 422.';
 
 export const pricesModule: AppModule = {
-  tag: { name: 'Prices', description: 'Hợp đồng giá, giá dịch vụ (ẩn bằng is_active=false) và kho giá' },
+  tag: {
+    name: 'Prices',
+    description: 'Hợp đồng giá + phụ lục, giá dịch vụ (ẩn bằng is_active=false) và kho giá',
+  },
   basePath: API_PREFIX,
   routes: (ctx) => {
     const c = createPricesController(
       createPricesService({ db: ctx.db, runInTx: ctx.runInTx, repo: pricesRepository }),
     );
     return [
-      // ---- Hợp đồng ----
-      defineRoute({
-        method: 'get',
-        path: '/prices/contracts',
-        summary: 'Danh sách hợp đồng giá',
-        permissions: canRead,
-        request: { query: S.ContractListQuerySchema },
-        response: { status: 200, schema: S.ContractPageSchema },
-        handler: c.listContracts,
-      }),
-      defineRoute({
-        method: 'get',
-        path: '/prices/contracts/:id',
-        summary: 'Chi tiết hợp đồng',
-        permissions: canRead,
-        request: byId,
-        response: { status: 200, schema: S.ContractSchema },
-        handler: c.getContract,
-      }),
-      defineRoute({
-        method: 'post',
-        path: '/prices/contracts',
-        summary: 'Tạo hợp đồng giá (recordedBy = người đăng nhập)',
-        permissions: canWrite,
-        request: { body: S.CreateContractBodySchema },
-        response: { status: 201, schema: S.ContractSchema },
-        handler: c.createContract,
-      }),
-      defineRoute({
-        method: 'patch',
-        path: '/prices/contracts/:id',
-        summary: 'Sửa hợp đồng (không thu hẹp hiệu lực khi còn giá nằm ngoài)',
-        permissions: canWrite,
-        request: { ...byId, body: S.UpdateContractBodySchema },
-        response: { status: 200, schema: S.ContractSchema },
-        handler: c.updateContract,
-      }),
+      ...contractRoutes(ctx),
       // ---- Giá dịch vụ ----
       defineRoute({
         method: 'get',
