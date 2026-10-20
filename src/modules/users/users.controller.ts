@@ -29,5 +29,6 @@ export function createUsersController(service: UsersService) {
       body,
     }: HandlerInput<Id, undefined, typeof SetUserDepartmentsBodySchema>) =>
       service.setDepartments(user.id, params.id, body.departmentIds),
+    remove: ({ user, params }: HandlerInput<Id, undefined, undefined>) => service.remove(user.id, params.id),
   };
 }
