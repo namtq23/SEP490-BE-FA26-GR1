@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeDb, fakeTxRunner } from '../../../test/helpers/fakes.js';
-import { ConflictError, NotFoundError } from '../../shared/errors/index.js';
+import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/errors/index.js';
 import type { SuppliersRepository } from './suppliers.repository.js';
 import { createSuppliersService } from './suppliers.service.js';
 
@@ -10,6 +10,7 @@ function setup(overrides: Partial<Record<keyof SuppliersRepository, unknown>> = 
   const repo = {
     findById: vi.fn().mockResolvedValue(supplier),
     findIdByCode: vi.fn().mockResolvedValue(undefined),
+    countryExists: vi.fn().mockResolvedValue(true),
     list: vi.fn().mockResolvedValue({ rows: [supplier], total: 41 }),
     listContacts: vi.fn().mockResolvedValue([]),
     update: vi.fn().mockResolvedValue({ ...supplier, status: 'INACTIVE' }),
@@ -65,8 +66,26 @@ describe('suppliers.service', () => {
     });
   });
 
+  describe('khu vực (quốc gia)', () => {
+    it('rejects an unknown country with a field error on countryId', async () => {
+      const { service, repo } = setup({ countryExists: vi.fn().mockResolvedValue(false) });
+      const err = await service
+        .create(9, { code: 'NCC-1', name: 'KS A', serviceCategory: 'ACCOMMODATION', countryId: 99 })
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(BusinessRuleError);
+      expect((err as BusinessRuleError).details).toEqual([expect.objectContaining({ path: 'countryId' })]);
+      expect(repo.insert).not.toHaveBeenCalled();
+    });
+
+    it('returns the updated supplier with its country', async () => {
+      const findById = vi.fn().mockResolvedValue({ ...supplier, countryId: 1, countryCode: 'VN' });
+      const { service } = setup({ findById });
+      await expect(service.update(9, 3, { countryId: 1 })).resolves.toMatchObject({ countryCode: 'VN' });
+    });
+  });
+
   describe('create (BE-SUP-03)', () => {
-    const body = { code: 'NCC-1', name: 'KS A', serviceCategory: 'ACCOMMODATION' as const };
+    const body = { code: 'NCC-1', name: 'KS A', serviceCategory: 'ACCOMMODATION' as const, countryId: 1 };
 
     it('creates the supplier and its contacts in one audited transaction, primary first', async () => {
       const { service, repo, tx } = setup();
