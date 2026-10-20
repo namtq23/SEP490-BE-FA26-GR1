@@ -73,7 +73,7 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
         });
         await deps.items.addOptionItems(
           trx,
-          optionIds.map((quotationOptionId) => ({ quotationOptionId, quotationItemId: itemId })),
+          optionIds.map((quotationOptionId: number) => ({ quotationOptionId, quotationItemId: itemId })),
         );
         return loadQuotationDetail(trx, repos, quotationId);
       }),

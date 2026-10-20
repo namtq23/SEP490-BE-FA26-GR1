@@ -128,7 +128,10 @@ export const SetOptionItemsBodySchema = z
 
 export const PaxTierSchema = z
   .object({ minPayingGuests: z.number().int().positive(), maxPayingGuests: z.number().int().positive() })
-  .refine((t) => t.maxPayingGuests >= t.minPayingGuests, { message: 'max phải >= min' })
+  .refine(
+    (t: { minPayingGuests: number; maxPayingGuests: number }) => t.maxPayingGuests >= t.minPayingGuests,
+    { message: 'max phải >= min' },
+  )
   .openapi('QuotationPaxTier');
 
 export const SetPaxTiersBodySchema = z
@@ -136,7 +139,7 @@ export const SetPaxTiersBodySchema = z
     tiers: z.array(PaxTierSchema).openapi({ example: [{ minPayingGuests: 10, maxPayingGuests: 14 }] }),
   })
   .refine(
-    (b) => {
+    (b: { tiers: { minPayingGuests: number; maxPayingGuests: number }[] }) => {
       const sorted = [...b.tiers].sort((a, c) => a.minPayingGuests - c.minPayingGuests);
       return sorted.every((t, i) => i === 0 || t.minPayingGuests > sorted[i - 1]!.maxPayingGuests);
     },
