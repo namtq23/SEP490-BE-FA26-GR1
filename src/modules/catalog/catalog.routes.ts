@@ -7,6 +7,7 @@ import { createCatalogController } from './catalog.controller.js';
 import { catalogRepository } from './catalog.repository.js';
 import * as S from './catalog.schemas.js';
 import { createCatalogService } from './catalog.service.js';
+import { countryRoutes } from './countries.routes.js';
 
 const canRead = [Permission.CatalogView, Permission.CatalogManage, Permission.UserAdmin];
 const adminOnly = [Permission.UserAdmin];
@@ -247,6 +248,7 @@ export const catalogModule: AppModule = {
         response: one(S.CatalogUsageSchema),
         handler: c.getUsage,
       }),
+      ...countryRoutes(ctx),
     ];
   },
 };

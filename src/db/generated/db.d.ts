@@ -377,15 +377,6 @@ export interface Season {
   startDate: string;
 }
 
-export interface StarTier {
-  code: string;
-  equivalentTier: string;
-  id: Generated<number>;
-  name: string;
-  sortOrder: Generated<number>;
-  stars: number;
-}
-
 export interface ServicePrice {
   conditions: string | null;
   contractAddendumId: number | null;
@@ -427,10 +418,20 @@ export interface ServicePrice {
   visaServiceId: number | null;
 }
 
+export interface StarTier {
+  code: string;
+  equivalentTier: string;
+  id: Generated<number>;
+  name: string;
+  sortOrder: Generated<number>;
+  stars: number;
+}
+
 export interface Supplier {
   address: string | null;
   chineseName: string | null;
   code: string;
+  countryId: number | null;
   id: Generated<number>;
   name: string;
   serviceCategory: string;
