@@ -29,6 +29,16 @@ export const suppliersModule: AppModule = {
         response: { status: 200, schema: S.SupplierPageSchema },
         handler: c.list,
       }),
+      // Khai báo trước /suppliers/:id để "code-availability" không bị hiểu là id.
+      defineRoute({
+        method: 'get',
+        path: '/suppliers/code-availability',
+        summary: 'Kiểm tra mã NCC còn trống (form NCC kiểm tra khi gõ)',
+        permissions: canRead,
+        request: { query: S.CodeAvailabilityQuerySchema },
+        response: { status: 200, schema: S.CodeAvailabilitySchema },
+        handler: c.codeAvailability,
+      }),
       defineRoute({
         method: 'get',
         path: '/suppliers/:id',
