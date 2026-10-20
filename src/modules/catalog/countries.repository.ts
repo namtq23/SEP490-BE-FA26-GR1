@@ -43,6 +43,9 @@ export const countriesRepository = {
   findById: (db: Executor, id: number) =>
     db.selectFrom('country').select(['id', 'code', 'name']).where('id', '=', id).executeTakeFirst(),
 
+  listIdsByCode: async (db: Executor) =>
+    new Map((await db.selectFrom('country').select(['id', 'code']).execute()).map((r) => [r.code, r.id])),
+
   listCodes: async (db: Executor) =>
     (await db.selectFrom('country').select('code').execute()).map((r) => r.code),
 

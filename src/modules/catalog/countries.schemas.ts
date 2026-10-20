@@ -53,6 +53,27 @@ export const UpdateCountryBodySchema = z
   .object({ name: z.string().trim().min(1).max(100) })
   .openapi('UpdateCountryBody');
 
+export const AddressSuggestionQuerySchema = z.object({
+  q: z.string().trim().min(2).max(200).openapi({ description: 'Địa chỉ đang gõ', example: 'Hạ Long' }),
+  countryId: z.coerce
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .openapi({ description: 'Khu vực đã chọn; bỏ trống → gợi ý trong mọi khu vực của danh mục' }),
+});
+export const AddressSuggestionSchema = z
+  .object({
+    label: z.string(),
+    description: z.string().nullable(),
+    countryCode: z.string(),
+    countryId: z.number().int(),
+    placeId: z.string(),
+    source: z.enum(['goong', 'osm']),
+  })
+  .openapi('AddressSuggestion');
+
+export type AddressSuggestionQuery = z.output<typeof AddressSuggestionQuerySchema>;
 export type CountryListQuery = z.output<typeof CountryListQuerySchema>;
 export type CountryReferenceQuery = z.output<typeof CountryReferenceQuerySchema>;
 export type CreateCountryBody = z.output<typeof CreateCountryBodySchema>;

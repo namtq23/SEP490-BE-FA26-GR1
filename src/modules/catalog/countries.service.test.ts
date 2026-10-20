@@ -6,10 +6,24 @@ import { createCountriesService } from './countries.service.js';
 
 const vn = { id: 1, code: 'VN', name: 'Việt Nam' };
 
+const hl = {
+  label: 'Hạ Long',
+  description: 'Quảng Ninh',
+  countryCode: 'VN',
+  placeId: 'g1',
+  source: 'goong' as const,
+};
+
 function setup(overrides: Partial<Record<keyof CountriesRepository, unknown>> = {}) {
   const repo = {
     list: vi.fn().mockResolvedValue({ rows: [{ ...vn, supplierCount: 4 }], total: 1 }),
     listCodes: vi.fn().mockResolvedValue(['VN']),
+    listIdsByCode: vi.fn().mockResolvedValue(
+      new Map([
+        ['VN', 1],
+        ['TH', 2],
+      ]),
+    ),
     findById: vi.fn().mockResolvedValue(vn),
     findByCode: vi.fn().mockResolvedValue(undefined),
     insert: vi.fn(async (_db, v: { code: string; name: string }) => ({ id: 7, ...v })),
@@ -19,10 +33,31 @@ function setup(overrides: Partial<Record<keyof CountriesRepository, unknown>> = 
     ...overrides,
   } as unknown as CountriesRepository;
   const tx = fakeTxRunner();
-  return { service: createCountriesService({ db: fakeDb, runInTx: tx.runInTx, repo }), repo, tx };
+  const suggestAddress = vi.fn().mockResolvedValue([hl]);
+  return {
+    service: createCountriesService({ db: fakeDb, runInTx: tx.runInTx, repo, suggestAddress }),
+    repo,
+    tx,
+    suggestAddress,
+  };
 }
 
 describe('countries.service', () => {
+  it('suggests addresses only in the chosen country', async () => {
+    const { service, suggestAddress } = setup();
+    await expect(service.addressSuggestions({ q: 'Hạ Long', countryId: 1 })).resolves.toEqual([
+      { ...hl, countryId: 1 },
+    ]);
+    expect(suggestAddress).toHaveBeenCalledWith('Hạ Long', ['VN']);
+  });
+
+  it('without a country, searches every country in the catalog and returns its id to fill the region', async () => {
+    const { service, suggestAddress } = setup();
+    const rows = await service.addressSuggestions({ q: 'Hạ Long' });
+    expect(suggestAddress).toHaveBeenCalledWith('Hạ Long', ['VN', 'TH']);
+    expect(rows[0]).toMatchObject({ countryCode: 'VN', countryId: 1 });
+  });
+
   it('searches the ISO reference list without accents and marks countries already added', async () => {
     const rows = await setup().service.reference({ search: 'viet', limit: 5 });
     expect(rows).toEqual([{ code: 'VN', name: 'Việt Nam', nameEn: 'Vietnam', added: true }]);
