@@ -1,6 +1,6 @@
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
-import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
+import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/errors/index.js';
 import { toPage } from '../../shared/http/pagination.js';
 import type { SuppliersRepository } from './suppliers.repository.js';
 import type {
@@ -37,6 +37,14 @@ export function createSuppliersService(deps: SuppliersServiceDeps) {
     return supplier;
   }
 
+  /** Mã trùng → 409 kèm `details` theo đúng dạng lỗi validate (path `code`) để FE báo ngay dưới ô Mã NCC. */
+  async function assertCodeFree(executor: Executor, code: string | undefined, exceptId?: number) {
+    if (code === undefined || !(await repo.findIdByCode(executor, code, exceptId))) return;
+    throw new ConflictError(`Mã NCC ${code} đã tồn tại`, [
+      { location: 'body', path: 'code', message: `Mã NCC ${code} đã tồn tại` },
+    ]);
+  }
+
   async function setStatus(actorId: number, id: number, status: 'ACTIVE' | 'INACTIVE') {
     return runInTx(actorId, async (trx) => {
       const row = await repo.update(trx, id, { status });
@@ -62,6 +70,7 @@ export function createSuppliersService(deps: SuppliersServiceDeps) {
     async create(actorId: number, { contacts = [], ...input }: CreateSupplierBody) {
       assertSinglePrimary(contacts);
       return runInTx(actorId, async (trx) => {
+        await assertCodeFree(trx, input.code);
         const supplier = await repo.insert(trx, input);
         const rows = await repo.insertContacts(
           trx,
@@ -73,10 +82,16 @@ export function createSuppliersService(deps: SuppliersServiceDeps) {
 
     update: (actorId: number, id: number, input: UpdateSupplierBody) =>
       runInTx(actorId, async (trx) => {
+        await assertCodeFree(trx, input.code, id);
         const row = await repo.update(trx, id, input);
         if (!row) throw new NotFoundError('nhà cung cấp', id);
         return row;
       }),
+
+    /** Kiểm tra mã khi người dùng đang gõ (form NCC). */
+    async codeAvailability(code: string, exceptId?: number) {
+      return { available: !(await repo.findIdByCode(db, code, exceptId)) };
+    },
 
     /** Ngừng dùng NCC: giá của NCC sẽ không còn trong kho giá (v_price_repository lọc status). */
     deactivate: (actorId: number, id: number) => setStatus(actorId, id, 'INACTIVE'),

@@ -25,6 +25,13 @@ export const suppliersRepository = {
   findById: (db: Executor, id: number) =>
     db.selectFrom('supplier').selectAll().where('id', '=', id).executeTakeFirst(),
 
+  /** NCC khác đang dùng mã này (bỏ qua `exceptId` khi sửa). */
+  findIdByCode(db: Executor, code: string, exceptId?: number) {
+    let q = db.selectFrom('supplier').select('id').where('code', '=', code);
+    if (exceptId !== undefined) q = q.where('id', '<>', exceptId);
+    return q.executeTakeFirst();
+  },
+
   insert: (db: Executor, v: Insertable<DB['supplier']>) =>
     db.insertInto('supplier').values(v).returningAll().executeTakeFirstOrThrow(),
 
