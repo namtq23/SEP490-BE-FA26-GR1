@@ -98,7 +98,7 @@ const SupplierFieldsSchema = z.object({
   taxCode: text(50),
   address: text(255),
   countryId: z
-    .number()
+    .number({ error: 'Chọn khu vực' })
     .int()
     .positive()
     .openapi({ description: 'Khu vực (quốc gia) — GET /catalog/countries' }),
