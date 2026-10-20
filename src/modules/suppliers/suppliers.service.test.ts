@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeDb, fakeTxRunner } from '../../../test/helpers/fakes.js';
-import { NotFoundError } from '../../shared/errors/index.js';
+import { ConflictError, NotFoundError } from '../../shared/errors/index.js';
 import type { SuppliersRepository } from './suppliers.repository.js';
 import { createSuppliersService } from './suppliers.service.js';
 
@@ -9,6 +9,7 @@ const supplier = { id: 3, code: 'NCC-1', name: 'KS A', serviceCategory: 'ACCOMMO
 function setup(overrides: Partial<Record<keyof SuppliersRepository, unknown>> = {}) {
   const repo = {
     findById: vi.fn().mockResolvedValue(supplier),
+    findIdByCode: vi.fn().mockResolvedValue(undefined),
     list: vi.fn().mockResolvedValue({ rows: [supplier], total: 41 }),
     listContacts: vi.fn().mockResolvedValue([]),
     update: vi.fn().mockResolvedValue({ ...supplier, status: 'INACTIVE' }),
@@ -42,6 +43,28 @@ describe('suppliers.service', () => {
     expect(tx.actors).toEqual([9]);
   });
 
+  describe('supplier code uniqueness', () => {
+    it('reports availability, ignoring the supplier being edited', async () => {
+      const findIdByCode = vi.fn().mockResolvedValue(undefined);
+      const { service } = setup({ findIdByCode });
+      await expect(service.codeAvailability('NCC-1', 3)).resolves.toEqual({ available: true });
+      expect(findIdByCode).toHaveBeenCalledWith(expect.anything(), 'NCC-1', 3);
+    });
+
+    it('blocks renaming to a code used by another supplier', async () => {
+      const { service, repo } = setup({ findIdByCode: vi.fn().mockResolvedValue({ id: 8 }) });
+      await expect(service.update(9, 3, { code: 'NCC-2' })).rejects.toThrow(ConflictError);
+      expect(repo.update).not.toHaveBeenCalled();
+    });
+
+    it('skips the check when the code is not changed', async () => {
+      const findIdByCode = vi.fn();
+      const { service } = setup({ findIdByCode });
+      await service.update(9, 3, { name: 'KS B' });
+      expect(findIdByCode).not.toHaveBeenCalled();
+    });
+  });
+
   describe('create (BE-SUP-03)', () => {
     const body = { code: 'NCC-1', name: 'KS A', serviceCategory: 'ACCOMMODATION' as const };
 
@@ -61,6 +84,16 @@ describe('suppliers.service', () => {
       ]);
       expect(res.contacts.map((c) => c.name)).toEqual(['A', 'B']);
       expect(tx.actors).toEqual([9]);
+    });
+
+    it('rejects a duplicate code with a field error on "code" before inserting', async () => {
+      const { service, repo } = setup({ findIdByCode: vi.fn().mockResolvedValue({ id: 8 }) });
+      const err = await service.create(9, body).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ConflictError);
+      expect((err as ConflictError).details).toEqual([
+        { location: 'body', path: 'code', message: 'Mã NCC NCC-1 đã tồn tại' },
+      ]);
+      expect(repo.insert).not.toHaveBeenCalled();
     });
 
     it('returns an empty contact list when none are sent', async () => {
