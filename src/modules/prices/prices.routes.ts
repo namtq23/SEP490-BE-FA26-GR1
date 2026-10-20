@@ -2,7 +2,9 @@ import { IdParamSchema } from '../../docs/common.schemas.js';
 import { defineRoute } from '../../shared/http/route.js';
 import { Permission } from '../../shared/permissions.js';
 import { API_PREFIX, type AppModule } from '../module.js';
+import { approvalRoutes } from './approvals.routes.js';
 import { contractRoutes } from './contracts.routes.js';
+import { priceSheetRoutes } from './price-sheets.routes.js';
 import { createPricesController } from './prices.controller.js';
 import { pricesRepository } from './prices.repository.js';
 import * as S from './prices.schemas.js';
@@ -26,6 +28,8 @@ export const pricesModule: AppModule = {
     );
     return [
       ...contractRoutes(ctx),
+      ...priceSheetRoutes(ctx),
+      ...approvalRoutes(ctx),
       // ---- Giá dịch vụ ----
       defineRoute({
         method: 'get',

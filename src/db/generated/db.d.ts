@@ -200,6 +200,68 @@ export interface PriceContract {
   validTo: string;
 }
 
+export interface PriceSheet {
+  approvalNote: string | null;
+  approvedAt: Timestamp | null;
+  approvedBy: number | null;
+  createdAt: Generated<Timestamp>;
+  createdBy: number;
+  currencyCode: string;
+  effectiveFrom: string | null;
+  effectiveTo: string | null;
+  id: Generated<number>;
+  previousVersionId: number | null;
+  priceContractId: number;
+  returnAt: Timestamp | null;
+  returnBy: number | null;
+  returnNote: string | null;
+  returnReason: string | null;
+  seasonId: number;
+  serviceType: string;
+  status: Generated<string>;
+  submittedAt: Timestamp | null;
+  submittedBy: number | null;
+  supplierId: number;
+  updatedAt: Generated<Timestamp>;
+  version: Generated<number>;
+}
+
+export interface PriceSheetApprovalHistory {
+  action: string;
+  actorId: number;
+  at: Generated<Timestamp>;
+  cellCount: number | null;
+  effectiveFrom: string | null;
+  effectiveTo: string | null;
+  id: Generated<number>;
+  note: string | null;
+  percent: Numeric | null;
+  priceSheetId: number;
+  reason: string | null;
+  sourceSeasonId: number | null;
+}
+
+export interface PriceSheetCell {
+  commonPrice: Numeric | null;
+  extraKmPrice: Numeric | null;
+  focFreeQuantity: number | null;
+  focPaidQuantity: number | null;
+  id: Generated<number>;
+  marketSegmentId: number;
+  menuPackageId: number | null;
+  note: string | null;
+  offerPrice: Numeric | null;
+  priceSheetId: number;
+  roomTypeId: number | null;
+  serviceItemId: Generated<number | null>;
+  singleSupplement: Numeric | null;
+  ticketTypeId: number | null;
+  updatedAt: Generated<Timestamp>;
+  vehicleRouteId: number | null;
+  vehicleTypeId: number | null;
+  visaServiceId: number | null;
+}
+
 export interface PricingRuleApplication {
   amountAfter: Numeric | null;
   amountBefore: Numeric | null;
@@ -671,6 +733,9 @@ export interface DB {
   partnerServiceRestriction: PartnerServiceRestriction;
   permission: Permission;
   priceContract: PriceContract;
+  priceSheet: PriceSheet;
+  priceSheetApprovalHistory: PriceSheetApprovalHistory;
+  priceSheetCell: PriceSheetCell;
   pricingRuleApplication: PricingRuleApplication;
   quotation: Quotation;
   quotationItem: QuotationItem;
