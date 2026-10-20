@@ -2,7 +2,8 @@
 #   cp .env.example .env && docker compose up --build      → http://localhost:3000/docs
 #   docker compose --profile demo run --rm seed-demo       → nạp dữ liệu DEMO (tuỳ chọn)
 #   docker compose --profile dev up db api-dev             → API hot reload (tsx watch) ở cổng 3001
-#   docker compose down -v                                 → xoá volume, lần up sau chạy lại db/init/*.sql
+#   docker compose down -v                                 → xoá volume (mất dữ liệu); lần up sau migrate dựng lại từ đầu
+# Mỗi lần up, service `migrate` áp migration mới trong db/migrations (BE-CORE-12) rồi mới chạy api.
 name: bbk-travel-api
 
 services:
@@ -19,15 +20,27 @@ services:
       - '${DB_HOST_PORT:-5433}:5432'
     volumes:
       - db-data:/var/lib/postgresql/data
-      # Chỉ chạy khi volume rỗng (lần đầu). Thứ tự theo tên file.
-      - ./db/init/00_init.sql:/docker-entrypoint-initdb.d/00_init.sql:ro
-      - ./db/init/01_permissions.sql:/docker-entrypoint-initdb.d/01_permissions.sql:ro
-      - ./db/init/02_dev_users.sql:/docker-entrypoint-initdb.d/02_dev_users.sql:ro
     healthcheck:
       test: [ 'CMD-SHELL', 'pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}' ]
       interval: 5s
       timeout: 5s
       retries: 20
+
+  # Áp migration (db/migrations) + tài khoản dev (db/seed) rồi thoát. api chỉ chạy khi bước này thành công.
+  # SEED_DEV_USERS=false để bỏ tài khoản dev (mật khẩu dùng chung) — bắt buộc ở môi trường thật.
+  migrate:
+    build:
+      context: .
+      target: migrate
+    environment:
+      NODE_ENV: development
+      SEED_DEV_USERS: ${SEED_DEV_USERS:-true}
+      DATABASE_URL: postgres://${POSTGRES_USER:-bbk}:${POSTGRES_PASSWORD:-bbk_dev_password}@db:5432/${POSTGRES_DB:-bbk_travel}
+    command: [ "sh", "-c", "npm run db:migrate && if [ \"$$SEED_DEV_USERS\" = \"true\" ]; then npm run db:seed:dev; fi" ]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
 
   api:
     build:
@@ -42,8 +55,8 @@ services:
     ports:
       - '${API_HOST_PORT:-3000}:3000'
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   # Dev: hot reload bằng tsx watch, mount mã nguồn (profile "dev").
   api-dev:
@@ -64,8 +77,8 @@ services:
       - ./src:/app/src
       - ./tsconfig.json:/app/tsconfig.json:ro
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   # Dữ liệu DEMO (tài khoản DEMO bị LOCKED, không có mật khẩu). Chạy lại an toàn.
   seed-demo:
@@ -78,8 +91,8 @@ services:
     volumes:
       - ./db/demo:/seed:ro
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   db-data:

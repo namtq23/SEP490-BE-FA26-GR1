@@ -26,11 +26,11 @@ Repo backend BBK Travel ERP: Express 5 + TypeScript (ESM) + Kysely + PostgreSQL 
 
 ## Không được tự sửa trong PR tính năng
 
-`src/modules/index.ts`, `src/shared/permissions.ts`, `db/init/01_permissions.sql`, `package.json` / `package-lock.json`, `test/e2e/setup.ts`, `src/shared/errors/*`. Không đổi chữ ký hàm repository mà module khác đang gọi (vd `suppliersRepository.findById`); cần khác thì thêm hàm mới. Cần sửa các file trên → dừng và báo người dùng (làm PR riêng, báo cả nhóm).
+`src/modules/index.ts`, `src/shared/permissions.ts`, migration đã merge trong `db/migrations/`, `package.json` / `package-lock.json`, `test/e2e/setup.ts`, `src/shared/errors/*`. Không đổi chữ ký hàm repository mà module khác đang gọi (vd `suppliersRepository.findById`); cần khác thì thêm hàm mới. Cần sửa các file trên → dừng và báo người dùng (làm PR riêng, báo cả nhóm).
 
 ## Đổi schema DB
 
-Chỉ trong task BE-CORE-19 (hoặc task được Lead giao riêng), đúng danh sách ở `docs/specs/be/SCHEMA-CHANGES.md`. Sửa `db/init/00_init.sql` (hoặc thêm migration khi BE-CORE-11 xong), chạy `npm run db:types` để sinh lại `src/db/generated/db.d.ts`, ghi rõ trong PR. Reset DB local: `docker compose down -v && docker compose up -d db`.
+Chỉ trong task BE-CORE-19 (hoặc task được Lead giao riêng), đúng danh sách ở `docs/specs/be/SCHEMA-CHANGES.md`. Thêm migration `npm run db:migrate:create <tên>` và đồng bộ ngược `db/init/00_init.sql`, chạy `npm run db:types` để sinh lại `src/db/generated/db.d.ts`, ghi rõ trong PR. Áp lên DB local: `docker compose up -d --build` (service migrate tự chạy).
 
 ## Lệnh hay dùng
 
