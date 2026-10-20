@@ -40,6 +40,14 @@ export const SupplierListQuerySchema = PaginationQuerySchema.extend({
   search: z.string().trim().min(1).optional().openapi({ description: 'Tìm theo mã, tên, tên tiếng Trung' }),
 });
 export type SupplierListQuery = z.output<typeof SupplierListQuerySchema>;
+
+export const CodeAvailabilityQuerySchema = z.object({
+  code: z.string().trim().min(1).max(50).openapi({ example: 'NCC-KS-001' }),
+  excludeId: z.coerce.number().int().positive().optional().openapi({ description: 'Bỏ qua NCC đang sửa' }),
+});
+export const CodeAvailabilitySchema = z
+  .object({ available: z.boolean() })
+  .openapi('SupplierCodeAvailability');
 export const SupplierPageSchema = paginatedSchema(SupplierSchema, 'SupplierPage');
 
 const text = (max: number) => z.string().trim().max(max).nullish();

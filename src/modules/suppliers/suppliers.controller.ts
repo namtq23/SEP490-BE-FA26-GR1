@@ -10,6 +10,8 @@ export function createSuppliersController(s: SuppliersService) {
   return {
     list: ({ query }: HandlerInput<undefined, typeof S.SupplierListQuerySchema, undefined>) => s.list(query),
     get: ({ params }: HandlerInput<Id, undefined, undefined>) => s.get(params.id),
+    codeAvailability: ({ query }: HandlerInput<undefined, typeof S.CodeAvailabilityQuerySchema, undefined>) =>
+      s.codeAvailability(query.code, query.excludeId),
     create: ({ user, body }: HandlerInput<undefined, undefined, typeof S.CreateSupplierBodySchema>) =>
       s.create(user.id, body),
     update: ({ user, params, body }: HandlerInput<Id, undefined, typeof S.UpdateSupplierBodySchema>) =>
