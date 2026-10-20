@@ -4,11 +4,14 @@ import { createAddressSuggester, type FetchFn } from './address-suggestions.js';
 
 const env = {
   GOONG_API_KEY: 'k',
+  PHOTON_URL: 'https://photon.test',
   NOMINATIM_URL: 'https://osm.test',
   GEO_USER_AGENT: 'test-agent',
   NOMINATIM_EMAIL: undefined,
 };
+const noGoong = { ...env, GOONG_API_KEY: undefined };
 const json = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body)));
+const status = (code: number) => Promise.resolve(new Response('', { status: code }));
 
 const goong = {
   predictions: [
@@ -19,31 +22,79 @@ const goong = {
     },
   ],
 };
-const osm = [
+const photon = {
+  features: [
+    {
+      properties: {
+        osm_type: 'N',
+        osm_id: 1,
+        name: 'Bãi Cháy',
+        city: 'Hạ Long',
+        state: 'Quảng Ninh',
+        country: 'Việt Nam',
+        countrycode: 'VN',
+      },
+    },
+    { properties: { osm_type: 'N', osm_id: 2, name: 'Bangkok', country: 'Thái Lan', countrycode: 'TH' } },
+    { properties: { osm_type: 'N', osm_id: 3, name: 'Vientiane', country: 'Lào', countrycode: 'LA' } },
+  ],
+};
+const nominatim = [
   { place_id: 9, display_name: 'Bangkok, Thái Lan', name: 'Bangkok', address: { country_code: 'th' } },
-  { place_id: 10, display_name: 'Vientiane, Lào', name: 'Vientiane', address: { country_code: 'la' } },
 ];
 
+const route = (handlers: Record<string, () => Promise<Response>>) =>
+  vi.fn<FetchFn>((url) => {
+    const key = Object.keys(handlers).find((k) => url.includes(k));
+    return key ? handlers[key]!() : status(404);
+  });
+
 describe('address suggestions', () => {
-  it('uses Goong for Vietnam and Nominatim (filtered by country) for the others', async () => {
-    const fetchFn = vi.fn<FetchFn>((url) => (url.includes('goong') ? json(goong) : json(osm)));
+  it('uses Goong for Vietnam and Photon (filtered by country) for the others', async () => {
+    const fetchFn = route({ goong: () => json(goong), 'photon.test': () => json(photon) });
     const rows = await createAddressSuggester(env, fetchFn)('ha', ['VN', 'TH']);
     expect(rows.map((r) => [r.label, r.countryCode, r.source])).toEqual([
       ['Hạ Long', 'VN', 'goong'],
       ['Bangkok', 'TH', 'osm'],
     ]);
-    const osmUrl = fetchFn.mock.calls.map(([u]) => u).find((u) => u.startsWith('https://osm.test'))!;
-    expect(new URL(osmUrl).searchParams.get('countrycodes')).toBe('th');
-    expect(fetchFn.mock.calls.find(([u]) => u === osmUrl)![1]?.headers).toMatchObject({
-      'User-Agent': 'test-agent',
-    });
   });
 
-  it('falls back to OpenStreetMap for Vietnam when no Goong key is set', async () => {
-    const fetchFn = vi.fn<FetchFn>(() => json([{ ...osm[0], address: { country_code: 'vn' } }]));
-    const rows = await createAddressSuggester({ ...env, GOONG_API_KEY: undefined }, fetchFn)('ha', ['VN']);
-    expect(rows[0]).toMatchObject({ countryCode: 'VN', source: 'osm' });
-    expect(fetchFn).toHaveBeenCalledTimes(1);
+  it('uses Photon for Vietnam when no Goong key is set, with a readable description', async () => {
+    const fetchFn = route({ 'photon.test': () => json(photon) });
+    const rows = await createAddressSuggester(noGoong, fetchFn)('bai chay', ['VN']);
+    expect(rows).toEqual([
+      expect.objectContaining({
+        label: 'Bãi Cháy',
+        description: 'Hạ Long, Quảng Ninh, Việt Nam',
+        countryCode: 'VN',
+      }),
+    ]);
+    expect(fetchFn.mock.calls[0]![1]?.headers).toMatchObject({ 'User-Agent': 'test-agent' });
+  });
+
+  it('falls back to Nominatim when Photon fails, and logs why', async () => {
+    const warn = vi.fn();
+    const fetchFn = route({ 'photon.test': () => status(503), 'osm.test': () => json(nominatim) });
+    const rows = await createAddressSuggester(noGoong, fetchFn, warn)('bangkok', ['TH']);
+    expect(rows[0]).toMatchObject({ label: 'Bangkok', countryCode: 'TH' });
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: 'photon', reason: 'HTTP 503' }),
+      expect.any(String),
+    );
+  });
+
+  it('returns 502 with the reason of each provider when all fail', async () => {
+    const fetchFn = route({
+      'photon.test': () => status(403),
+      'osm.test': () => Promise.reject(new Error('ENOTFOUND')),
+    });
+    const err = await createAddressSuggester(noGoong, fetchFn)('ha', ['VN']).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AppError);
+    expect((err as AppError).statusCode).toBe(502);
+    expect((err as AppError).details).toEqual([
+      { provider: 'photon', reason: 'HTTP 403' },
+      { provider: 'nominatim', reason: expect.stringContaining('ENOTFOUND') },
+    ]);
   });
 
   it('does not call any provider when there is no allowed country or the text is too short', async () => {
@@ -54,16 +105,11 @@ describe('address suggestions', () => {
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
-  it('caches results and reports provider failures as 502', async () => {
-    const fetchFn = vi.fn<FetchFn>(() => json(goong));
+  it('caches results', async () => {
+    const fetchFn = route({ goong: () => json(goong) });
     const suggest = createAddressSuggester(env, fetchFn);
     await suggest('ha long', ['VN']);
     await suggest('Ha Long', ['VN']);
     expect(fetchFn).toHaveBeenCalledTimes(1);
-
-    const failing = createAddressSuggester(env, () => Promise.resolve(new Response('', { status: 500 })));
-    const err = await failing('ha', ['VN']).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(AppError);
-    expect((err as AppError).statusCode).toBe(502);
   });
 });
