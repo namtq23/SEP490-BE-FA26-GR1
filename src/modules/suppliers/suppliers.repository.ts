@@ -6,24 +6,46 @@ import type { SupplierListQuery } from './suppliers.schemas.js';
 
 export const suppliersRepository = {
   async list(db: Executor, q: SupplierListQuery) {
-    let base = db.selectFrom('supplier');
-    if (q.serviceCategory) base = base.where('serviceCategory', '=', q.serviceCategory);
-    if (q.status) base = base.where('status', '=', q.status);
+    let base = db.selectFrom('supplier').leftJoin('country', 'country.id', 'supplier.countryId');
+    if (q.serviceCategory) base = base.where('supplier.serviceCategory', '=', q.serviceCategory);
+    if (q.status) base = base.where('supplier.status', '=', q.status);
+    if (q.countryId) base = base.where('supplier.countryId', '=', q.countryId);
     if (q.search) {
       const term = `%${q.search}%`;
       base = base.where((eb) =>
-        eb.or([eb('code', 'ilike', term), eb('name', 'ilike', term), eb('chineseName', 'ilike', term)]),
+        eb.or([
+          eb('supplier.code', 'ilike', term),
+          eb('supplier.name', 'ilike', term),
+          eb('supplier.chineseName', 'ilike', term),
+        ]),
       );
     }
     const [rows, count] = await Promise.all([
-      base.selectAll().orderBy('name').orderBy('id').limit(q.pageSize).offset(offsetOf(q)).execute(),
+      base
+        .selectAll('supplier')
+        .select(['country.code as countryCode', 'country.name as countryName'])
+        .orderBy('supplier.name')
+        .orderBy('supplier.id')
+        .limit(q.pageSize)
+        .offset(offsetOf(q))
+        .execute(),
       base.select((eb) => eb.fn.countAll<number>().as('total')).executeTakeFirstOrThrow(),
     ]);
     return { rows, total: count.total };
   },
 
+  /** NCC kèm mã/tên khu vực (quốc gia). */
   findById: (db: Executor, id: number) =>
-    db.selectFrom('supplier').selectAll().where('id', '=', id).executeTakeFirst(),
+    db
+      .selectFrom('supplier')
+      .leftJoin('country', 'country.id', 'supplier.countryId')
+      .selectAll('supplier')
+      .select(['country.code as countryCode', 'country.name as countryName'])
+      .where('supplier.id', '=', id)
+      .executeTakeFirst(),
+
+  countryExists: async (db: Executor, id: number) =>
+    !!(await db.selectFrom('country').select('id').where('id', '=', id).executeTakeFirst()),
 
   /** NCC khác đang dùng mã này (bỏ qua `exceptId` khi sửa). */
   findIdByCode(db: Executor, code: string, exceptId?: number) {

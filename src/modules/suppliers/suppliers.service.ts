@@ -45,6 +45,14 @@ export function createSuppliersService(deps: SuppliersServiceDeps) {
     ]);
   }
 
+  /** Khu vực phải có trong danh mục (Quản trị › Khu vực) — báo theo trường countryId. */
+  async function assertCountry(executor: Executor, countryId: number | undefined) {
+    if (countryId === undefined || (await repo.countryExists(executor, countryId))) return;
+    throw new BusinessRuleError('Khu vực không có trong danh mục', [
+      { location: 'body', path: 'countryId', message: 'Khu vực không có trong danh mục — nhờ quản trị thêm' },
+    ]);
+  }
+
   async function setStatus(actorId: number, id: number, status: 'ACTIVE' | 'INACTIVE') {
     return runInTx(actorId, async (trx) => {
       const row = await repo.update(trx, id, { status });
@@ -71,7 +79,8 @@ export function createSuppliersService(deps: SuppliersServiceDeps) {
       assertSinglePrimary(contacts);
       return runInTx(actorId, async (trx) => {
         await assertCodeFree(trx, input.code);
-        const supplier = await repo.insert(trx, input);
+        await assertCountry(trx, input.countryId);
+        const supplier = (await repo.findById(trx, (await repo.insert(trx, input)).id))!;
         const rows = await repo.insertContacts(
           trx,
           contacts.map((c) => ({ ...c, supplierId: supplier.id })),
@@ -83,9 +92,9 @@ export function createSuppliersService(deps: SuppliersServiceDeps) {
     update: (actorId: number, id: number, input: UpdateSupplierBody) =>
       runInTx(actorId, async (trx) => {
         await assertCodeFree(trx, input.code, id);
-        const row = await repo.update(trx, id, input);
-        if (!row) throw new NotFoundError('nhà cung cấp', id);
-        return row;
+        await assertCountry(trx, input.countryId);
+        if (!(await repo.update(trx, id, input))) throw new NotFoundError('nhà cung cấp', id);
+        return (await repo.findById(trx, id))!;
       }),
 
     /** Kiểm tra mã khi người dùng đang gõ (form NCC). */

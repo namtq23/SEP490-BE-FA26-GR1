@@ -63,8 +63,11 @@ describe('E2E: price repository → quotation lifecycle', () => {
   });
 
   it('staff creates an ACCOMMODATION supplier, hotel and room type', async () => {
+    // Khu vực VN có sẵn từ migration 0004_supplier_country.
+    const vn = await asStaff(api().get('/api/v1/catalog/countries')).query({ search: 'VN' }).expect(200);
+    const countryId = vn.body.data.find((c: { code: string }) => c.code === 'VN').id;
     const sup = await asStaff(api().post('/api/v1/suppliers'))
-      .send({ code: `KS-${sfx}`, name: `Khách sạn E2E ${sfx}`, serviceCategory: 'ACCOMMODATION' })
+      .send({ code: `KS-${sfx}`, name: `Khách sạn E2E ${sfx}`, serviceCategory: 'ACCOMMODATION', countryId })
       .expect(201);
     s.supplierId = sup.body.id;
     await asStaff(api().post(`/api/v1/suppliers/${s.supplierId}/contacts`))
