@@ -19,7 +19,7 @@ Lấy **`src/modules/accommodation/`** làm mẫu (nhỏ, đủ 5 lớp). Ví d�
 6. **Routes (`*.routes.ts`)**: export `xxxModule: AppModule` gồm `tag`, `basePath: API_PREFIX`, `routes(ctx)` trả mảng
    `defineRoute({ method, path, summary, permissions, request, response, handler })`. Route tự có validate + quyền + tài liệu.
 7. **Quyền**: dùng mã có sẵn trong `src/shared/permissions.ts`. Cần mã mới → thêm vào `permissions.ts` **và**
-   `db/init/01_permissions.sql` (INSERT permission + role_permission), ghi rõ trong PR.
+   một migration mới trong `db/migrations/` (INSERT permission + role_permission), ghi rõ trong PR.
 8. **Đăng ký**: thêm 1 dòng vào `src/modules/index.ts`.
 9. **Test**: unit test service với repository giả (`test/helpers/fakes.ts`: `fakeDb`, `fakeTxRunner`). Luồng quan trọng có
    ràng buộc DB → thêm case vào `test/e2e/`.
@@ -48,8 +48,8 @@ Quy ước đầy đủ: [docs/specs/be/CONVENTIONS.md](docs/specs/be/CONVENTION
 - Nhánh: `<loại>/<MÃ TASK>-<mô-tả-ngắn>` — loại `feat` · `fix` · `refactor` · `test` · `docs` · `chore`. Ví dụ `feat/BE-QUO-07-send-quotation`.
 - Commit (Conventional Commits, scope = thư mục module, có mã task): `feat(quotations): BE-QUO-07 send quotation via send_quotation()`.
 - Tiêu đề PR: `[BE-QUO-07] Gửi báo giá`; mô tả liệt kê tiêu chí nghiệm thu đã đạt. 1 PR = 1 task, ≥ 1 review, squash merge.
-- Đổi schema DB → PR riêng, kèm `db:types` đã sinh lại. Đổi `db/init/*.sql`, `shared/` hoặc `docs/` → tag cả nhóm review.
-- **Không sửa trong PR tính năng**: `src/modules/index.ts`, `src/shared/permissions.ts`, `db/init/01_permissions.sql`, `package.json`/lock, `test/e2e/setup.ts`, `src/shared/errors/*`. Các file này được dựng sẵn ở Sprint 0 (BE-CORE-18); cần đổi thì làm PR riêng và báo cả nhóm.
+- Đổi schema DB → PR riêng, kèm `db:types` đã sinh lại. Đổi `db/` (migration, seed), `shared/` hoặc `docs/` → tag cả nhóm review.
+- **Không sửa trong PR tính năng**: `src/modules/index.ts`, `src/shared/permissions.ts`, `db/migrations/0001_baseline.sql` / `0002_reference_data.sql` (migration đã merge), `package.json`/lock, `test/e2e/setup.ts`, `src/shared/errors/*`. Các file này được dựng sẵn ở Sprint 0 (BE-CORE-18); cần đổi thì làm PR riêng và báo cả nhóm.
 - Không đổi chữ ký hàm repository mà module khác đang gọi (vd `suppliersRepository.findById`) — cần khác thì thêm hàm mới.
 
 ### Phân công sở hữu module (giảm xung đột)
