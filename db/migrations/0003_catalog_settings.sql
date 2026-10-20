@@ -1,9 +1,10 @@
+-- Up Migration
+-- Sinh từ db/migrations/20261017_catalog_settings.sql (chạy tay trước đây) (BE-CORE-11). Không sửa migration đã merge: thay đổi mới → file mới.
 -- =============================================================================
 -- Cấu hình › Mùa / Phân khúc / Hạng sao (settings tabs) — mở rộng catalog.
 -- Chạy an toàn (idempotent) trên DB đang chạy: dùng cho volume đã tồn tại,
 -- còn DB mới tạo thì lấy từ 00_init.sql (đã được cập nhật đồng bộ).
 -- =============================================================================
-BEGIN;
 SET LOCAL search_path = bbk_travel, public;
 
 -- -----------------------------------------------------------------------------
@@ -61,4 +62,5 @@ INSERT INTO bbk_travel.star_tier (code, name, stars, equivalent_tier, sort_order
   ('5_NEAR', '5★ gần ngưỡng',   5, 'NEAR_THRESHOLD', 5)
 ON CONFLICT (code) DO NOTHING;
 
-COMMIT;
+-- Down Migration
+-- Idempotent, giữ nguyên khi down.

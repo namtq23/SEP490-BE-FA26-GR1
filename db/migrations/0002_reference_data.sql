@@ -1,9 +1,10 @@
+-- Up Migration
+-- Sinh từ db/init/01_permissions.sql (BE-CORE-13) (BE-CORE-11). Không sửa migration đã merge: thay đổi mới → file mới.
 -- =============================================================================
 -- 01 — Quyền (permission), 5 vai trò và ma trận role_permission mặc định.
 -- Chạy sau 00_init.sql. Idempotent (ON CONFLICT DO NOTHING) để chạy lại an toàn.
 -- Quyết định: KHÔNG có luồng duyệt; Sale toàn quyền trên báo giá.
 -- =============================================================================
-BEGIN;
 SET LOCAL search_path = bbk_travel, public;
 
 INSERT INTO bbk_travel.permission (code, name, module) VALUES
@@ -51,4 +52,5 @@ INSERT INTO bbk_travel.department (code, name) VALUES
  ('BAN_GIAM_DOC',   'Ban giám đốc')
 ON CONFLICT (code) DO NOTHING;
 
-COMMIT;
+-- Down Migration
+-- Dữ liệu tham chiếu: không xoá khi down (có thể đang được dùng).
