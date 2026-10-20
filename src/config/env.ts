@@ -34,6 +34,13 @@ const envSchema = z.object({
     .int()
     .positive()
     .default(15 * 60 * 1000),
+  // Email (SMTP) — gửi email chào mừng khi tạo người dùng; bỏ trống SMTP_HOST để tắt.
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  SMTP_FROM: z.string().optional(),
+  FRONTEND_URL: z.string().default('http://localhost:5174'),
 });
 
 export type Env = z.infer<typeof envSchema>;
