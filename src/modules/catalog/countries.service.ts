@@ -2,8 +2,10 @@ import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
 import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/errors/index.js';
 import { toPage } from '../../shared/http/pagination.js';
+import type { AddressSuggester } from './address-suggestions.js';
 import type { CountriesRepository } from './countries.repository.js';
 import type {
+  AddressSuggestionQuery,
   CountryListQuery,
   CountryReferenceQuery,
   CreateCountryBody,
@@ -35,10 +37,27 @@ export interface CountriesServiceDeps {
   db: Executor;
   runInTx: TxRunner;
   repo: CountriesRepository;
+  suggestAddress: AddressSuggester;
 }
 
-export function createCountriesService({ db, runInTx, repo }: CountriesServiceDeps) {
+export function createCountriesService({ db, runInTx, repo, suggestAddress }: CountriesServiceDeps) {
   return {
+    /** Gợi ý địa chỉ chỉ trong khu vực đã chọn, hoặc mọi khu vực có trong danh mục (để tự điền khu vực). */
+    async addressSuggestions({ q, countryId }: AddressSuggestionQuery) {
+      const ids = await repo.listIdsByCode(db);
+      let codes = [...ids.keys()];
+      if (countryId !== undefined) {
+        const country = await repo.findById(db, countryId);
+        if (!country) throw new NotFoundError('khu vực', countryId);
+        codes = [country.code];
+      }
+      const rows = await suggestAddress(q, codes);
+      return rows.flatMap((r) => {
+        const id = ids.get(r.countryCode);
+        return id === undefined ? [] : [{ ...r, countryId: id }];
+      });
+    },
+
     async list(query: CountryListQuery) {
       // Tên tiếng Anh không lưu DB → tìm trong danh sách chuẩn rồi lọc theo mã.
       const q = query.search ? fold(query.search) : '';

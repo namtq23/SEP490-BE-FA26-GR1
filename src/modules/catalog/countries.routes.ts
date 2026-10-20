@@ -3,6 +3,7 @@ import { z } from '../../docs/zod.js';
 import type { AppContext } from '../../app-context.js';
 import { defineRoute } from '../../shared/http/route.js';
 import { Permission } from '../../shared/permissions.js';
+import { createAddressSuggester } from './address-suggestions.js';
 import { createCountriesController } from './countries.controller.js';
 import { countriesRepository } from './countries.repository.js';
 import * as S from './countries.schemas.js';
@@ -21,10 +22,24 @@ const byId = { params: IdParamSchema };
 /** Quản trị › Khu vực (quốc gia) — BE-CAT-25…28. Gắn vào catalogModule (/api/v1/catalog/countries). */
 export function countryRoutes(ctx: AppContext) {
   const c = createCountriesController(
-    createCountriesService({ db: ctx.db, runInTx: ctx.runInTx, repo: countriesRepository }),
+    createCountriesService({
+      db: ctx.db,
+      runInTx: ctx.runInTx,
+      repo: countriesRepository,
+      suggestAddress: createAddressSuggester(ctx.env),
+    }),
   );
   const P = '/catalog/countries';
   return [
+    defineRoute({
+      method: 'get',
+      path: '/catalog/address-suggestions',
+      summary: 'Gợi ý địa chỉ theo khu vực (VN: Goong, nước khác: OpenStreetMap) — form NCC',
+      permissions: canRead,
+      request: { query: S.AddressSuggestionQuerySchema },
+      response: { status: 200, schema: z.array(S.AddressSuggestionSchema) },
+      handler: c.addressSuggestions,
+    }),
     defineRoute({
       method: 'get',
       path: P,
