@@ -9,10 +9,9 @@ export const UserSchema = z
   .object({
     id: z.number().int(),
     employeeCode: z.string().openapi({ example: 'SALE-02' }),
-    // DB 57 bảng: user cũ chỉ có full_name, first/last có thể NULL (09a không tự tách họ/tên).
-    firstName: z.string().nullable(),
+    firstName: z.string(),
     middleName: z.string().nullable(),
-    lastName: z.string().nullable(),
+    lastName: z.string(),
     email: z.string(),
     status: UserStatusSchema,
     lastLoginAt: z.string().nullable().openapi({ format: 'date-time' }),
@@ -25,8 +24,6 @@ export const UserSchema = z
 export const UserListQuerySchema = PaginationQuerySchema.extend({
   search: z.string().trim().min(1).optional().openapi({ description: 'Tìm theo mã, tên, email' }),
   status: UserStatusSchema.optional(),
-  role: z.string().trim().min(1).optional().openapi({ description: 'Lọc theo mã vai trò (role.code)' }),
-  department: z.string().trim().min(1).optional().openapi({ description: 'Lọc theo mã bộ phận (department.code)' }),
 });
 export type UserListQuery = z.output<typeof UserListQuerySchema>;
 
@@ -43,15 +40,16 @@ export const CreateUserBodySchema = z
       .min(1)
       .max(50)
       .optional()
-      .openapi({ example: 'SALE-02', description: 'Bỏ trống để tự sinh mã NV' }),
+      .openapi({ description: 'Bỏ trống để hệ thống tự sinh mã NV', example: 'SALE-02' }),
     firstName: z.string().trim().min(1).max(100).openapi({ example: 'Lan' }),
     middleName: z.string().trim().max(100).nullish(),
     lastName: z.string().trim().min(1).max(100).openapi({ example: 'Nguyễn' }),
     email: z.email().max(255).openapi({ example: 'lan.nguyen@bbk.local' }),
-    password: password(),
-    roleCodes: z.array(z.string().trim().min(1)).default([]),
-    departmentCodes: z.array(z.string().trim().min(1)).default([]),
-    status: UserStatusSchema.optional(),
+    password: password()
+      .optional()
+      .openapi({ description: 'Bỏ trống để hệ thống tự sinh mật khẩu tạm và gửi qua email' }),
+    roleIds: z.array(z.number().int().positive()).default([]),
+    departmentIds: z.array(z.number().int().positive()).default([]),
   })
   .openapi('CreateUserBody');
 export type CreateUserBody = z.output<typeof CreateUserBodySchema>;
@@ -63,11 +61,6 @@ export const UpdateUserBodySchema = z
     lastName: z.string().trim().min(1).max(100),
     email: z.email().max(255),
     password: password().openapi({ description: 'Đặt lại mật khẩu (tuỳ chọn)' }),
-    roleCodes: z.array(z.string().trim().min(1)).openapi({ description: 'Thay toàn bộ vai trò theo mã' }),
-    departmentCodes: z
-      .array(z.string().trim().min(1))
-      .openapi({ description: 'Thay toàn bộ bộ phận theo mã' }),
-    status: UserStatusSchema,
   })
   .partial()
   .openapi('UpdateUserBody');
