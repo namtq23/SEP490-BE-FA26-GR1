@@ -7,6 +7,12 @@ ENV SCARF_ANALYTICS=false
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 
+# ---- migrate: chạy migration + seed (service `migrate` trong docker-compose) ----
+FROM deps AS migrate
+COPY scripts ./scripts
+COPY db ./db
+CMD ["npm", "run", "db:migrate"]
+
 # ---- build: biên dịch TypeScript → dist ----
 FROM deps AS build
 COPY tsconfig.json tsconfig.build.json ./

@@ -40,14 +40,13 @@ docker compose --profile demo run --rm seed-demo
 
 Nạp `db/demo/02_seed_demo.sql` (NCC, giá, tour 3 ngày, báo giá `DEMO-RP3-Q001` có 2 phương án, dự toán). Chạy lại an toàn. Tài khoản DEMO bị `LOCKED`, không đăng nhập được.
 
-### Reset database
+### Migration (tự chạy khi `docker compose up`)
 
-Script trong `db/init/` **chỉ chạy khi volume rỗng** (lần `up` đầu tiên). Muốn chạy lại từ đầu:
+Service `migrate` chạy trước `api`: áp các file mới trong `db/migrations/` (node-pg-migrate, bảng `public.pgmigrations`), rồi nạp tài khoản dev `db/seed/*.sql`. `api` chỉ khởi động khi bước này thành công. Có migration mới → chỉ cần `docker compose up -d --build`, dữ liệu cũ giữ nguyên.
 
-```bash
-docker compose down -v      # xoá container + volume db-data
-docker compose up --build
-```
+- DB cũ dựng từ `00_init.sql` (trước khi có migration): lần đầu `migrate` tự đánh dấu `0001_baseline` là đã chạy.
+- `SEED_DEV_USERS=false` để bỏ tài khoản dev (bắt buộc ở môi trường thật).
+- Xoá sạch dữ liệu và dựng lại từ đầu: `docker compose down -v && docker compose up -d --build`.
 
 ### Hot reload trong Docker
 
@@ -86,8 +85,10 @@ npm run dev                 # http://localhost:3000/docs
 ```
 erp-travel-api/
 ├─ db/
-│  ├─ init/            00_init.sql (schema), 01_permissions.sql (quyền + 5 vai trò + bộ phận), 02_dev_users.sql
-│  └─ demo/            02_seed_demo.sql (profile "demo")
+│  ├─ migrations/      0001_baseline.sql (= init/00_init.sql), 0002_reference_data.sql (quyền + 5 vai trò + bộ phận), 0003_…
+│  ├─ init/            00_init.sql — schema đầy đủ để đọc (đồng bộ ngược sau mỗi migration)
+│  ├─ seed/            tài khoản dev (npm run db:seed:dev, từ chối khi NODE_ENV=production)
+│  └─ demo/            02_seed_demo.sql (profile "demo", npm run db:seed:demo)
 ├─ src/
 │  ├─ server.ts        khởi động + graceful shutdown (đóng HTTP server rồi pool pg)
 │  ├─ app.ts           createApp(ctx): middleware, router các module, /docs, error handler (dùng cho supertest)
@@ -134,7 +135,7 @@ middleware xác thực/quyền/validate và tài liệu OpenAPI. Schema zod vừ
 - `POST /api/v1/auth/login` nhận `login` (mã nhân viên hoặc email) + `password` → JWT HS256 (`JWT_EXPIRES_IN`, mặc định 8h).
   Tài khoản `LOCKED`/`INACTIVE` bị từ chối (403). Đăng nhập sai bị giới hạn (`LOGIN_RATE_LIMIT_*`).
 - Mỗi request có token sẽ tải lại user + quyền (`user_role → role_permission → permission`), nên khoá tài khoản/đổi quyền có hiệu lực ngay.
-- `requirePermission(a, b)` cho qua nếu có **ít nhất một** quyền. Mã quyền ở `src/shared/permissions.ts`, dữ liệu ở `db/init/01_permissions.sql`.
+- `requirePermission(a, b)` cho qua nếu có **ít nhất một** quyền. Mã quyền ở `src/shared/permissions.ts`, dữ liệu ở `db/migrations/0002_reference_data.sql` (quyền mới → migration mới).
 
 | Vai trò         | Quyền mặc định                                                               |
 | --------------- | ---------------------------------------------------------------------------- |
@@ -193,10 +194,11 @@ Không ghi DB bằng `ctx.db` trực tiếp ngoài transaction — audit_log s�
 
 ## Khi schema DB thay đổi
 
-1. Cập nhật `db/init/00_init.sql` hoặc thêm file `db/init/NN_*.sql`.
-2. Áp lên DB dev: `docker compose down -v && docker compose up -d db` (hoặc chạy migration bằng psql/DBeaver).
-3. `npm run db:types` → commit `src/db/generated/db.d.ts` (cấu hình ở `.kysely-codegenrc.json`).
-4. `npm run typecheck` — TypeScript chỉ ra mọi chỗ cần sửa.
+1. `npm run db:migrate:create <tên>` → `db/migrations/NNNN_<tên>.sql`; viết SQL dưới `-- Up Migration` (và `-- Down Migration` nếu lùi được). Không sửa migration đã merge.
+2. Đồng bộ ngược `db/init/00_init.sql`. Bảng mới: tự `CREATE TRIGGER audit_change` và index khoá ngoại.
+3. Áp lên DB dev: `docker compose up -d --build` (hoặc `DATABASE_URL=… npm run db:migrate`). Lùi 1 bước: `npm run db:migrate:down`.
+4. `npm run db:types` → commit `src/db/generated/db.d.ts` (cấu hình ở `.kysely-codegenrc.json`).
+5. `npm run typecheck` — TypeScript chỉ ra mọi chỗ cần sửa.
 
 ## Biến môi trường
 
