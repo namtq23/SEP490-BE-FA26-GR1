@@ -1,4 +1,4 @@
-/** Mã quyền — phải khớp bảng bbk_travel.permission (db/init/01_permissions.sql). */
+/** Mã quyền — phải khớp bảng bbk_travel.permission (db/migrations/0002_reference_data.sql). */
 export const Permission = {
   QuotationManage: 'quotation.manage',
   QuotationView: 'quotation.view',

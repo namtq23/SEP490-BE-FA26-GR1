@@ -1,0 +1,87 @@
+/* eslint-disable no-console -- script dòng lệnh, in tiến trình ra terminal */
+// Chạy migration trong db/migrations bằng node-pg-migrate (BE-CORE-11).
+//   node scripts/db-migrate.mjs up          → áp mọi migration chưa chạy
+//   node scripts/db-migrate.mjs down        → lùi 1 migration
+//   node scripts/db-migrate.mjs create <tên> → tạo db/migrations/NNNN_<tên>.sql
+// DB đã dựng từ db/init/00_init.sql trước khi có migration: tự đánh dấu 0001_baseline là đã chạy (--fake).
+import { readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { runner } from 'node-pg-migrate';
+import pg from 'pg';
+
+const DIR = 'db/migrations';
+const TABLE = 'pgmigrations';
+const BASELINE = '0001_baseline';
+
+function databaseUrl() {
+  const url = process.env.DATABASE_URL;
+  if (!url) {
+    console.error('Thiếu DATABASE_URL (vd postgres://bbk:bbk_dev_password@localhost:5433/bbk_travel).');
+    process.exit(1);
+  }
+  return url;
+}
+
+const run = (url, opts) =>
+  runner({
+    databaseUrl: url,
+    dir: DIR,
+    migrationsTable: TABLE,
+    migrationsSchema: 'public',
+    checkOrder: true,
+    // Tên file đánh số 0001_… (không phải timestamp): bỏ cảnh báo vô hại, thứ tự vẫn theo tên file.
+    log: (msg) => {
+      if (!String(msg).startsWith("Can't determine timestamp")) console.log(msg);
+    },
+    ...opts,
+  });
+
+/** Schema bbk_travel đã có (dựng bằng 00_init.sql) nhưng chưa có bảng pgmigrations. */
+async function needsBaselineFake(url) {
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    const { rows } = await client.query(
+      `SELECT to_regclass('bbk_travel.supplier') IS NOT NULL AS has_schema,
+              to_regclass('public.${TABLE}') IS NOT NULL AS has_table`,
+    );
+    if (!rows[0].has_schema) return false;
+    if (!rows[0].has_table) return true;
+    const done = await client.query(`SELECT 1 FROM public.${TABLE} WHERE name = $1`, [BASELINE]);
+    return done.rowCount === 0;
+  } finally {
+    await client.end();
+  }
+}
+
+function create(name) {
+  if (!name || !/^[a-z0-9_]+$/.test(name)) {
+    console.error('Tên migration: chữ thường, số, gạch dưới (vd add_supplier_country).');
+    process.exit(1);
+  }
+  const last = readdirSync(DIR)
+    .map((f) => Number.parseInt(f, 10))
+    .filter(Number.isFinite)
+    .reduce((a, b) => Math.max(a, b), 0);
+  const file = join(DIR, `${String(last + 1).padStart(4, '0')}_${name}.sql`);
+  writeFileSync(file, '-- Up Migration\n\n\n-- Down Migration\n');
+  console.log(`Đã tạo ${file}`);
+}
+
+const [action = 'up', arg] = process.argv.slice(2);
+
+if (action === 'create') {
+  create(arg);
+} else if (action === 'up') {
+  const url = databaseUrl();
+  if (await needsBaselineFake(url)) {
+    console.log(`Schema bbk_travel đã có sẵn → đánh dấu ${BASELINE} là đã chạy (không chạy lại).`);
+    await run(url, { direction: 'up', count: 1, fake: true });
+  }
+  await run(url, { direction: 'up' });
+} else if (action === 'down') {
+  await run(databaseUrl(), { direction: 'down', count: 1 });
+} else {
+  console.error(`Lệnh không hợp lệ: ${action} (up | down | create <tên>)`);
+  process.exit(1);
+}

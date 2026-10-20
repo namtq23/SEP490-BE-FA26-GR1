@@ -6,7 +6,7 @@ import { loadEnv } from '../../src/config/env.js';
 import { createDatabase, type Database } from '../../src/db/database.js';
 import { createTxRunner } from '../../src/db/transaction.js';
 
-/** Mật khẩu dev trong db/init/02_dev_users.sql. */
+/** Mật khẩu dev trong db/seed/01_dev_users.sql. */
 export const DEV_PASSWORD = 'Dev@123456';
 
 export interface E2EContext {

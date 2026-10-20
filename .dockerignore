@@ -8,7 +8,6 @@ coverage
 *.log
 .DS_Store
 test
-db
 docs
 *.md
 !src/docs
