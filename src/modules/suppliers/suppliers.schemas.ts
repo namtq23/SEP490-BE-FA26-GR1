@@ -14,6 +14,13 @@ export const SupplierSchema = z
     taxCode: z.string().nullable(),
     address: z.string().nullable(),
     status: SupplierStatusSchema,
+    countryId: z
+      .number()
+      .int()
+      .nullable()
+      .openapi({ description: 'Khu vực (quốc gia); NCC cũ có thể chưa có' }),
+    countryCode: z.string().nullable().optional().openapi({ example: 'VN' }),
+    countryName: z.string().nullable().optional().openapi({ example: 'Việt Nam' }),
   })
   .openapi('Supplier');
 
@@ -37,9 +44,18 @@ export const SupplierDetailSchema = SupplierSchema.extend({
 export const SupplierListQuerySchema = PaginationQuerySchema.extend({
   serviceCategory: ServiceCategorySchema.optional(),
   status: SupplierStatusSchema.optional(),
+  countryId: z.coerce.number().int().positive().optional().openapi({ description: 'Lọc theo khu vực' }),
   search: z.string().trim().min(1).optional().openapi({ description: 'Tìm theo mã, tên, tên tiếng Trung' }),
 });
 export type SupplierListQuery = z.output<typeof SupplierListQuerySchema>;
+
+export const CodeAvailabilityQuerySchema = z.object({
+  code: z.string().trim().min(1).max(50).openapi({ example: 'NCC-KS-001' }),
+  excludeId: z.coerce.number().int().positive().optional().openapi({ description: 'Bỏ qua NCC đang sửa' }),
+});
+export const CodeAvailabilitySchema = z
+  .object({ available: z.boolean() })
+  .openapi('SupplierCodeAvailability');
 export const SupplierPageSchema = paginatedSchema(SupplierSchema, 'SupplierPage');
 
 const text = (max: number) => z.string().trim().max(max).nullish();
@@ -81,6 +97,11 @@ const SupplierFieldsSchema = z.object({
   serviceCategory: ServiceCategorySchema,
   taxCode: text(50),
   address: text(255),
+  countryId: z
+    .number({ error: 'Chọn khu vực' })
+    .int()
+    .positive()
+    .openapi({ description: 'Khu vực (quốc gia) — GET /catalog/countries' }),
 });
 
 export const CreateSupplierBodySchema = SupplierFieldsSchema.extend({

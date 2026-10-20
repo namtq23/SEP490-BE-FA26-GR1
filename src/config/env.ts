@@ -41,6 +41,12 @@ const envSchema = z.object({
   SMTP_PASS: z.string().optional(),
   SMTP_FROM: z.string().optional(),
   FRONTEND_URL: z.string().default('http://localhost:5174'),
+  // Gợi ý địa chỉ (form NCC): Việt Nam qua Goong (bỏ trống → dùng OpenStreetMap), nước khác qua Nominatim.
+  GOONG_API_KEY: z.string().optional(),
+  NOMINATIM_URL: z.url().default('https://nominatim.openstreetmap.org'),
+  /** Nominatim yêu cầu User-Agent nhận diện ứng dụng (+ email liên hệ nếu có). */
+  GEO_USER_AGENT: z.string().default('BBK-Travel-ERP/0.1 (bbk-travel-api)'),
+  NOMINATIM_EMAIL: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
