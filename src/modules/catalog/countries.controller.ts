@@ -7,6 +7,10 @@ type Id = typeof IdParamSchema;
 
 export function createCountriesController(s: CountriesService) {
   return {
+    addressSuggestions: ({
+      query,
+    }: HandlerInput<undefined, typeof S.AddressSuggestionQuerySchema, undefined>) =>
+      s.addressSuggestions(query),
     list: ({ query }: HandlerInput<undefined, typeof S.CountryListQuerySchema, undefined>) => s.list(query),
     reference: ({ query }: HandlerInput<undefined, typeof S.CountryReferenceQuerySchema, undefined>) =>
       s.reference(query),
