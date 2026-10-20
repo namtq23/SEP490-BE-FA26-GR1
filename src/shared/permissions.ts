@@ -1,9 +1,15 @@
-/** Mã quyền — phải khớp bảng bbk_travel.permission (db/migrations/0002_reference_data.sql). */
+/**
+ * Mã quyền — phải khớp bảng bbk_travel.permission
+ * (db/migrations/0002_reference_data.sql, 0006_price_sheet_permissions.sql).
+ */
 export const Permission = {
   QuotationManage: 'quotation.manage',
   QuotationView: 'quotation.view',
   PriceManage: 'price.manage',
   PriceView: 'price.view',
+  PriceSheetView: 'price_sheet.view',
+  PriceSheetManage: 'price_sheet.manage',
+  PriceSheetApprove: 'price_sheet.approve',
   SupplierManage: 'supplier.manage',
   SupplierView: 'supplier.view',
   UserAdmin: 'user.admin',
