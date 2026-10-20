@@ -78,6 +78,16 @@ export const usersRepository = {
     return row.id;
   },
 
+  /** Mã NV mới dạng NV### (lớn nhất hiện có + 1), dùng khi tạo user không truyền employeeCode. */
+  async nextEmployeeCode(db: Executor): Promise<string> {
+    const rows = await db.selectFrom('appUser').select('employeeCode').execute();
+    const max = rows.reduce(
+      (acc, r) => Math.max(acc, Number(r.employeeCode.replace(/\D/g, '') || 0)),
+      0,
+    );
+    return `NV${String(max + 1).padStart(3, '0')}`;
+  },
+
   /** Trả false nếu không tồn tại. Patch rỗng chỉ kiểm tra tồn tại. */
   async update(db: Executor, id: number, patch: UserWrite): Promise<boolean> {
     const values = compact(patch);
@@ -85,6 +95,12 @@ export const usersRepository = {
       return !!(await db.selectFrom('appUser').select('id').where('id', '=', id).executeTakeFirst());
     const res = await db.updateTable('appUser').set(values).where('id', '=', id).executeTakeFirst();
     return res.numUpdatedRows > 0n;
+  },
+
+  /** Xoá vĩnh viễn. Trả false nếu không tồn tại. */
+  async delete(db: Executor, id: number): Promise<boolean> {
+    const res = await db.deleteFrom('appUser').where('id', '=', id).executeTakeFirst();
+    return res.numDeletedRows > 0n;
   },
 
   /** Đồng bộ vai trò: xoá vai trò không còn trong danh sách, thêm vai trò mới. */

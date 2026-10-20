@@ -1,17 +1,26 @@
+import type { Logger } from 'pino';
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
 import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
 import { toPage, type PageRequest } from '../../shared/http/pagination.js';
-import type { PasswordHasher } from '../../shared/security.js';
+import type { Mailer } from '../../shared/mailer.js';
+import { generateTemporaryPassword, type PasswordHasher } from '../../shared/security.js';
 import type { UsersRepository } from './users.repository.js';
 import type { CreateUserBody, UpdateUserBody, UserListQuery } from './users.schemas.js';
+import { renderWelcomeEmail } from './welcome-email.js';
 
 export interface UsersServiceDeps {
   db: Executor;
   runInTx: TxRunner;
   repo: UsersRepository;
   passwords: Pick<PasswordHasher, 'hash'>;
+  logger: Logger;
+  mailer: Mailer;
+  frontendUrl: string;
 }
+
+const fullName = (u: { firstName: string; middleName: string | null; lastName: string }) =>
+  [u.firstName, u.middleName, u.lastName].filter(Boolean).join(' ');
 
 export function createUsersService(deps: UsersServiceDeps) {
   const { db, runInTx, repo } = deps;
@@ -54,11 +63,13 @@ export function createUsersService(deps: UsersServiceDeps) {
     },
 
     async create(actorId: number, input: CreateUserBody) {
-      const { password, roleIds, departmentIds, ...profile } = input;
-      const passwordHash = await deps.passwords.hash(password);
-      return runInTx(actorId, async (trx) => {
+      const { password, roleIds, departmentIds, employeeCode, ...profile } = input;
+      const plainPassword = password ?? generateTemporaryPassword();
+      const passwordHash = await deps.passwords.hash(plainPassword);
+      const user = await runInTx(actorId, async (trx) => {
         const id = await repo.insert(trx, {
           ...profile,
+          employeeCode: employeeCode ?? (await repo.nextEmployeeCode(trx)),
           middleName: profile.middleName ?? null,
           passwordHash,
         });
@@ -66,6 +77,22 @@ export function createUsersService(deps: UsersServiceDeps) {
         await repo.replaceDepartments(trx, id, departmentIds);
         return get(id, trx);
       });
+      // Gửi email chào mừng (best-effort): lỗi SMTP không làm hỏng giao dịch tạo user.
+      try {
+        await deps.mailer.send({
+          to: user.email,
+          subject: 'Chào mừng bạn đến BBK Travel',
+          html: renderWelcomeEmail({
+            fullName: fullName(user),
+            email: user.email,
+            password: plainPassword,
+            loginUrl: `${deps.frontendUrl.replace(/\/+$/, '')}/login`,
+          }),
+        });
+      } catch (error) {
+        deps.logger.error({ err: error }, 'Gửi email chào mừng thất bại');
+      }
+      return user;
     },
 
     async update(actorId: number, id: number, input: UpdateUserBody) {
@@ -94,6 +121,13 @@ export function createUsersService(deps: UsersServiceDeps) {
         await get(id, trx);
         await repo.replaceDepartments(trx, id, [...new Set(departmentIds)]);
         return get(id, trx);
+      });
+    },
+
+    async remove(actorId: number, id: number) {
+      if (actorId === id) throw new BusinessRuleError('Không thể xoá tài khoản của chính mình');
+      return runInTx(actorId, async (trx) => {
+        if (!(await repo.delete(trx, id))) throw new NotFoundError('người dùng', id);
       });
     },
   };

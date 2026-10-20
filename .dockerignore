@@ -11,3 +11,4 @@ test
 db
 docs
 *.md
+!src/docs

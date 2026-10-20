@@ -123,7 +123,7 @@ const priceFields = z.object({
 });
 
 export const CreateServicePriceBodySchema = priceFields
-  .refine((v) => SERVICE_REFS.filter((k) => v[k] != null).length === 1, {
+  .refine((v: z.output<typeof priceFields>) => SERVICE_REFS.filter((k) => v[k] != null).length === 1, {
     message: `Phải chọn đúng một dịch vụ: ${SERVICE_REFS.join(' | ')}`,
     path: ['roomTypeId'],
   })

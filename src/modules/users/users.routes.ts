@@ -1,6 +1,7 @@
 import { IdParamSchema } from '../../docs/common.schemas.js';
 import { defineRoute } from '../../shared/http/route.js';
 import { Permission } from '../../shared/permissions.js';
+import { createMailer } from '../../shared/mailer.js';
 import { createPasswordHasher } from '../../shared/security.js';
 import { API_PREFIX, type AppModule } from '../module.js';
 import { createUsersController } from './users.controller.js';
@@ -29,6 +30,9 @@ export const usersModule: AppModule = {
         runInTx: ctx.runInTx,
         repo: usersRepository,
         passwords: createPasswordHasher(ctx.env.BCRYPT_ROUNDS),
+        logger: ctx.logger,
+        mailer: createMailer(ctx.env, ctx.logger),
+        frontendUrl: ctx.env.FRONTEND_URL,
       }),
     );
     const byId = { params: IdParamSchema };
@@ -104,6 +108,15 @@ export const usersModule: AppModule = {
         request: { ...byId, body: SetUserDepartmentsBodySchema },
         response: ok,
         handler: c.setDepartments,
+      }),
+      defineRoute({
+        method: 'delete',
+        path: '/users/:id',
+        summary: 'Xoá vĩnh viễn người dùng',
+        permissions: admin,
+        request: byId,
+        response: { status: 204 },
+        handler: c.remove,
       }),
     ];
   },

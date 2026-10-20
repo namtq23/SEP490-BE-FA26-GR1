@@ -34,12 +34,20 @@ const password = () =>
 
 export const CreateUserBodySchema = z
   .object({
-    employeeCode: z.string().trim().min(1).max(50).openapi({ example: 'SALE-02' }),
+    employeeCode: z
+      .string()
+      .trim()
+      .min(1)
+      .max(50)
+      .optional()
+      .openapi({ description: 'Bỏ trống để hệ thống tự sinh mã NV', example: 'SALE-02' }),
     firstName: z.string().trim().min(1).max(100).openapi({ example: 'Lan' }),
     middleName: z.string().trim().max(100).nullish(),
     lastName: z.string().trim().min(1).max(100).openapi({ example: 'Nguyễn' }),
     email: z.email().max(255).openapi({ example: 'lan.nguyen@bbk.local' }),
-    password: password(),
+    password: password()
+      .optional()
+      .openapi({ description: 'Bỏ trống để hệ thống tự sinh mật khẩu tạm và gửi qua email' }),
     roleIds: z.array(z.number().int().positive()).default([]),
     departmentIds: z.array(z.number().int().positive()).default([]),
   })
