@@ -52,7 +52,13 @@ const contractFields = z.object({
   contractNumber: z.string().trim().min(1).max(100).openapi({ example: 'HĐ-2026/KS-001' }),
   validFrom: isoDate(),
   validTo: isoDate(),
-  documentUrl: z.url().nullish(),
+  documentUrl: z
+    .string()
+    .trim()
+    .url()
+    .or(z.literal(''))
+    .nullish()
+    .transform((v) => (v ? v : null)),
 });
 export const CreateContractBodySchema = contractFields
   .refine(datesInOrder, datesMessage)
@@ -95,7 +101,13 @@ const addendumFields = z.object({
   addendumNumber: z.string().trim().min(1).max(100).openapi({ example: 'PL-01' }),
   validFrom: isoDate(),
   validTo: isoDate(),
-  documentUrl: z.url().nullish(),
+  documentUrl: z
+    .string()
+    .trim()
+    .url()
+    .or(z.literal(''))
+    .nullish()
+    .transform((v) => (v ? v : null)),
 });
 export const CreateAddendumBodySchema = addendumFields
   .refine(datesInOrder, datesMessage)
