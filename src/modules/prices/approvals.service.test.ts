@@ -1,0 +1,240 @@
+import { describe, expect, it, vi } from 'vitest';
+import { fakeDb } from '../../../test/helpers/fakes.js';
+import { BusinessRuleError, ConflictError } from '../../shared/errors/index.js';
+import type { ApprovalsRepository } from './approvals.repository.js';
+import { createApprovalsService, type ApprovalsServiceDeps } from './approvals.service.js';
+import type { PriceSheetsRepository } from './price-sheets.repository.js';
+
+const sheet = {
+  id: 1,
+  supplierId: 3,
+  priceContractId: 4,
+  seasonId: 5,
+  serviceType: 'hotel' as const,
+  currencyCode: 'VND',
+  version: 1,
+  status: 'PENDING' as const,
+  createdBy: 2,
+  submittedBy: 2,
+};
+
+const cell = {
+  id: 1,
+  priceSheetId: 1,
+  marketSegmentId: 1,
+  roomTypeId: 10,
+  vehicleRouteId: null,
+  vehicleTypeId: null,
+  visaServiceId: null,
+  menuPackageId: null,
+  ticketTypeId: null,
+  commonPrice: 100,
+  offerPrice: null,
+  singleSupplement: null,
+  focPaidQuantity: null,
+  focFreeQuantity: null,
+  extraKmPrice: null,
+  note: null,
+};
+
+/** `trx` giả cho các truy vấn Kysely trực tiếp (priceContract/season) trong approve(). */
+const trxStub = (contract = {}, season = {}) => ({
+  selectFrom: (table: string) => ({
+    select: () => ({
+      where: () => ({
+        executeTakeFirst: () =>
+          Promise.resolve(
+            table === 'priceContract'
+              ? { validFrom: '2026-01-01', validTo: '2026-12-31', ...contract }
+              : { startDate: '2026-01-01', endDate: '2026-12-31', ...season },
+          ),
+      }),
+    }),
+  }),
+});
+
+function setup(
+  priceSheetsOverrides: Partial<Record<keyof PriceSheetsRepository, unknown>> = {},
+  repoOverrides: Partial<Record<keyof ApprovalsRepository, unknown>> = {},
+  trx: unknown = trxStub(),
+) {
+  const priceSheetsRepo = {
+    findPriceSheet: vi.fn().mockResolvedValue(sheet),
+    updatePriceSheet: vi.fn().mockResolvedValue({ ...sheet, status: 'APPROVED' }),
+    otherApprovedSheets: vi.fn().mockResolvedValue([]),
+    insertHistory: vi.fn().mockResolvedValue(undefined),
+    listCells: vi.fn().mockResolvedValue([cell]),
+    listSegments: vi.fn().mockResolvedValue([{ id: 1 }]),
+    countServiceItems: vi.fn().mockResolvedValue(1),
+    previousSheet: vi.fn().mockResolvedValue(undefined),
+    ...priceSheetsOverrides,
+  } as unknown as PriceSheetsRepository;
+
+  const repo = {
+    listPending: vi.fn().mockResolvedValue([]),
+    findUser: vi.fn().mockResolvedValue({ id: 2, firstName: 'An', middleName: null, lastName: 'Nguyễn' }),
+    deactivateServicePrices: vi.fn().mockResolvedValue(undefined),
+    materializeServicePrice: vi.fn().mockResolvedValue(undefined),
+    ...repoOverrides,
+  } as unknown as ApprovalsRepository;
+
+  const actors: number[] = [];
+  const runInTx = ((userId: number, fn: (t: unknown) => unknown) => {
+    actors.push(userId);
+    return fn(trx);
+  }) as ApprovalsServiceDeps['runInTx'];
+
+  return {
+    service: createApprovalsService({ db: fakeDb, runInTx, repo, priceSheetsRepo }),
+    repo,
+    priceSheetsRepo,
+    actors,
+  };
+}
+
+describe('approvals.service', () => {
+  describe('approve', () => {
+    it('blocks approving a sheet that is not PENDING', async () => {
+      const { service, repo } = setup({ findPriceSheet: vi.fn().mockResolvedValue({ ...sheet, status: 'DRAFT' }) });
+      await expect(
+        service.approve(9, 1, { effectiveFrom: '2026-02-01', effectiveTo: '2026-02-28' }),
+      ).rejects.toThrow(ConflictError);
+      expect(repo.materializeServicePrice).not.toHaveBeenCalled();
+    });
+
+    it('rejects an effective range outside the contract ∩ season intersection', async () => {
+      const { service, repo } = setup(
+        {},
+        {},
+        trxStub({ validFrom: '2026-06-01', validTo: '2026-12-31' }, { startDate: '2026-01-01', endDate: '2026-12-31' }),
+      );
+      await expect(
+        service.approve(9, 1, { effectiveFrom: '2026-01-01', effectiveTo: '2026-02-28' }),
+      ).rejects.toThrow(BusinessRuleError);
+      expect(repo.materializeServicePrice).not.toHaveBeenCalled();
+    });
+
+    it('rejects effectiveTo before effectiveFrom', async () => {
+      const { service } = setup();
+      await expect(
+        service.approve(9, 1, { effectiveFrom: '2026-03-01', effectiveTo: '2026-02-01' }),
+      ).rejects.toThrow(BusinessRuleError);
+    });
+
+    it('expires prior APPROVED sheets for the same contract+season and materializes cells', async () => {
+      const { service, repo, priceSheetsRepo } = setup({
+        otherApprovedSheets: vi.fn().mockResolvedValue([{ id: 7 }]),
+      });
+      await service.approve(9, 1, { effectiveFrom: '2026-02-01', effectiveTo: '2026-02-28' });
+
+      expect(priceSheetsRepo.updatePriceSheet).toHaveBeenCalledWith(
+        expect.anything(),
+        7,
+        expect.objectContaining({ status: 'EXPIRED' }),
+      );
+      expect(priceSheetsRepo.insertHistory).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ priceSheetId: 7, action: 'expired' }),
+      );
+      expect(repo.deactivateServicePrices).toHaveBeenCalledWith(expect.anything(), 4, 5);
+      expect(repo.materializeServicePrice).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ priceContractId: 4, seasonId: 5, roomTypeId: 10, unitPrice: 100 }),
+      );
+      expect(priceSheetsRepo.updatePriceSheet).toHaveBeenCalledWith(
+        expect.anything(),
+        1,
+        expect.objectContaining({
+          status: 'APPROVED',
+          approvedBy: 9,
+          returnReason: null,
+          returnNote: null,
+        }),
+      );
+      expect(priceSheetsRepo.insertHistory).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ priceSheetId: 1, action: 'approved' }),
+      );
+    });
+
+    it('skips cells with no net price when materializing', async () => {
+      const { repo, service } = setup({
+        listCells: vi.fn().mockResolvedValue([{ ...cell, commonPrice: null, offerPrice: null }]),
+      });
+      await service.approve(9, 1, { effectiveFrom: '2026-02-01', effectiveTo: '2026-02-28' });
+      expect(repo.materializeServicePrice).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('returnSheet', () => {
+    it('blocks returning a sheet that is not PENDING', async () => {
+      const { service, priceSheetsRepo } = setup({
+        findPriceSheet: vi.fn().mockResolvedValue({ ...sheet, status: 'DRAFT' }),
+      });
+      await expect(
+        service.returnSheet(9, 1, { reason: 'wrong_price', note: 'Sai giá phòng', flaggedCellIds: [] }),
+      ).rejects.toThrow(ConflictError);
+      expect(priceSheetsRepo.updatePriceSheet).not.toHaveBeenCalled();
+    });
+
+    it('returns a PENDING sheet with the reason/note and flagged-cell count', async () => {
+      const { service, priceSheetsRepo } = setup();
+      await service.returnSheet(9, 1, {
+        reason: 'wrong_price',
+        note: 'Sai giá phòng',
+        flaggedCellIds: [11, 12],
+      });
+      expect(priceSheetsRepo.updatePriceSheet).toHaveBeenCalledWith(
+        expect.anything(),
+        1,
+        expect.objectContaining({ status: 'RETURNED', returnReason: 'wrong_price', returnBy: 9 }),
+      );
+      expect(priceSheetsRepo.insertHistory).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ action: 'returned', cellCount: 2 }),
+      );
+    });
+  });
+
+  describe('queue', () => {
+    it('computes conflictCount by comparing against the previous season sheet', async () => {
+      const row = {
+        id: 1,
+        supplierId: 3,
+        seasonId: 5,
+        priceContractId: 4,
+        serviceType: 'hotel' as const,
+        supplierCode: 'NCC-1',
+        supplierName: 'KS A',
+        contractCode: 'HĐ-1',
+        contractStatus: 'ACTIVE' as const,
+        seasonName: 'Hè 2026',
+        seasonStartDate: '2026-06-01',
+        filled: 1,
+        effectiveStatus: 'PENDING' as const,
+        status: 'PENDING' as const,
+        submittedBy: 2,
+        createdBy: 2,
+      };
+      const previous = { id: 2 };
+      const { service } = setup({
+        previousSheet: vi.fn().mockResolvedValue(previous),
+        listCells: vi
+          .fn()
+          .mockImplementation((_db, id: number) =>
+            Promise.resolve(
+              id === 1
+                ? [{ serviceItemId: 10, marketSegmentId: 1, offerPrice: 150, commonPrice: null }]
+                : [{ serviceItemId: 10, marketSegmentId: 1, offerPrice: 100, commonPrice: null }],
+            ),
+          ),
+      }, {
+        listPending: vi.fn().mockResolvedValue([row]),
+      });
+      const [result] = await service.queue({ serviceTypes: undefined });
+      expect(result!.conflictCount).toBe(1);
+      expect(result!.sheet).not.toHaveProperty('seasonStartDate');
+      expect(result!.submitterName).toBe('Nguyễn An');
+    });
+  });
+});
