@@ -38,6 +38,7 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-bbk}:${POSTGRES_PASSWORD:-bbk_dev_password}@db:5432/${POSTGRES_DB:-bbk_travel}
     command: [ "sh", "-c", "npm run db:migrate && if [ \"$$SEED_DEV_USERS\" = \"true\" ]; then npm run db:seed:dev; fi" ]
     restart: "no"
+    dns: [ '8.8.8.8', '1.1.1.1' ]
     depends_on:
       db:
         condition: service_healthy
@@ -54,6 +55,7 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-bbk}:${POSTGRES_PASSWORD:-bbk_dev_password}@db:5432/${POSTGRES_DB:-bbk_travel}
     ports:
       - '${API_HOST_PORT:-3000}:3000'
+    dns: [ '8.8.8.8', '1.1.1.1' ]
     depends_on:
       migrate:
         condition: service_completed_successfully
