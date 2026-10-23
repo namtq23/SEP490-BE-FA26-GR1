@@ -10,21 +10,44 @@ export interface AddressSuggestion {
   source: 'goong' | 'osm';
 }
 
-type GeoEnv = Pick<Env, 'GOONG_API_KEY' | 'NOMINATIM_URL' | 'GEO_USER_AGENT' | 'NOMINATIM_EMAIL'>;
+type GeoEnv = Pick<
+  Env,
+  'GOONG_API_KEY' | 'PHOTON_URL' | 'NOMINATIM_URL' | 'GEO_USER_AGENT' | 'NOMINATIM_EMAIL'
+>;
 export type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
+/** Ghi cảnh báo khi một dịch vụ địa chỉ lỗi (logger.warn của pino). */
+export type WarnFn = (obj: Record<string, unknown>, msg: string) => void;
 
 const TIMEOUT_MS = 5000;
 const CACHE_MS = 10 * 60 * 1000;
 const LIMIT = 8;
+/** Photon không lọc được theo quốc gia → lấy dư rồi lọc theo `countrycode`. */
+const PHOTON_LIMIT = 20;
 /** Nominatim cho tối đa 1 request/giây (usage policy) → xếp hàng các lần gọi. */
 const NOMINATIM_GAP_MS = 1000;
 
 interface GoongResponse {
-  status?: string;
   predictions?: {
     place_id: string;
     description: string;
     structured_formatting?: { main_text?: string; secondary_text?: string };
+  }[];
+}
+interface PhotonResponse {
+  features?: {
+    properties: {
+      osm_type?: string;
+      osm_id?: number;
+      name?: string;
+      housenumber?: string;
+      street?: string;
+      district?: string;
+      city?: string;
+      county?: string;
+      state?: string;
+      country?: string;
+      countrycode?: string;
+    };
   }[];
 }
 interface NominatimItem {
@@ -34,34 +57,48 @@ interface NominatimItem {
   address?: { country_code?: string };
 }
 
-const unavailable = () =>
-  new AppError(502, 'INTERNAL_ERROR', 'Chưa lấy được gợi ý địa chỉ — có thể nhập tay rồi lưu');
+/** Lỗi của một dịch vụ địa chỉ: tên dịch vụ + mã HTTP hoặc lý do (mất mạng, quá thời gian…). */
+class ProviderError extends Error {
+  constructor(
+    readonly provider: string,
+    readonly reason: string,
+  ) {
+    super(`${provider}: ${reason}`);
+  }
+}
+
+/** Ghép các phần địa chỉ, bỏ trùng và bỏ phần trùng với tên. */
+const joinParts = (label: string, parts: (string | undefined)[]) =>
+  [...new Set(parts.filter((p): p is string => !!p && p !== label))].join(', ') || null;
 
 /**
  * Gợi ý địa chỉ chỉ trong các quốc gia cho phép (khu vực đã chọn, hoặc mọi khu vực trong danh mục):
- * VN → Goong (khi có GOONG_API_KEY), còn lại → OpenStreetMap Nominatim lọc `countrycodes`.
+ * VN → Goong (khi có GOONG_API_KEY); còn lại (hoặc Goong lỗi) → OpenStreetMap qua Photon (dịch vụ gợi ý
+ * khi gõ), Photon lỗi → Nominatim. Mọi nguồn lỗi → 502 kèm `details` từng nguồn + ghi log.
  */
-export function createAddressSuggester(env: GeoEnv, fetchFn: FetchFn = fetch) {
+export function createAddressSuggester(env: GeoEnv, fetchFn: FetchFn = fetch, warn?: WarnFn) {
   const cache = new Map<string, { at: number; rows: AddressSuggestion[] }>();
   let nominatimQueue = Promise.resolve();
   let lastNominatimAt = 0;
 
-  async function getJson<T>(url: string, headers: Record<string, string> = {}): Promise<T> {
-    const res = await fetchFn(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) }).catch(() => {
-      throw unavailable();
-    });
-    if (!res.ok) throw unavailable();
+  async function getJson<T>(provider: string, url: string, headers: Record<string, string> = {}) {
+    let res: Response;
+    try {
+      res = await fetchFn(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    } catch (err) {
+      const name = err instanceof Error ? err.name : '';
+      throw new ProviderError(
+        provider,
+        name === 'TimeoutError' ? 'quá 5 giây' : `không kết nối được (${String(err)})`,
+      );
+    }
+    if (!res.ok) throw new ProviderError(provider, `HTTP ${res.status}`);
     return (await res.json()) as T;
   }
 
   async function goong(q: string): Promise<AddressSuggestion[]> {
-    const url = new URL('https://rsapi.goong.io/Place/AutoComplete');
-    url.search = new URLSearchParams({
-      api_key: env.GOONG_API_KEY ?? '',
-      input: q,
-      limit: String(LIMIT),
-    }).toString();
-    const body = await getJson<GoongResponse>(url.toString());
+    const params = new URLSearchParams({ api_key: env.GOONG_API_KEY ?? '', input: q, limit: String(LIMIT) });
+    const body = await getJson<GoongResponse>('goong', `https://rsapi.goong.io/Place/AutoComplete?${params}`);
     return (body.predictions ?? []).map((p) => ({
       label: p.structured_formatting?.main_text ?? p.description,
       description: p.structured_formatting?.secondary_text ?? p.description,
@@ -69,6 +106,28 @@ export function createAddressSuggester(env: GeoEnv, fetchFn: FetchFn = fetch) {
       placeId: `goong:${p.place_id}`,
       source: 'goong',
     }));
+  }
+
+  async function photon(q: string, codes: string[]): Promise<AddressSuggestion[]> {
+    const params = new URLSearchParams({ q, limit: String(PHOTON_LIMIT) });
+    const body = await getJson<PhotonResponse>('photon', `${env.PHOTON_URL}/api/?${params}`, {
+      'User-Agent': env.GEO_USER_AGENT,
+    });
+    return (body.features ?? []).flatMap(({ properties: p }) => {
+      const countryCode = p.countrycode?.toUpperCase();
+      const street = [p.housenumber, p.street].filter(Boolean).join(' ');
+      const label = p.name || street;
+      if (!countryCode || !codes.includes(countryCode) || !label) return [];
+      return [
+        {
+          label,
+          description: joinParts(label, [street, p.district, p.city, p.county, p.state, p.country]),
+          countryCode,
+          placeId: `osm:${p.osm_type ?? ''}${p.osm_id ?? label}`,
+          source: 'osm' as const,
+        },
+      ];
+    });
   }
 
   function nominatim(q: string, codes: string[]): Promise<AddressSuggestion[]> {
@@ -85,7 +144,7 @@ export function createAddressSuggester(env: GeoEnv, fetchFn: FetchFn = fetch) {
         'accept-language': 'vi',
       });
       if (env.NOMINATIM_EMAIL) params.set('email', env.NOMINATIM_EMAIL);
-      const rows = await getJson<NominatimItem[]>(`${env.NOMINATIM_URL}/search?${params}`, {
+      const rows = await getJson<NominatimItem[]>('nominatim', `${env.NOMINATIM_URL}/search?${params}`, {
         'User-Agent': env.GEO_USER_AGENT,
       });
       return rows
@@ -107,7 +166,25 @@ export function createAddressSuggester(env: GeoEnv, fetchFn: FetchFn = fetch) {
     return next;
   }
 
-  /** `codes` = quốc gia cho phép (mã ISO viết hoa); rỗng → không gọi provider. */
+  /** Thử lần lượt các nguồn; nguồn nào lỗi thì ghi lại rồi thử nguồn sau. */
+  async function firstWorking(
+    q: string,
+    tries: [string, () => Promise<AddressSuggestion[]>][],
+    failures: ProviderError[],
+  ) {
+    for (const [, run] of tries) {
+      try {
+        return await run();
+      } catch (err) {
+        if (!(err instanceof ProviderError)) throw err;
+        failures.push(err);
+        warn?.({ provider: err.provider, reason: err.reason, q }, 'Dịch vụ gợi ý địa chỉ lỗi');
+      }
+    }
+    return null;
+  }
+
+  /** `codes` = quốc gia cho phép (mã ISO viết hoa); rỗng → không gọi dịch vụ nào. */
   return async function suggest(q: string, codes: string[]): Promise<AddressSuggestion[]> {
     const text = q.trim();
     if (text.length < 2 || codes.length === 0) return [];
@@ -115,13 +192,26 @@ export function createAddressSuggester(env: GeoEnv, fetchFn: FetchFn = fetch) {
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < CACHE_MS) return hit.rows;
 
+    const failures: ProviderError[] = [];
+    const osm = (c: string[]): [string, () => Promise<AddressSuggestion[]>][] => [
+      ['photon', () => photon(text, c)],
+      ['nominatim', () => nominatim(text, c)],
+    ];
     const useGoong = !!env.GOONG_API_KEY && codes.includes('VN');
-    const osmCodes = useGoong ? codes.filter((c) => c !== 'VN') : codes;
+    const otherCodes = useGoong ? codes.filter((c) => c !== 'VN') : codes;
     const parts = await Promise.all([
-      useGoong ? goong(text) : Promise.resolve([]),
-      osmCodes.length ? nominatim(text, osmCodes) : Promise.resolve([]),
+      useGoong ? firstWorking(text, [['goong', () => goong(text)], ...osm(['VN'])], failures) : null,
+      otherCodes.length ? firstWorking(text, osm(otherCodes), failures) : null,
     ]);
-    const rows = parts.flat().slice(0, LIMIT * 2);
+    const ok = parts.filter((p): p is AddressSuggestion[] => p !== null);
+    if (ok.length === 0)
+      throw new AppError(
+        502,
+        'INTERNAL_ERROR',
+        'Chưa lấy được gợi ý địa chỉ — có thể nhập tay rồi lưu',
+        failures.map((f) => ({ provider: f.provider, reason: f.reason })),
+      );
+    const rows = ok.flat().slice(0, LIMIT * 2);
     cache.set(key, { at: Date.now(), rows });
     return rows;
   };
