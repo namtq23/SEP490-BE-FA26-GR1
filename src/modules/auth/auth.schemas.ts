@@ -8,6 +8,39 @@ export const LoginBodySchema = z
   .openapi('LoginBody');
 export type LoginBody = z.output<typeof LoginBodySchema>;
 
+export const ForgotPasswordBodySchema = z
+  .object({
+    email: z.email().max(255).openapi({ example: 'admin@bbk.local' }),
+  })
+  .openapi('ForgotPasswordBody');
+export type ForgotPasswordBody = z.output<typeof ForgotPasswordBodySchema>;
+
+export const ForgotPasswordResponseSchema = z
+  .object({
+    message: z.string().openapi({
+      example: 'Link đặt lại mật khẩu đã được gửi đến email của bạn',
+    }),
+  })
+  .openapi('ForgotPasswordResponse');
+
+export const ResetPasswordBodySchema = z
+  .object({
+    token: z.string().min(1).openapi({ description: 'JWT từ link đặt lại mật khẩu trong email' }),
+    newPassword: z
+      .string()
+      .min(8, 'Mật khẩu tối thiểu 8 ký tự')
+      .max(72)
+      .openapi({ example: 'ChangeMe@2026' }),
+  })
+  .openapi('ResetPasswordBody');
+export type ResetPasswordBody = z.output<typeof ResetPasswordBodySchema>;
+
+export const ResetPasswordResponseSchema = z
+  .object({
+    message: z.string().openapi({ example: 'Đặt lại mật khẩu thành công' }),
+  })
+  .openapi('ResetPasswordResponse');
+
 export const LoginResponseSchema = z
   .object({
     accessToken: z.string(),
