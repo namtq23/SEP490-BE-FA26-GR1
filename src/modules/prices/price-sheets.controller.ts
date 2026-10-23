@@ -15,6 +15,12 @@ export function createPriceSheetsController(s: PriceSheetsService) {
       body,
     }: HandlerInput<undefined, undefined, typeof S.CreatePriceSheetBodySchema>) =>
       s.createPriceSheet(user.id, body),
+    updateSheet: ({
+      user,
+      params,
+      body,
+    }: HandlerInput<Id, undefined, typeof S.UpdatePriceSheetBodySchema>) =>
+      s.updateSheet(user.id, params.id, body),
     saveCells: ({ user, params, body }: HandlerInput<Id, undefined, typeof S.SaveCellsBodySchema>) =>
       s.saveCells(user.id, params.id, body),
     getCells: ({ params }: HandlerInput<Id, undefined, undefined>) => s.getSourceCells(params.id),
@@ -22,6 +28,8 @@ export function createPriceSheetsController(s: PriceSheetsService) {
     createNewVersion: ({ user, params }: HandlerInput<Id, undefined, undefined>) =>
       s.createNewVersion(user.id, params.id),
     listCopySources: ({ params }: HandlerInput<Id, undefined, undefined>) => s.listCopySources(params.id),
+    listAddendumSheets: ({ params }: HandlerInput<Id, undefined, undefined>) =>
+      s.listAddendumSheets(params.id),
     history: ({ params }: HandlerInput<Id, undefined, undefined>) => s.history(params.id),
   };
 }

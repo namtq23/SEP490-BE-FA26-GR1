@@ -1,6 +1,7 @@
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
 import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/errors/index.js';
+import { omit } from '../../shared/object.js';
 import type { ApprovalsRepository } from './approvals.repository.js';
 import type { ApprovalQueueQuery, ApproveBody, ReturnBody } from './approvals.schemas.js';
 import { pricingUnitOf, type PriceSheetsRepository } from './price-sheets.repository.js';
@@ -47,6 +48,19 @@ function countConflicts(cells: Cell[], previousCells: Cell[]): number {
   return count;
 }
 
+/** Cột join trong 1 dòng hàng đợi — tách khỏi khối `sheet` của response. */
+const QUEUE_JOIN_COLUMNS = [
+  'supplierCode',
+  'supplierName',
+  'supplierCountryId',
+  'contractCode',
+  'contractStatus',
+  'seasonName',
+  'seasonStartDate',
+  'filled',
+  'effectiveStatus',
+] as const;
+
 const nameOf = (u: { firstName: string; middleName: string | null; lastName: string } | undefined) =>
   u ? [u.lastName, u.middleName, u.firstName].filter(Boolean).join(' ') : '';
 
@@ -76,29 +90,16 @@ export function createApprovalsService(deps: ApprovalsServiceDeps) {
             repo.findUser(db, r.submittedBy ?? r.createdBy),
           ]);
           const previousCells = previous ? await priceSheetsRepo.listCells(db, previous.id) : [];
-          const {
-            supplierCode,
-            supplierName,
-            supplierCountryId,
-            contractCode,
-            contractStatus,
-            seasonName,
-            filled,
-            effectiveStatus,
-            seasonStartDate,
-            ...sheet
-          } = r;
-          void seasonStartDate;
           const total = (counts.get(pairKey(r)) ?? 0) * segments.length;
           return {
-            sheet: { ...sheet, status: effectiveStatus },
-            supplierName,
-            supplierCode,
-            supplierCountryId,
-            contractCode,
-            contractStatus,
-            seasonName,
-            progress: { filled, total },
+            sheet: { ...omit(r, QUEUE_JOIN_COLUMNS), status: r.effectiveStatus },
+            supplierName: r.supplierName,
+            supplierCode: r.supplierCode,
+            supplierCountryId: r.supplierCountryId,
+            contractCode: r.contractCode,
+            contractStatus: r.contractStatus,
+            seasonName: r.seasonName,
+            progress: { filled: r.filled, total },
             submitterName: nameOf(submitter),
             conflictCount: countConflicts(cells, previousCells),
           };
@@ -112,20 +113,12 @@ export function createApprovalsService(deps: ApprovalsServiceDeps) {
         if (sheet.status !== 'PENDING') throw new ConflictError('Bảng giá không ở trạng thái chờ duyệt');
 
         const contract = found(
-          await trx
-            .selectFrom('priceContract')
-            .select(['validFrom', 'validTo'])
-            .where('id', '=', sheet.priceContractId)
-            .executeTakeFirst(),
+          await priceSheetsRepo.findContractRange(trx, sheet.priceContractId),
           'hợp đồng',
           sheet.priceContractId,
         );
         const season = found(
-          await trx
-            .selectFrom('season')
-            .select(['startDate', 'endDate'])
-            .where('id', '=', sheet.seasonId)
-            .executeTakeFirst(),
+          await priceSheetsRepo.findSeasonRange(trx, sheet.seasonId),
           'mùa',
           sheet.seasonId,
         );
