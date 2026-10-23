@@ -81,9 +81,23 @@ export interface ContractAddendum {
   addendumNumber: string;
   documentUrl: string | null;
   id: Generated<number>;
+  kind: Generated<string>;
+  note: string | null;
   priceContractId: number;
+  supersededBy: number | null;
   validFrom: string;
   validTo: string;
+  version: Generated<number>;
+}
+
+export interface ContractKind {
+  code: string;
+  description: string | null;
+  disabled: Generated<boolean>;
+  id: Generated<number>;
+  isAddendum: Generated<boolean>;
+  name: string;
+  sortOrder: Generated<number>;
 }
 
 export interface CostEstimate {
@@ -194,6 +208,9 @@ export interface PriceContract {
   contractNumber: string;
   documentUrl: string | null;
   id: Generated<number>;
+  kind: Generated<string>;
+  negotiating: Generated<boolean>;
+  note: string | null;
   recordedBy: number;
   supplierId: number;
   validFrom: string;
@@ -204,9 +221,11 @@ export interface PriceSheet {
   approvalNote: string | null;
   approvedAt: Timestamp | null;
   approvedBy: number | null;
+  contractAddendumId: number | null;
   createdAt: Generated<Timestamp>;
   createdBy: number;
   currencyCode: string;
+  documentUrl: string | null;
   effectiveFrom: string | null;
   effectiveTo: string | null;
   id: Generated<number>;
@@ -721,6 +740,7 @@ export interface DB {
   attraction: Attraction;
   auditLog: AuditLog;
   contractAddendum: ContractAddendum;
+  contractKind: ContractKind;
   costEstimate: CostEstimate;
   costEstimateLine: CostEstimateLine;
   country: Country;

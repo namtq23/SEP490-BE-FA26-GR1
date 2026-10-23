@@ -39,9 +39,16 @@ export const PriceSheetSchema = z
     id: id(),
     supplierId: id(),
     priceContractId: id(),
+    /**
+     * Phụ lục offer mà bảng giá này thuộc về (BE-PRC-29). NULL = bảng giá của chính HĐ như trước;
+     * HĐ nguyên tắc thì mỗi đợt NCC chào giá là một phụ lục offer riêng, không phải HĐ mới.
+     */
+    contractAddendumId: id().nullable(),
     seasonId: id(),
     serviceType: PriceSheetServiceTypeSchema,
     currencyCode: z.string(),
+    /** File bảng giá NCC gửi về (Cloudinary) — xem cạnh ma trận khi nhập giá. */
+    documentUrl: z.string().nullable(),
     version: z.number().int(),
     previousVersionId: id().nullable(),
     // Hiển thị 'EXPIRED' khi APPROVED nhưng effectiveTo < hôm nay, không đổi cột lưu trong DB.
@@ -72,6 +79,8 @@ export const PriceSheetListItemSchema = z
     supplierCountryId: id().nullable(),
     contractCode: z.string(),
     contractStatus: z.enum(['UPCOMING', 'ACTIVE', 'EXPIRING', 'EXPIRED']),
+    /** Nhãn đợt offer (`PL-02 · v3`) nếu bảng giá thuộc phụ lục của HĐ nguyên tắc. */
+    addendumLabel: z.string().nullable(),
     seasonName: z.string(),
     progress: z.object({ filled: z.number().int(), total: z.number().int() }),
   })
@@ -92,10 +101,26 @@ export const CreatePriceSheetBodySchema = z
   .object({
     supplierId: id(),
     contractId: id(),
+    /** Nhập giá cho một phụ lục offer của HĐ nguyên tắc; bỏ trống = bảng giá của chính HĐ. */
+    addendumId: id().nullish(),
     seasonId: id(),
   })
   .openapi('CreatePriceSheetBody');
 export type CreatePriceSheetBody = z.output<typeof CreatePriceSheetBodySchema>;
+
+/** Chỉ sửa được phần đầu trang của bảng giá; chuỗi rỗng = bỏ file đã gắn. */
+export const UpdatePriceSheetBodySchema = z
+  .object({
+    documentUrl: z
+      .string()
+      .trim()
+      .url()
+      .or(z.literal(''))
+      .nullish()
+      .transform((v) => (v ? v : null)),
+  })
+  .openapi('UpdatePriceSheetBody');
+export type UpdatePriceSheetBody = z.output<typeof UpdatePriceSheetBodySchema>;
 
 // ---------------- Ô giá ----------------
 export const PriceSheetCellSchema = z
@@ -146,6 +171,8 @@ export const SaveCellsBodySchema = z
       .object({
         action: z.enum(['edited', 'copied', 'imported']).default('edited'),
         sourceSeasonId: id().optional(),
+        /** Bảng giá nguồn khi sao chép — BE chặn nếu không thuộc cùng nhà cung cấp. */
+        sourceSheetId: id().optional(),
         percent: z.number().optional(),
       })
       .optional(),
@@ -214,11 +241,33 @@ export const PriceSheetDetailSchema = z
   })
   .openapi('PriceSheetDetail');
 
+/** Một đợt offer của HĐ nguyên tắc: phụ lục + bảng giá của nó, để so sánh giữa các version. */
+export const AddendumSheetSchema = z
+  .object({
+    sheetId: id(),
+    seasonId: id(),
+    seasonName: z.string(),
+    version: z.number().int(),
+    addendumId: id(),
+    addendumNumber: z.string(),
+    addendumKind: z.string(),
+    addendumVersion: z.number().int(),
+    validFrom: isoDate(),
+    validTo: isoDate(),
+    status: PriceSheetStatusSchema,
+    cellCount: z.number().int(),
+  })
+  .openapi('PriceSheetAddendumSheet');
+
 export const CopySourceSchema = z
   .object({
     sheetId: id(),
     seasonId: id(),
     seasonName: z.string(),
+    contractId: id(),
+    contractCode: z.string(),
+    /** Nhãn phụ lục offer (`PL-02 · v3`) nếu bảng giá thuộc phụ lục — để phân biệt khi so sánh. */
+    addendumLabel: z.string().nullable(),
     version: z.number().int(),
     status: PriceSheetStatusSchema,
     cellCount: z.number().int(),

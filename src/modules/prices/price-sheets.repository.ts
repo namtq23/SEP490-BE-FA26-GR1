@@ -54,6 +54,30 @@ export const priceSheetsRepository = {
   findPriceSheet: (db: Executor, id: number) =>
     db.selectFrom('priceSheet').selectAll().where('id', '=', id).executeTakeFirst(),
 
+  /** HĐ của bảng giá: NCC + khoảng hiệu lực (kiểm tra khi tạo, gửi duyệt và duyệt). */
+  findContractRange: (db: Executor, contractId: number) =>
+    db
+      .selectFrom('priceContract')
+      .select(['id', 'supplierId', 'validFrom', 'validTo', 'negotiating'])
+      .where('id', '=', contractId)
+      .executeTakeFirst(),
+
+  /** Mùa của bảng giá — khoảng hiệu lực giao với HĐ khi duyệt. */
+  findSeasonRange: (db: Executor, seasonId: number) =>
+    db
+      .selectFrom('season')
+      .select(['id', 'startDate', 'endDate'])
+      .where('id', '=', seasonId)
+      .executeTakeFirst(),
+
+  /** serviceCategory của NCC → loại bảng giá khi tạo mới. */
+  findSupplierCategory: (db: Executor, supplierId: number) =>
+    db
+      .selectFrom('supplier')
+      .select(['id', 'serviceCategory'])
+      .where('id', '=', supplierId)
+      .executeTakeFirst(),
+
   findPriceSheetDetail: (db: Executor, id: number) =>
     db
       .selectFrom('priceSheet as ps')
@@ -83,6 +107,7 @@ export const priceSheetsRepository = {
       .selectFrom('priceSheet as ps')
       .innerJoin('supplier as sup', 'sup.id', 'ps.supplierId')
       .innerJoin('priceContract as pc', 'pc.id', 'ps.priceContractId')
+      .leftJoin('contractAddendum as ad', 'ad.id', 'ps.contractAddendumId')
       .innerJoin('season as se', 'se.id', 'ps.seasonId');
     if (q.serviceType) base = base.where('ps.serviceType', '=', q.serviceType);
     if (q.seasonId) base = base.where('ps.seasonId', '=', q.seasonId);
@@ -100,6 +125,8 @@ export const priceSheetsRepository = {
           'sup.countryId as supplierCountryId',
           'pc.contractNumber as contractCode',
           contractStatusOf('pc').as('contractStatus'),
+          'ad.addendumNumber',
+          'ad.version as addendumVersion',
           'se.name as seasonName',
         ])
         .select((eb) =>
@@ -127,18 +154,6 @@ export const priceSheetsRepository = {
     const values = compact(v);
     if (!hasKeys(values)) return priceSheetsRepository.findPriceSheet(db, id);
     return db.updateTable('priceSheet').set(values).where('id', '=', id).returningAll().executeTakeFirst();
-  },
-
-  /** HĐ+mùa đã có bảng giá chưa hết hạn (DRAFT/PENDING/APPROVED/RETURNED, không tính EXPIRED hiệu lực lẫn thật). */
-  async findActiveSheetFor(db: Executor, contractId: number, seasonId: number) {
-    const rows = await db
-      .selectFrom('priceSheet as ps')
-      .selectAll('ps')
-      .select(effectiveStatusOf('ps').as('effectiveStatus'))
-      .where('ps.priceContractId', '=', contractId)
-      .where('ps.seasonId', '=', seasonId)
-      .execute();
-    return rows.find((r) => r.effectiveStatus !== 'EXPIRED');
   },
 
   /** Các bảng giá APPROVED khác cùng HĐ+mùa (để chuyển EXPIRED khi duyệt bản mới). */
@@ -362,10 +377,17 @@ export const priceSheetsRepository = {
     const rows = await db
       .selectFrom('priceSheet as ps')
       .innerJoin('season as se', 'se.id', 'ps.seasonId')
+      .innerJoin('priceContract as pc', 'pc.id', 'ps.priceContractId')
+      // Bảng giá của phụ lục offer: lấy thêm số + version phụ lục để biết đang so sánh đợt chào nào.
+      .leftJoin('contractAddendum as ad', 'ad.id', 'ps.contractAddendumId')
       .select([
         'ps.id as sheetId',
         'ps.seasonId',
         'se.name as seasonName',
+        'ps.priceContractId as contractId',
+        'pc.contractNumber as contractCode',
+        'ad.addendumNumber',
+        'ad.version as addendumVersion',
         'ps.version',
         effectiveStatusOf('ps').as('status'),
       ])
@@ -380,6 +402,86 @@ export const priceSheetsRepository = {
       .where('ps.id', '<>', excludeId)
       .where('ps.status', '<>', 'DRAFT')
       .orderBy('se.endDate', 'desc')
+      .orderBy('ps.version', 'desc')
+      .execute();
+    return rows.map(({ addendumNumber, addendumVersion, ...r }) => ({
+      ...r,
+      cellCount: n(r.cellCount),
+      addendumLabel: addendumNumber ? `${addendumNumber} · v${addendumVersion}` : null,
+    }));
+  },
+
+  /** Loại HĐ/phụ lục trong danh mục — kiểm phụ lục đúng là loại phụ lục trước khi gắn bảng giá. */
+  findContractKindByCode: (db: Executor, code: string) =>
+    db
+      .selectFrom('contractKind')
+      .select(['code', 'name', 'isAddendum', 'disabled'])
+      .where('code', '=', code)
+      .executeTakeFirst(),
+
+  /** Phụ lục của HĐ (kiểm khi tạo bảng giá cho phụ lục offer). */
+  findAddendumOfContract: (db: Executor, addendumId: number, contractId: number) =>
+    db
+      .selectFrom('contractAddendum')
+      .select(['id', 'addendumNumber', 'kind', 'version', 'validFrom', 'validTo'])
+      .where('id', '=', addendumId)
+      .where('priceContractId', '=', contractId)
+      .executeTakeFirst(),
+
+  /**
+   * Bảng giá của cùng (HĐ, phụ lục, mùa) chưa hết hạn. Phụ lục khác nhau được phép có bảng giá riêng
+   * cho cùng một mùa — đó chính là nhiều đợt offer của một HĐ nguyên tắc.
+   */
+  async findActiveSheetForScope(
+    db: Executor,
+    contractId: number,
+    addendumId: number | null,
+    seasonId: number,
+  ) {
+    let q = db
+      .selectFrom('priceSheet as ps')
+      .selectAll('ps')
+      .select(effectiveStatusOf('ps').as('effectiveStatus'))
+      .where('ps.priceContractId', '=', contractId)
+      .where('ps.seasonId', '=', seasonId);
+    q = addendumId === null
+      ? q.where('ps.contractAddendumId', 'is', null)
+      : q.where('ps.contractAddendumId', '=', addendumId);
+    const rows = await q.execute();
+    return rows.find((r) => r.effectiveStatus !== 'EXPIRED');
+  },
+
+  /**
+   * Các bảng giá của mọi phụ lục cùng một HĐ nguyên tắc — nguồn so sánh giữa các đợt offer
+   * (phụ lục mới nhất trước, cùng phụ lục thì version bảng giá mới nhất trước).
+   */
+  async listAddendumSheets(db: Executor, contractId: number) {
+    const rows = await db
+      .selectFrom('priceSheet as ps')
+      .innerJoin('contractAddendum as ad', 'ad.id', 'ps.contractAddendumId')
+      .innerJoin('season as se', 'se.id', 'ps.seasonId')
+      .select([
+        'ps.id as sheetId',
+        'ps.seasonId',
+        'se.name as seasonName',
+        'ps.version',
+        'ad.id as addendumId',
+        'ad.addendumNumber',
+        'ad.kind as addendumKind',
+        'ad.version as addendumVersion',
+        'ad.validFrom',
+        'ad.validTo',
+        effectiveStatusOf('ps').as('status'),
+      ])
+      .select((eb) =>
+        eb
+          .selectFrom('priceSheetCell as c')
+          .whereRef('c.priceSheetId', '=', 'ps.id')
+          .select(eb.fn.countAll<number>().as('n'))
+          .as('cellCount'),
+      )
+      .where('ps.priceContractId', '=', contractId)
+      .orderBy('ad.version', 'desc')
       .orderBy('ps.version', 'desc')
       .execute();
     return rows.map((r) => ({ ...r, cellCount: n(r.cellCount) }));

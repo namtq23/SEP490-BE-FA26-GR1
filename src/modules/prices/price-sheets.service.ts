@@ -2,11 +2,13 @@ import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
 import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/errors/index.js';
 import { toPage } from '../../shared/http/pagination.js';
+import { omit } from '../../shared/object.js';
 import { serviceTypeOfCategory, type PriceSheetsRepository } from './price-sheets.repository.js';
 import type {
   CreatePriceSheetBody,
   PriceSheetListQuery,
   SaveCellsBody,
+  UpdatePriceSheetBody,
 } from './price-sheets.schemas.js';
 
 export interface PriceSheetsServiceDeps {
@@ -21,6 +23,41 @@ const found = <T>(row: T | undefined, entity: string, id: number): T => {
 };
 
 const EDITABLE_STATUSES = ['DRAFT', 'RETURNED'];
+
+/** Các cột join trong 1 dòng truy vấn chi tiết — tách khỏi khối `sheet` của response. */
+const DETAIL_JOIN_COLUMNS = [
+  'supplierCode',
+  'supplierName',
+  'contractCode',
+  'contractStatus',
+  'contractValidFrom',
+  'contractValidTo',
+  'seasonCode',
+  'seasonName',
+  'seasonStartDate',
+  'seasonEndDate',
+  'effectiveStatus',
+] as const;
+
+/** Cột join trong 1 dòng danh sách — tách khỏi khối `sheet` của response. */
+const LIST_JOIN_COLUMNS = [
+  'supplierCode',
+  'supplierName',
+  'supplierCountryId',
+  'contractCode',
+  'contractStatus',
+  'addendumNumber',
+  'addendumVersion',
+  'seasonName',
+  'filled',
+  'effectiveStatus',
+] as const;
+
+/** `PL-02 · v3` — nhãn cho biết bảng giá thuộc đợt offer nào của HĐ nguyên tắc. */
+const addendumLabel = (r: { addendumNumber: string | null; addendumVersion: number | null }) =>
+  r.addendumNumber ? `${r.addendumNumber} · v${r.addendumVersion}` : null;
+
+const today = () => new Date().toISOString().slice(0, 10);
 
 /**
  * Bảng giá NCC (hotel/vehicle/restaurant/attraction/visa): header + version + luồng duyệt.
@@ -67,20 +104,7 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
       : null;
     const previousCells = previous ? await repo.listCells(executor, previous.id) : [];
     const previousResult = previousDetail ? { ...previousDetail, cells: previousCells } : null;
-    const {
-      supplierCode,
-      supplierName,
-      contractCode,
-      contractStatus,
-      contractValidFrom,
-      contractValidTo,
-      seasonCode,
-      seasonName,
-      seasonStartDate,
-      seasonEndDate,
-      effectiveStatus,
-      ...sheet
-    } = row;
+    const sheet = omit(row, DETAIL_JOIN_COLUMNS);
     const people = await peopleOf(executor, [
       sheet.createdBy,
       sheet.submittedBy,
@@ -93,7 +117,7 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
       ...history.map((h) => h.actorId),
     ]);
     return {
-      sheet: { ...sheet, status: effectiveStatus },
+      sheet: { ...sheet, status: row.effectiveStatus },
       items: items.map((i) => ({ ...i, serviceType: row.serviceType })),
       segments,
       cells,
@@ -115,30 +139,17 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
           counts.set(pairKey(r), await repo.countServiceItems(db, r.serviceType as never, r.supplierId));
         }),
       );
-      const items = rows.map((r) => {
-        const {
-          supplierCode,
-          supplierName,
-          supplierCountryId,
-          contractCode,
-          contractStatus,
-          seasonName,
-          filled,
-          effectiveStatus,
-          ...sheet
-        } = r;
-        const total = (counts.get(pairKey(r)) ?? 0) * segments.length;
-        return {
-          sheet: { ...sheet, status: effectiveStatus },
-          supplierName,
-          supplierCode,
-          supplierCountryId,
-          contractCode,
-          contractStatus,
-          seasonName,
-          progress: { filled, total },
-        };
-      });
+      const items = rows.map((r) => ({
+        sheet: { ...omit(r, LIST_JOIN_COLUMNS), status: r.effectiveStatus },
+        supplierName: r.supplierName,
+        supplierCode: r.supplierCode,
+        supplierCountryId: r.supplierCountryId,
+        contractCode: r.contractCode,
+        contractStatus: r.contractStatus,
+        addendumLabel: addendumLabel(r),
+        seasonName: r.seasonName,
+        progress: { filled: r.filled, total: (counts.get(pairKey(r)) ?? 0) * segments.length },
+      }));
       return toPage(items, total, query);
     },
 
@@ -150,20 +161,43 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
     createPriceSheet: (actorId: number, input: CreatePriceSheetBody) =>
       runInTx(actorId, async (trx) => {
         const contract = found(
-          await trx.selectFrom('priceContract').selectAll().where('id', '=', input.contractId).executeTakeFirst(),
+          await repo.findContractRange(trx, input.contractId),
           'hợp đồng',
           input.contractId,
         );
         if (contract.supplierId !== input.supplierId)
           throw new BusinessRuleError('Hợp đồng không thuộc nhà cung cấp này');
-        if (contract.validTo < new Date().toISOString().slice(0, 10))
+        if (contract.validTo < today())
           throw new BusinessRuleError('Hợp đồng đã hết hạn — không tạo được bảng giá');
 
-        const existing = await repo.findActiveSheetFor(trx, input.contractId, input.seasonId);
-        if (existing) throw new ConflictError('Đã có bảng giá cho hợp đồng và mùa này');
+        // Phụ lục offer: bảng giá gắn vào phụ lục của chính HĐ nguyên tắc, không tạo HĐ mới (BE-PRC-29).
+        const addendumId = input.addendumId ?? null;
+        if (addendumId !== null) {
+          const addendum = found(
+            await repo.findAddendumOfContract(trx, addendumId, input.contractId),
+            'phụ lục',
+            addendumId,
+          );
+          const kind = await repo.findContractKindByCode(trx, addendum.kind);
+          if (!kind?.isAddendum)
+            throw new BusinessRuleError(`Phụ lục ${addendum.addendumNumber} không phải loại phụ lục`);
+        }
+
+        const existing = await repo.findActiveSheetForScope(
+          trx,
+          input.contractId,
+          addendumId,
+          input.seasonId,
+        );
+        if (existing)
+          throw new ConflictError(
+            addendumId === null
+              ? 'Đã có bảng giá cho hợp đồng và mùa này'
+              : 'Đã có bảng giá cho phụ lục và mùa này',
+          );
 
         const supplier = found(
-          await trx.selectFrom('supplier').selectAll().where('id', '=', input.supplierId).executeTakeFirst(),
+          await repo.findSupplierCategory(trx, input.supplierId),
           'nhà cung cấp',
           input.supplierId,
         );
@@ -173,6 +207,7 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
         const sheet = await repo.insertPriceSheet(trx, {
           supplierId: input.supplierId,
           priceContractId: input.contractId,
+          contractAddendumId: addendumId,
           seasonId: input.seasonId,
           serviceType,
           currencyCode,
@@ -184,10 +219,36 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
         return sheet;
       }),
 
+    /** Gắn/bỏ file bảng giá NCC gửi về — chỉ khi bảng còn sửa được. */
+    updateSheet: (actorId: number, id: number, body: UpdatePriceSheetBody) =>
+      runInTx(actorId, async (trx) => {
+        const sheet = found(await repo.findPriceSheet(trx, id), 'bảng giá', id);
+        if (!EDITABLE_STATUSES.includes(sheet.status)) throw new ConflictError('Bảng giá đang khoá');
+        return found(
+          await repo.updatePriceSheet(trx, id, { ...body, updatedAt: new Date() }),
+          'bảng giá',
+          id,
+        );
+      }),
+
     saveCells: (actorId: number, id: number, body: SaveCellsBody) =>
       runInTx(actorId, async (trx) => {
         const sheet = found(await repo.findPriceSheet(trx, id), 'bảng giá', id);
         if (!EDITABLE_STATUSES.includes(sheet.status)) throw new ConflictError('Bảng giá đang khoá');
+
+        // Sao chép giá chỉ được lấy nguồn trong cùng nhà cung cấp (FE chỉ liệt kê nguồn cùng NCC,
+        // nhưng client có thể gửi sheetId bất kỳ nên BE phải tự chặn).
+        if (body.meta?.sourceSheetId != null) {
+          const source = found(
+            await repo.findPriceSheet(trx, body.meta.sourceSheetId),
+            'bảng giá nguồn',
+            body.meta.sourceSheetId,
+          );
+          if (source.supplierId !== sheet.supplierId)
+            throw new BusinessRuleError('Chỉ sao chép được bảng giá của cùng nhà cung cấp');
+          if (source.id === sheet.id)
+            throw new BusinessRuleError('Không sao chép từ chính bảng giá này');
+        }
 
         for (const patch of body.patches) {
           await repo.upsertCell(trx, id, sheet.serviceType as never, patch);
@@ -212,16 +273,15 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
         if (!EDITABLE_STATUSES.includes(sheet.status)) throw new ConflictError('Bảng giá đang khoá');
 
         const contract = found(
-          await trx
-            .selectFrom('priceContract')
-            .select(['id', 'validTo'])
-            .where('id', '=', sheet.priceContractId)
-            .executeTakeFirst(),
+          await repo.findContractRange(trx, sheet.priceContractId),
           'hợp đồng',
           sheet.priceContractId,
         );
-        if (contract.validTo < new Date().toISOString().slice(0, 10))
+        if (contract.validTo < today())
           throw new BusinessRuleError('Hợp đồng đã hết hạn — chưa gửi duyệt được');
+        // HĐ đang đàm phán: giá chưa chốt nên bảng giá chỉ được lưu nháp.
+        if (contract.negotiating)
+          throw new BusinessRuleError('Hợp đồng đang đàm phán — bảng giá chỉ lưu nháp');
 
         const progress = await progressOf(trx, sheet);
         if (progress.total === 0) throw new BusinessRuleError('Chưa có mục dịch vụ nào');
@@ -256,9 +316,13 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
         const sheet = await repo.insertPriceSheet(trx, {
           supplierId: source.supplierId,
           priceContractId: source.priceContractId,
+          // Version mới vẫn thuộc đúng phụ lục offer của bản cũ.
+          contractAddendumId: source.contractAddendumId,
           seasonId: source.seasonId,
           serviceType: source.serviceType,
           currencyCode: source.currencyCode,
+          // Phiên bản mới nhập lại giá trên cùng file NCC gửi về, nên kế thừa file của bản cũ.
+          documentUrl: source.documentUrl,
           version: source.version + 1,
           previousVersionId: source.id,
           status: 'DRAFT',
@@ -273,6 +337,15 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
         });
         return sheet;
       }),
+
+    /**
+     * Các đợt offer (phụ lục) của cùng một HĐ nguyên tắc — dùng để so sánh giá giữa các version
+     * phụ lục mà không phải mở từng HĐ riêng.
+     */
+    listAddendumSheets: async (contractId: number) => {
+      found(await repo.findContractRange(db, contractId), 'hợp đồng', contractId);
+      return repo.listAddendumSheets(db, contractId);
+    },
 
     listCopySources: async (id: number) => {
       const sheet = found(await repo.findPriceSheet(db, id), 'bảng giá', id);

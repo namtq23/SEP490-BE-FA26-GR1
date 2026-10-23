@@ -27,6 +27,25 @@ export function contractRoutes(ctx: Pick<AppContext, 'db' | 'runInTx'>) {
       response: { status: 200, schema: S.ContractPageSchema },
       handler: c.listContracts,
     }),
+    // Khai báo trước /prices/contracts/:id để các path chữ không bị hiểu là id.
+    defineRoute({
+      method: 'get',
+      path: '/prices/contracts/next-number',
+      summary: 'Gợi ý số HĐ kế tiếp theo quy ước <mã NCC>-<năm>-<NN>',
+      permissions: canRead,
+      request: { query: S.NextContractNumberQuerySchema },
+      response: { status: 200, schema: S.NextContractNumberSchema },
+      handler: c.nextContractNumber,
+    }),
+    defineRoute({
+      method: 'get',
+      path: '/prices/contracts/number-availability',
+      summary: 'Kiểm tra số HĐ còn trống trong phạm vi nhà cung cấp',
+      permissions: canRead,
+      request: { query: S.ContractNumberAvailabilityQuerySchema },
+      response: { status: 200, schema: S.ContractNumberAvailabilitySchema },
+      handler: c.contractNumberAvailability,
+    }),
     defineRoute({
       method: 'get',
       path: '/prices/contracts/:id',

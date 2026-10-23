@@ -46,6 +46,15 @@ export function priceSheetRoutes(ctx: Pick<AppContext, 'db' | 'runInTx'>) {
       handler: c.createPriceSheet,
     }),
     defineRoute({
+      method: 'patch',
+      path: '/price-sheets/:id',
+      summary: 'Gắn/bỏ file bảng giá NCC gửi về (chỉ khi bảng giá đang DRAFT/RETURNED)',
+      permissions: canWrite,
+      request: { ...byId, body: S.UpdatePriceSheetBodySchema },
+      response: { status: 200, schema: S.PriceSheetSchema },
+      handler: c.updateSheet,
+    }),
+    defineRoute({
       method: 'put',
       path: '/price-sheets/:id/cells',
       summary: 'Lưu các ô giá (chỉ khi bảng giá đang DRAFT/RETURNED)',
@@ -89,6 +98,15 @@ export function priceSheetRoutes(ctx: Pick<AppContext, 'db' | 'runInTx'>) {
       request: byId,
       response: { status: 200, schema: z.array(S.CopySourceSchema) },
       handler: c.listCopySources,
+    }),
+    defineRoute({
+      method: 'get',
+      path: '/price-sheets/contracts/:id/addendum-sheets',
+      summary: 'Bảng giá của các phụ lục offer thuộc một HĐ nguyên tắc — nguồn so sánh giữa các đợt',
+      permissions: canRead,
+      request: byId,
+      response: { status: 200, schema: z.array(S.AddendumSheetSchema) },
+      handler: c.listAddendumSheets,
     }),
     defineRoute({
       method: 'get',

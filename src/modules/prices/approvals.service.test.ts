@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fakeDb } from '../../../test/helpers/fakes.js';
+import { fakeDb, fakeTxRunner } from '../../../test/helpers/fakes.js';
 import { BusinessRuleError, ConflictError } from '../../shared/errors/index.js';
 import type { ApprovalsRepository } from './approvals.repository.js';
 import { createApprovalsService, type ApprovalsServiceDeps } from './approvals.service.js';
@@ -37,29 +37,23 @@ const cell = {
   note: null,
 };
 
-/** `trx` giả cho các truy vấn Kysely trực tiếp (priceContract/season) trong approve(). */
-const trxStub = (contract = {}, season = {}) => ({
-  selectFrom: (table: string) => ({
-    select: () => ({
-      where: () => ({
-        executeTakeFirst: () =>
-          Promise.resolve(
-            table === 'priceContract'
-              ? { validFrom: '2026-01-01', validTo: '2026-12-31', ...contract }
-              : { startDate: '2026-01-01', endDate: '2026-12-31', ...season },
-          ),
-      }),
-    }),
-  }),
+/** Khoảng hiệu lực HĐ ∩ mùa mà approve() kiểm tra (đọc qua priceSheetsRepo). */
+const ranges = (contract = {}, season = {}) => ({
+  findContractRange: vi
+    .fn()
+    .mockResolvedValue({ id: 4, supplierId: 3, validFrom: '2026-01-01', validTo: '2026-12-31', ...contract }),
+  findSeasonRange: vi
+    .fn()
+    .mockResolvedValue({ id: 5, startDate: '2026-01-01', endDate: '2026-12-31', ...season }),
 });
 
 function setup(
   priceSheetsOverrides: Partial<Record<keyof PriceSheetsRepository, unknown>> = {},
   repoOverrides: Partial<Record<keyof ApprovalsRepository, unknown>> = {},
-  trx: unknown = trxStub(),
 ) {
   const priceSheetsRepo = {
     findPriceSheet: vi.fn().mockResolvedValue(sheet),
+    ...ranges(),
     updatePriceSheet: vi.fn().mockResolvedValue({ ...sheet, status: 'APPROVED' }),
     otherApprovedSheets: vi.fn().mockResolvedValue([]),
     insertHistory: vi.fn().mockResolvedValue(undefined),
@@ -78,17 +72,17 @@ function setup(
     ...repoOverrides,
   } as unknown as ApprovalsRepository;
 
-  const actors: number[] = [];
-  const runInTx = ((userId: number, fn: (t: unknown) => unknown) => {
-    actors.push(userId);
-    return fn(trx);
-  }) as ApprovalsServiceDeps['runInTx'];
-
+  const tx = fakeTxRunner();
   return {
-    service: createApprovalsService({ db: fakeDb, runInTx, repo, priceSheetsRepo }),
+    service: createApprovalsService({
+      db: fakeDb,
+      runInTx: tx.runInTx as ApprovalsServiceDeps['runInTx'],
+      repo,
+      priceSheetsRepo,
+    }),
     repo,
     priceSheetsRepo,
-    actors,
+    actors: tx.actors,
   };
 }
 
@@ -104,13 +98,21 @@ describe('approvals.service', () => {
 
     it('rejects an effective range outside the contract ∩ season intersection', async () => {
       const { service, repo } = setup(
-        {},
-        {},
-        trxStub({ validFrom: '2026-06-01', validTo: '2026-12-31' }, { startDate: '2026-01-01', endDate: '2026-12-31' }),
+        ranges({ validFrom: '2026-06-01', validTo: '2026-12-31' }, { startDate: '2026-01-01', endDate: '2026-12-31' }),
       );
       await expect(
         service.approve(9, 1, { effectiveFrom: '2026-01-01', effectiveTo: '2026-02-28' }),
       ).rejects.toThrow(BusinessRuleError);
+      expect(repo.materializeServicePrice).not.toHaveBeenCalled();
+    });
+
+    it('rejects when the contract and the season do not overlap at all', async () => {
+      const { service, repo } = setup(
+        ranges({ validFrom: '2027-01-01', validTo: '2027-12-31' }, { startDate: '2026-01-01', endDate: '2026-12-31' }),
+      );
+      await expect(
+        service.approve(9, 1, { effectiveFrom: '2026-02-01', effectiveTo: '2026-02-28' }),
+      ).rejects.toThrow(/không có khoảng hiệu lực giao nhau/);
       expect(repo.materializeServicePrice).not.toHaveBeenCalled();
     });
 

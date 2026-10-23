@@ -15,20 +15,26 @@ const sheet = {
   previousVersionId: null,
   status: 'DRAFT' as const,
   createdBy: 2,
+  documentUrl: null as string | null,
 };
 
-/** `trx` giả cho các nhánh service tự đọc `priceContract`/`supplier` trực tiếp qua Kysely (không qua repo). */
-function setup(
-  overrides: Partial<Record<keyof PriceSheetsRepository, unknown>> = {},
-  trxStub?: unknown,
-) {
+function setup(overrides: Partial<Record<keyof PriceSheetsRepository, unknown>> = {}) {
   const repo = {
     listPriceSheets: vi.fn().mockResolvedValue({ rows: [], total: 0 }),
     findPriceSheetDetail: vi.fn().mockResolvedValue(undefined),
     findPriceSheet: vi.fn().mockResolvedValue(sheet),
+    findContractRange: vi
+      .fn()
+      .mockResolvedValue({ id: 4, supplierId: 3, validFrom: '2026-01-01', validTo: '2099-01-01' }),
+    findSeasonRange: vi.fn().mockResolvedValue({ id: 5, startDate: '2026-01-01', endDate: '2026-12-31' }),
+    findSupplierCategory: vi.fn().mockResolvedValue({ id: 3, serviceCategory: 'ACCOMMODATION' }),
     insertPriceSheet: vi.fn().mockResolvedValue(sheet),
     updatePriceSheet: vi.fn().mockResolvedValue(sheet),
-    findActiveSheetFor: vi.fn().mockResolvedValue(undefined),
+    findActiveSheetForScope: vi.fn().mockResolvedValue(undefined),
+    findAddendumOfContract: vi
+      .fn()
+      .mockResolvedValue({ id: 7, addendumNumber: 'PL-01', kind: 'OFFER', version: 1 }),
+    findContractKindByCode: vi.fn().mockResolvedValue({ code: 'OFFER', name: 'Phụ lục offer', isAddendum: true, disabled: false }),
     otherApprovedSheets: vi.fn().mockResolvedValue([]),
     countServiceItems: vi.fn().mockResolvedValue(2),
     listServiceItems: vi.fn().mockResolvedValue([]),
@@ -42,52 +48,56 @@ function setup(
     listCopySources: vi.fn().mockResolvedValue([]),
     ...overrides,
   } as unknown as PriceSheetsRepository;
-  const actors: number[] = [];
-  const runInTx = (
-    trxStub
-      ? (userId: number, fn: (t: unknown) => unknown) => {
-          actors.push(userId);
-          return fn(trxStub);
-        }
-      : fakeTxRunner().runInTx
-  ) as PriceSheetsServiceDeps['runInTx'];
-  return { service: createPriceSheetsService({ db: fakeDb, runInTx, repo }), repo, actors };
+  const tx = fakeTxRunner();
+  const runInTx = tx.runInTx as PriceSheetsServiceDeps['runInTx'];
+  return { service: createPriceSheetsService({ db: fakeDb, runInTx, repo }), repo, actors: tx.actors };
 }
 
-const contractRow = (overrides: Record<string, unknown> = {}) => ({
-  selectFrom: () => ({
-    selectAll: () => ({
-      where: () => ({
-        executeTakeFirst: () => Promise.resolve({ id: 4, supplierId: 3, validTo: '2099-01-01', ...overrides }),
-      }),
-    }),
-    select: () => ({
-      where: () => ({
-        executeTakeFirst: () => Promise.resolve({ id: 4, validTo: '2099-01-01', ...overrides }),
-      }),
-    }),
-  }),
-});
+/** HĐ dùng cho các nhánh kiểm tra NCC / hạn hợp đồng. */
+const contractRange = (overrides: Record<string, unknown> = {}) =>
+  vi.fn().mockResolvedValue({ id: 4, supplierId: 3, validFrom: '2026-01-01', validTo: '2099-01-01', ...overrides });
 
 const fullCells = (offerPrice: number | null) => [{ offerPrice, commonPrice: null }, { offerPrice, commonPrice: null }];
 
 describe('price-sheets.service', () => {
   describe('createPriceSheet', () => {
     it('blocks when the contract does not belong to the supplier', async () => {
-      const { service } = setup({}, contractRow({ supplierId: 99 }));
+      const { service } = setup({ findContractRange: contractRange({ supplierId: 99 }) });
       await expect(
         service.createPriceSheet(2, { supplierId: 3, contractId: 4, seasonId: 5 }),
       ).rejects.toThrow(/không thuộc nhà cung cấp/);
     });
 
+    it('blocks when the contract has already expired', async () => {
+      const { service, repo } = setup({ findContractRange: contractRange({ validTo: '2000-01-01' }) });
+      await expect(
+        service.createPriceSheet(2, { supplierId: 3, contractId: 4, seasonId: 5 }),
+      ).rejects.toThrow(/đã hết hạn/);
+      expect(repo.insertPriceSheet).not.toHaveBeenCalled();
+    });
+
     it('blocks when a sheet already exists for the contract and season', async () => {
-      const { service, repo } = setup(
-        { findActiveSheetFor: vi.fn().mockResolvedValue({ id: 9 }) },
-        contractRow(),
-      );
+      const { service, repo } = setup({ findActiveSheetForScope: vi.fn().mockResolvedValue({ id: 9 }) });
       await expect(
         service.createPriceSheet(2, { supplierId: 3, contractId: 4, seasonId: 5 }),
       ).rejects.toThrow(ConflictError);
+      expect(repo.insertPriceSheet).not.toHaveBeenCalled();
+    });
+
+    it('attaches the sheet to an offer addendum of the same contract', async () => {
+      const { service, repo } = setup();
+      await service.createPriceSheet(2, { supplierId: 3, contractId: 4, addendumId: 7, seasonId: 5 });
+      expect(repo.insertPriceSheet).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ contractAddendumId: 7 }),
+      );
+    });
+
+    it('404 when the addendum does not belong to the contract', async () => {
+      const { service, repo } = setup({ findAddendumOfContract: vi.fn().mockResolvedValue(undefined) });
+      await expect(
+        service.createPriceSheet(2, { supplierId: 3, contractId: 4, addendumId: 7, seasonId: 5 }),
+      ).rejects.toThrow(NotFoundError);
       expect(repo.insertPriceSheet).not.toHaveBeenCalled();
     });
   });
@@ -117,48 +127,117 @@ describe('price-sheets.service', () => {
         expect.objectContaining({ priceSheetId: 1, action: 'edited', cellCount: 2 }),
       );
     });
+
+    it('rejects copying from a sheet of another supplier', async () => {
+      const { service, repo } = setup({
+        findPriceSheet: vi
+          .fn()
+          .mockResolvedValueOnce(sheet)
+          .mockResolvedValueOnce({ ...sheet, id: 9, supplierId: 77 }),
+      });
+      await expect(
+        service.saveCells(2, 1, {
+          patches: [{ marketSegmentId: 1, serviceItemId: 10, offerPrice: 100 }] as never,
+          meta: { action: 'copied', sourceSheetId: 9 } as never,
+        }),
+      ).rejects.toThrow(BusinessRuleError);
+      expect(repo.upsertCell).not.toHaveBeenCalled();
+    });
+
+    it('accepts copying from another sheet of the same supplier', async () => {
+      const { service, repo } = setup({
+        findPriceSheet: vi
+          .fn()
+          .mockResolvedValueOnce(sheet)
+          .mockResolvedValueOnce({ ...sheet, id: 9 }),
+      });
+      await service.saveCells(2, 1, {
+        patches: [{ marketSegmentId: 1, serviceItemId: 10, offerPrice: 100 }] as never,
+        meta: { action: 'copied', sourceSheetId: 9, sourceSeasonId: 6, percent: 5 } as never,
+      });
+      expect(repo.upsertCell).toHaveBeenCalledTimes(1);
+      expect(repo.insertHistory).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ action: 'copied', sourceSeasonId: 6, percent: 5 }),
+      );
+    });
+  });
+
+  describe('updateSheet (file NCC gửi về)', () => {
+    it('lưu documentUrl và chạm updatedAt', async () => {
+      const { service, repo } = setup();
+      await service.updateSheet(2, 1, { documentUrl: 'https://res.cloudinary.com/x/bang-gia.pdf' });
+      expect(repo.updatePriceSheet).toHaveBeenCalledWith(
+        expect.anything(),
+        1,
+        expect.objectContaining({
+          documentUrl: 'https://res.cloudinary.com/x/bang-gia.pdf',
+          updatedAt: expect.any(Date),
+        }),
+      );
+    });
+
+    it('cho bỏ file đã gắn (documentUrl = null)', async () => {
+      const { service, repo } = setup();
+      await service.updateSheet(2, 1, { documentUrl: null });
+      expect(repo.updatePriceSheet).toHaveBeenCalledWith(
+        expect.anything(),
+        1,
+        expect.objectContaining({ documentUrl: null }),
+      );
+    });
+
+    it('chặn khi bảng giá đang khoá', async () => {
+      const { service, repo } = setup({
+        findPriceSheet: vi.fn().mockResolvedValue({ ...sheet, status: 'APPROVED' }),
+      });
+      await expect(service.updateSheet(2, 1, { documentUrl: null })).rejects.toThrow(ConflictError);
+      expect(repo.updatePriceSheet).not.toHaveBeenCalled();
+    });
+
+    it('404 khi bảng giá không tồn tại', async () => {
+      const { service } = setup({ findPriceSheet: vi.fn().mockResolvedValue(undefined) });
+      await expect(service.updateSheet(2, 99, { documentUrl: null })).rejects.toThrow(NotFoundError);
+    });
   });
 
   describe('submit (canSubmitSheet)', () => {
     it('blocks when the contract has expired', async () => {
-      const { service } = setup({}, contractRow({ validTo: '2000-01-01' }));
+      const { service } = setup({ findContractRange: contractRange({ validTo: '2000-01-01' }) });
       await expect(service.submit(2, 1)).rejects.toThrow(/đã hết hạn/);
     });
 
+    it('blocks when the contract is still being negotiated', async () => {
+      const { service, repo } = setup({ findContractRange: contractRange({ negotiating: true }) });
+      await expect(service.submit(2, 1)).rejects.toThrow(/đang đàm phán/);
+      expect(repo.updatePriceSheet).not.toHaveBeenCalled();
+    });
+
     it('blocks when some cells are still missing a price', async () => {
-      const { service, repo } = setup(
-        {
-          countServiceItems: vi.fn().mockResolvedValue(2),
-          listSegments: vi.fn().mockResolvedValue([{ id: 1 }, { id: 2 }]),
-          listCells: vi.fn().mockResolvedValue(fullCells(100).slice(0, 1)),
-        },
-        contractRow(),
-      );
+      const { service, repo } = setup({
+        countServiceItems: vi.fn().mockResolvedValue(2),
+        listSegments: vi.fn().mockResolvedValue([{ id: 1 }, { id: 2 }]),
+        listCells: vi.fn().mockResolvedValue(fullCells(100).slice(0, 1)),
+      });
       await expect(service.submit(2, 1)).rejects.toThrow(/chưa có giá/);
       expect(repo.updatePriceSheet).not.toHaveBeenCalled();
     });
 
     it('blocks when the sheet has no service items at all', async () => {
-      const { service } = setup(
-        {
-          countServiceItems: vi.fn().mockResolvedValue(0),
-          listSegments: vi.fn().mockResolvedValue([]),
-          listCells: vi.fn().mockResolvedValue([]),
-        },
-        contractRow(),
-      );
+      const { service } = setup({
+        countServiceItems: vi.fn().mockResolvedValue(0),
+        listSegments: vi.fn().mockResolvedValue([]),
+        listCells: vi.fn().mockResolvedValue([]),
+      });
       await expect(service.submit(2, 1)).rejects.toThrow(/Chưa có mục dịch vụ/);
     });
 
     it('submits a fully-priced DRAFT sheet as PENDING', async () => {
-      const { service, repo } = setup(
-        {
-          countServiceItems: vi.fn().mockResolvedValue(1),
-          listSegments: vi.fn().mockResolvedValue([{ id: 1 }]),
-          listCells: vi.fn().mockResolvedValue([{ offerPrice: 100, commonPrice: null }]),
-        },
-        contractRow(),
-      );
+      const { service, repo } = setup({
+        countServiceItems: vi.fn().mockResolvedValue(1),
+        listSegments: vi.fn().mockResolvedValue([{ id: 1 }]),
+        listCells: vi.fn().mockResolvedValue([{ offerPrice: 100, commonPrice: null }]),
+      });
       await service.submit(2, 1);
       expect(repo.updatePriceSheet).toHaveBeenCalledWith(
         expect.anything(),
@@ -172,15 +251,12 @@ describe('price-sheets.service', () => {
     });
 
     it('marks a RETURNED sheet as resubmitted', async () => {
-      const { service, repo } = setup(
-        {
-          findPriceSheet: vi.fn().mockResolvedValue({ ...sheet, status: 'RETURNED' }),
-          countServiceItems: vi.fn().mockResolvedValue(1),
-          listSegments: vi.fn().mockResolvedValue([{ id: 1 }]),
-          listCells: vi.fn().mockResolvedValue([{ offerPrice: 100, commonPrice: null }]),
-        },
-        contractRow(),
-      );
+      const { service, repo } = setup({
+        findPriceSheet: vi.fn().mockResolvedValue({ ...sheet, status: 'RETURNED' }),
+        countServiceItems: vi.fn().mockResolvedValue(1),
+        listSegments: vi.fn().mockResolvedValue([{ id: 1 }]),
+        listCells: vi.fn().mockResolvedValue([{ offerPrice: 100, commonPrice: null }]),
+      });
       await service.submit(2, 1);
       expect(repo.insertHistory).toHaveBeenCalledWith(
         expect.anything(),
@@ -205,7 +281,12 @@ describe('price-sheets.service', () => {
     });
 
     it('copies cells from the source sheet and bumps the version', async () => {
-      const approved = { ...sheet, status: 'APPROVED' as const, version: 2 };
+      const approved = {
+        ...sheet,
+        status: 'APPROVED' as const,
+        version: 2,
+        documentUrl: 'https://res.cloudinary.com/x/bang-gia.pdf',
+      };
       const { service, repo } = setup({
         findPriceSheet: vi.fn().mockResolvedValue(approved),
         insertPriceSheet: vi.fn().mockResolvedValue({ ...approved, id: 10, version: 3 }),
@@ -216,6 +297,10 @@ describe('price-sheets.service', () => {
         expect.objectContaining({ version: 3, previousVersionId: 1, status: 'DRAFT' }),
       );
       expect(repo.copyCells).toHaveBeenCalledWith(expect.anything(), 1, 10);
+      expect(repo.insertPriceSheet).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ documentUrl: approved.documentUrl }),
+      );
       expect(repo.insertHistory).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ priceSheetId: 10, action: 'new_version', note: 'Từ v2' }),

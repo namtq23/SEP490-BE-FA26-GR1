@@ -10,6 +10,14 @@ export function createContractsController(s: ContractsService) {
     listContracts: ({ query }: HandlerInput<undefined, typeof S.ContractListQuerySchema, undefined>) =>
       s.listContracts(query),
     getContract: ({ params }: HandlerInput<Id, undefined, undefined>) => s.getContract(params.id),
+    nextContractNumber: ({
+      query,
+    }: HandlerInput<undefined, typeof S.NextContractNumberQuerySchema, undefined>) =>
+      s.nextContractNumber(query),
+    contractNumberAvailability: ({
+      query,
+    }: HandlerInput<undefined, typeof S.ContractNumberAvailabilityQuerySchema, undefined>) =>
+      s.contractNumberAvailability(query),
     createContract: ({ user, body }: HandlerInput<undefined, undefined, typeof S.CreateContractBodySchema>) =>
       s.createContract(user.id, body),
     updateContract: ({
