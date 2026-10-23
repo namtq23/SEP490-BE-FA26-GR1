@@ -100,6 +100,30 @@ export const contractsRepository = {
     return { active: n(row.active), inactive: n(row.inactive) };
   },
 
+  findSupplierCode: (db: Executor, supplierId: number) =>
+    db.selectFrom('supplier').select('code').where('id', '=', supplierId).executeTakeFirst(),
+
+  /** Số HĐ đã dùng của 1 NCC có tiền tố `<mã NCC>-<năm>-` — dùng để sinh số kế tiếp. */
+  async contractNumbersWithPrefix(db: Executor, supplierId: number, prefix: string) {
+    const rows = await db
+      .selectFrom('priceContract')
+      .select('contractNumber')
+      .where('supplierId', '=', supplierId)
+      .where('contractNumber', 'like', `${prefix}%`)
+      .execute();
+    return rows.map((r) => r.contractNumber);
+  },
+
+  findIdByContractNumber(db: Executor, supplierId: number, contractNumber: string, exceptId?: number) {
+    let q = db
+      .selectFrom('priceContract')
+      .select('id')
+      .where('supplierId', '=', supplierId)
+      .where('contractNumber', '=', contractNumber);
+    if (exceptId !== undefined) q = q.where('id', '<>', exceptId);
+    return q.executeTakeFirst();
+  },
+
   insertContract: (db: Executor, v: Insertable<DB['priceContract']>) =>
     db.insertInto('priceContract').values(v).returningAll().executeTakeFirstOrThrow(),
 
@@ -145,6 +169,36 @@ export const contractsRepository = {
       .where('priceContractId', '=', contractId)
       .where((eb) => eb.or([eb('validFrom', '<', from), eb('validTo', '>', to)]))
       .execute(),
+
+  /** Loại HĐ/phụ lục trong danh mục (Cấu hình › Loại hợp đồng) — service kiểm mã trước khi ghi. */
+  findContractKind: (db: Executor, code: string) =>
+    db
+      .selectFrom('contractKind')
+      .select(['code', 'name', 'isAddendum', 'disabled'])
+      .where('code', '=', code)
+      .executeTakeFirst(),
+
+  /** Version lớn nhất của cùng (HĐ, loại phụ lục) — phụ lục mới lấy max+1. */
+  async maxAddendumVersion(db: Executor, contractId: number, kind: string) {
+    const row = await db
+      .selectFrom('contractAddendum')
+      .select((eb) => eb.fn.max('version').as('maxVersion'))
+      .where('priceContractId', '=', contractId)
+      .where('kind', '=', kind)
+      .executeTakeFirst();
+    return Number(row?.maxVersion ?? 0);
+  },
+
+  /** Phụ lục cùng (HĐ, loại) chưa bị thay thế — version mới sẽ supersede các bản này. */
+  latestAddendum: (db: Executor, contractId: number, kind: string) =>
+    db
+      .selectFrom('contractAddendum')
+      .select(['id', 'version'])
+      .where('priceContractId', '=', contractId)
+      .where('kind', '=', kind)
+      .where('supersededBy', 'is', null)
+      .orderBy('version', 'desc')
+      .executeTakeFirst(),
 
   insertAddendum: (db: Executor, v: Insertable<DB['contractAddendum']>) =>
     db.insertInto('contractAddendum').values(v).returningAll().executeTakeFirstOrThrow(),

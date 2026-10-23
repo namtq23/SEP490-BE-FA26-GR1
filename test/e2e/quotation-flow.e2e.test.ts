@@ -89,7 +89,7 @@ describe('E2E: price repository → quotation lifecycle', () => {
     const contract = await asStaff(api().post('/api/v1/prices/contracts'))
       .send({
         supplierId: s.supplierId,
-        contractNumber: `HĐ-${sfx}`,
+        contractNumber: `KS-${sfx}-2026-01`,
         validFrom: addDays(-10),
         validTo: addDays(400),
       })
