@@ -4,7 +4,7 @@ import { z } from '../../docs/zod.js';
 import { defineRoute } from '../../shared/http/route.js';
 import { Permission } from '../../shared/permissions.js';
 import { API_PREFIX, type AppModule } from '../module.js';
-import { createPricingRulesController } from './pricing-rules.controller.js';
+import { createPricingRulesController, createSheetRulesController } from './pricing-rules.controller.js';
 import { pricingRulesRepository } from './pricing-rules.repository.js';
 import * as S from './pricing-rules.schemas.js';
 import {
@@ -12,6 +12,8 @@ import {
   type PricingRulesService,
   type RuleScope,
 } from './pricing-rules.service.js';
+import { sheetRulesRepository } from './sheet-rules.repository.js';
+import { createSheetRulesService } from './sheet-rules.service.js';
 
 const canRead = [Permission.RuleView, Permission.RuleManage];
 const canWrite = [Permission.RuleManage];
@@ -87,6 +89,22 @@ export const pricingRulesModule: AppModule = {
       runInTx: ctx.runInTx,
       repo: pricingRulesRepository,
     });
-    return [...routesFor(service, 'general'), ...routesFor(service, 'supplier')];
+    const sheet = createSheetRulesController(
+      createSheetRulesService({ db: ctx.db, repo: sheetRulesRepository, rules: pricingRulesRepository }),
+    );
+    return [
+      ...routesFor(service, 'general'),
+      ...routesFor(service, 'supplier'),
+      // Đặt ở module này để không sửa module prices; quyền xem quy tắc đã gồm người xem bảng giá.
+      defineRoute({
+        method: 'get',
+        path: '/price-sheets/:id/rules',
+        summary: 'Quy tắc giá áp cho một bảng giá (riêng NCC trước, rồi quy tắc chung)',
+        permissions: canRead,
+        request: byId,
+        response: { status: 200, schema: S.SheetRulesSchema },
+        handler: sheet.forSheet,
+      }),
+    ];
   },
 };

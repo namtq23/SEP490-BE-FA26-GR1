@@ -2,6 +2,7 @@ import type { IdParamSchema } from '../../docs/common.schemas.js';
 import type { HandlerInput } from '../../shared/http/route.js';
 import type * as S from './pricing-rules.schemas.js';
 import type { PricingRulesService, RuleScope } from './pricing-rules.service.js';
+import type { SheetRulesService } from './sheet-rules.service.js';
 
 type Id = typeof IdParamSchema;
 type Body = typeof S.RuleBodySchema | typeof S.ExceptionBodySchema;
@@ -17,5 +18,11 @@ export function createPricingRulesController(s: PricingRulesService, scope: Rule
       s.update(user.id, scope, params.id, body),
     setStatus: ({ user, params, body }: HandlerInput<Id, undefined, typeof S.RuleStatusBodySchema>) =>
       s.setStatus(user.id, scope, params.id, body),
+  };
+}
+
+export function createSheetRulesController(s: SheetRulesService) {
+  return {
+    forSheet: ({ params }: HandlerInput<Id, undefined, undefined>) => s.forSheet(params.id),
   };
 }

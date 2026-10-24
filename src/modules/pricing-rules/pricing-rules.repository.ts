@@ -33,6 +33,10 @@ export const pricingRulesRepository = {
   },
   findRule: (db: Executor, id: number) =>
     db.selectFrom('pricingRule').selectAll().where('id', '=', id).executeTakeFirst(),
+  findRulesByIds: (db: Executor, ids: number[]) =>
+    ids.length === 0
+      ? Promise.resolve([])
+      : db.selectFrom('pricingRule').selectAll().where('id', 'in', ids).execute(),
   listConditions: (db: Executor, ruleIds: number[]) =>
     ruleIds.length === 0
       ? Promise.resolve([])

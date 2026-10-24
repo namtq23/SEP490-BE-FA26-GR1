@@ -157,3 +157,27 @@ export const RuleSchema = z
   })
   .openapi('PricingRule');
 export type RuleDto = z.output<typeof RuleSchema>;
+
+/** `GET /price-sheets/:id/rules` — quy tắc áp cho một bảng giá (spec quy-tac-gia §6). */
+export const SheetRulesSchema = z
+  .object({
+    context: z.object({
+      supplierId: z.number().int(),
+      starTierIds: z.array(z.number().int()),
+      seasonId: z.number().int(),
+      regionId: z.number().int().nullable(),
+      segmentIds: z.array(z.number().int()).openapi({ description: 'Phân khúc có ít nhất một ô giá' }),
+      periodFrom: isoDate(),
+      periodTo: isoDate(),
+    }),
+    rules: z.array(
+      z.object({
+        rule: RuleSchema,
+        source: z.enum(['SUPPLIER', 'GENERAL']),
+        segmentIds: z.array(z.number().int()),
+        pendingConditions: z.array(RuleConditionSchema),
+        overridden: z.boolean(),
+      }),
+    ),
+  })
+  .openapi('PriceSheetRules');
