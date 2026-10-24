@@ -29,6 +29,7 @@ describe('app (no DB)', () => {
       'Tours',
       'Reports',
       'Cost estimates',
+      'Pricing rules',
     ]);
     expect(res.body.paths['/api/v1/quotations/{id}/send'].post.security).toEqual([{ bearerAuth: [] }]);
   });

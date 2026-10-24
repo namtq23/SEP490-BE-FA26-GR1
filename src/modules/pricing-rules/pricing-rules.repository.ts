@@ -1,0 +1,86 @@
+import { sql, type Insertable, type Updateable } from 'kysely';
+import type { DB, Executor } from '../../db/database.js';
+
+export type RuleRow = Awaited<ReturnType<typeof pricingRulesRepository.findRule>> & object;
+export type ConditionRow = Awaited<ReturnType<typeof pricingRulesRepository.listConditions>>[number];
+export type ConditionInsert = Omit<Insertable<DB['pricingRuleCondition']>, 'ruleId'>;
+
+/** Bảng danh mục để kiểm tra id trong điều kiện `in` (region = khu vực/quốc gia). */
+const CATALOG_TABLE = {
+  segment: 'marketSegment',
+  season: 'season',
+  star_tier: 'starTier',
+  region: 'country',
+} as const;
+export type CatalogAttribute = keyof typeof CATALOG_TABLE;
+
+export interface RuleFilter {
+  /** `general` = quy tắc chung (supplier_id NULL), `supplier` = quy tắc riêng NCC. */
+  scope: 'general' | 'supplier';
+  serviceCategory?: string;
+  status?: string;
+  supplierId?: number;
+}
+
+export const pricingRulesRepository = {
+  listRules: (db: Executor, f: RuleFilter) => {
+    let q = db.selectFrom('pricingRule').selectAll();
+    q = f.scope === 'general' ? q.where('supplierId', 'is', null) : q.where('supplierId', 'is not', null);
+    if (f.serviceCategory) q = q.where(sql<boolean>`${f.serviceCategory} = ANY(service_categories)`);
+    if (f.status) q = q.where('status', '=', f.status);
+    if (f.supplierId) q = q.where('supplierId', '=', f.supplierId);
+    return q.orderBy('code', 'asc').execute();
+  },
+  findRule: (db: Executor, id: number) =>
+    db.selectFrom('pricingRule').selectAll().where('id', '=', id).executeTakeFirst(),
+  listConditions: (db: Executor, ruleIds: number[]) =>
+    ruleIds.length === 0
+      ? Promise.resolve([])
+      : db
+          .selectFrom('pricingRuleCondition')
+          .selectAll()
+          .where('ruleId', 'in', ruleIds)
+          .orderBy('ruleId')
+          .orderBy('sortOrder')
+          .execute(),
+
+  /** Số lớn nhất trong mã `QT-NNNN` để sinh mã kế tiếp. */
+  maxCodeNumber: (db: Executor) =>
+    db
+      .selectFrom('pricingRule')
+      .select(sql<number | null>`max(substring(code from 4)::int)`.as('maxNo'))
+      .where('code', '~', '^QT-[0-9]+$')
+      .executeTakeFirst(),
+  insertRule: (db: Executor, v: Insertable<DB['pricingRule']>) =>
+    db.insertInto('pricingRule').values(v).returningAll().executeTakeFirstOrThrow(),
+  updateRule: (db: Executor, id: number, v: Updateable<DB['pricingRule']>) =>
+    db
+      .updateTable('pricingRule')
+      .set({ ...v, updatedAt: new Date() })
+      .where('id', '=', id)
+      .returningAll()
+      .executeTakeFirst(),
+  /** Điều kiện luôn được thay toàn bộ (form gửi lại cả danh sách). */
+  replaceConditions: async (db: Executor, ruleId: number, rows: ConditionInsert[]) => {
+    await db.deleteFrom('pricingRuleCondition').where('ruleId', '=', ruleId).execute();
+    if (rows.length > 0)
+      await db
+        .insertInto('pricingRuleCondition')
+        .values(rows.map((r) => ({ ...r, ruleId })))
+        .execute();
+  },
+
+  supplierCategory: (db: Executor, supplierId: number) =>
+    db
+      .selectFrom('supplier')
+      .select(['id', 'name', 'serviceCategory'])
+      .where('id', '=', supplierId)
+      .executeTakeFirst(),
+  /** Id nào trong danh sách có thật trong bảng danh mục tương ứng. */
+  existingCatalogIds: async (db: Executor, attribute: CatalogAttribute, ids: number[]) => {
+    const rows = await db.selectFrom(CATALOG_TABLE[attribute]).select('id').where('id', 'in', ids).execute();
+    return rows.map((r) => r.id);
+  },
+};
+
+export type PricingRulesRepository = typeof pricingRulesRepository;

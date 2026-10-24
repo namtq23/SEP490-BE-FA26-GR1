@@ -15,6 +15,7 @@ import { partnersModule } from './partners/partners.routes.js';
 import { toursModule } from './tours/tours.routes.js';
 import { reportsModule } from './reports/reports.routes.js';
 import { costEstimatesModule } from './cost-estimates/cost-estimates.routes.js';
+import { pricingRulesModule } from './pricing-rules/pricing-rules.routes.js';
 
 /** Đăng ký module: thêm module mới = thêm 1 dòng vào mảng này. */
 export const modules: AppModule[] = [
@@ -34,4 +35,5 @@ export const modules: AppModule[] = [
   toursModule,
   reportsModule,
   costEstimatesModule,
+  pricingRulesModule,
 ];
