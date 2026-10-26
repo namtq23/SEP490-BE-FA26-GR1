@@ -176,7 +176,6 @@ export const SheetRulesSchema = z
         source: z.enum(['SUPPLIER', 'GENERAL']),
         segmentIds: z.array(z.number().int()),
         pendingConditions: z.array(RuleConditionSchema),
-        overridden: z.boolean(),
       }),
     ),
   })
