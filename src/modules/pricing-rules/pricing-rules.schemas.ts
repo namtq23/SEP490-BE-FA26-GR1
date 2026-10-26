@@ -116,6 +116,11 @@ export const ExceptionBodySchema = ruleFields
     documentRef: optionalText(150),
   })
   .superRefine(checkByKind)
+  // Markup là biên lợi nhuận của BBK trên giá bán, không phải điều khoản của nhà cung cấp.
+  .refine((v) => v.kind !== 'MARKUP', {
+    path: ['kind'],
+    message: 'Ngoại lệ nhà cung cấp không có loại Markup',
+  })
   .openapi('PricingRuleExceptionBody');
 export type ExceptionBody = z.output<typeof ExceptionBodySchema>;
 

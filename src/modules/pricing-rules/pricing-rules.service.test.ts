@@ -103,6 +103,14 @@ describe('pricingRules schemas — giá trị theo loại', () => {
     ).toContain('Cận trên phải ≥ cận dưới');
   });
 
+  it('does not allow markup on a supplier exception', () => {
+    const markup = { ...body(), kind: 'MARKUP', supplierId: 3, value: { mode: 'PERCENT', amount: 12 } };
+    expect(ExceptionBodySchema.safeParse(markup).error?.issues.map((i) => i.message)).toContain(
+      'Ngoại lệ nhà cung cấp không có loại Markup',
+    );
+    expect(RuleBodySchema.safeParse({ ...markup, supplierId: undefined }).success).toBe(true);
+  });
+
   it('requires a supplier for an exception', () => {
     expect(ExceptionBodySchema.safeParse(body()).success).toBe(false);
     expect(ExceptionBodySchema.safeParse({ ...body(), supplierId: 3 }).success).toBe(true);
