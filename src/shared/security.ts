@@ -30,6 +30,34 @@ export function createTokenSigner(secret: string, expiresIn: string): TokenSigne
   };
 }
 
+export interface ResetTokenSigner {
+  /** Sinh token ngắn hạn cho link đặt lại mật khẩu. */
+  sign(userId: number): string;
+  /** Trả userId nếu token hợp lệ và chưa hết hạn; null nếu sai chữ ký/hết hạn/sai payload. */
+  verify(token: string): number | null;
+}
+
+/** Token đặt lại mật khẩu: ngắn hạn (mặc định 15 phút), payload `{ userId }`. */
+export function createResetTokenSigner(secret: string, expiresIn = '15m'): ResetTokenSigner {
+  return {
+    sign: (userId) =>
+      jwt.sign({ userId }, secret, {
+        algorithm: 'HS256',
+        expiresIn: expiresIn as NonNullable<jwt.SignOptions['expiresIn']>,
+      }),
+    verify: (token) => {
+      try {
+        const payload = jwt.verify(token, secret, { algorithms: ['HS256'] }) as { userId?: unknown };
+        return typeof payload.userId === 'number' && Number.isSafeInteger(payload.userId)
+          ? payload.userId
+          : null;
+      } catch {
+        return null;
+      }
+    },
+  };
+}
+
 const PASSWORD_UPPER = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const PASSWORD_LOWER = 'abcdefghjkmnpqrstuvwxyz';
 const PASSWORD_DIGIT = '23456789';

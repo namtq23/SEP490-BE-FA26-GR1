@@ -83,7 +83,7 @@ npm run dev                 # http://localhost:3000/docs
 ## Cấu trúc thư mục
 
 ```
-erp-travel-api/
+bbk-travel-api/
 ├─ db/
 │  ├─ migrations/      0001_baseline.sql (= init/00_init.sql), 0002_reference_data.sql (quyền + 5 vai trò + bộ phận), 0003_…
 │  ├─ init/            00_init.sql — schema đầy đủ để đọc (đồng bộ ngược sau mỗi migration)
