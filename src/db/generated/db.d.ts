@@ -281,6 +281,29 @@ export interface PriceSheetCell {
   visaServiceId: number | null;
 }
 
+export interface PricingRule {
+  code: string;
+  createdAt: Generated<Timestamp>;
+  createdBy: number;
+  currency: string | null;
+  documentRef: string | null;
+  focFreeQuantity: number | null;
+  focPaidQuantity: number | null;
+  id: Generated<number>;
+  kind: string;
+  minNights: number | null;
+  name: string;
+  note: string | null;
+  serviceCategories: string[];
+  status: Generated<string>;
+  supplierId: number | null;
+  updatedAt: Generated<Timestamp>;
+  validFrom: string;
+  validTo: string;
+  valueAmount: Numeric | null;
+  valueMode: string | null;
+}
+
 export interface PricingRuleApplication {
   amountAfter: Numeric | null;
   amountBefore: Numeric | null;
@@ -291,6 +314,17 @@ export interface PricingRuleApplication {
   referenceHistoryId: number;
   unit: string;
   valueSnapshot: Numeric;
+}
+
+export interface PricingRuleCondition {
+  attribute: string;
+  id: Generated<number>;
+  maxValue: Numeric | null;
+  operator: string;
+  ruleId: number;
+  sortOrder: Generated<number>;
+  value: Numeric | null;
+  valueList: string[] | null;
 }
 
 export interface Quotation {
@@ -756,7 +790,9 @@ export interface DB {
   priceSheet: PriceSheet;
   priceSheetApprovalHistory: PriceSheetApprovalHistory;
   priceSheetCell: PriceSheetCell;
+  pricingRule: PricingRule;
   pricingRuleApplication: PricingRuleApplication;
+  pricingRuleCondition: PricingRuleCondition;
   quotation: Quotation;
   quotationItem: QuotationItem;
   quotationOption: QuotationOption;
