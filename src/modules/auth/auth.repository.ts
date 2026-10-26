@@ -15,6 +15,24 @@ export const authRepository = {
       .executeTakeFirst();
   },
 
+  findByEmail(db: Executor, email: string) {
+    return db
+      .selectFrom('appUser')
+      .select(['id', 'email', 'firstName', 'middleName', 'lastName', 'passwordHash'])
+      .where(sql`lower(btrim(email))`, '=', email)
+      .executeTakeFirst();
+  },
+
+  /** Trả false nếu người dùng không tồn tại (0 dòng được cập nhật). */
+  async updatePasswordHash(db: Executor, userId: number, passwordHash: string): Promise<boolean> {
+    const res = await db
+      .updateTable('appUser')
+      .set({ passwordHash })
+      .where('id', '=', userId)
+      .executeTakeFirst();
+    return res.numUpdatedRows > 0n;
+  },
+
   async touchLastLogin(db: Executor, userId: number): Promise<void> {
     await db
       .updateTable('appUser')

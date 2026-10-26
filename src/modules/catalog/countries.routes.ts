@@ -26,7 +26,7 @@ export function countryRoutes(ctx: AppContext) {
       db: ctx.db,
       runInTx: ctx.runInTx,
       repo: countriesRepository,
-      suggestAddress: createAddressSuggester(ctx.env),
+      suggestAddress: createAddressSuggester(ctx.env, fetch, (obj, msg) => ctx.logger.warn(obj, msg)),
     }),
   );
   const P = '/catalog/countries';
