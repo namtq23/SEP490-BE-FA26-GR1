@@ -45,7 +45,6 @@ describe('matchRulesForSheet', () => {
       source: 'GENERAL',
       segmentIds: [1, 2, 3],
       pendingConditions: [],
-      overridden: false,
     });
   });
 
@@ -84,28 +83,19 @@ describe('matchRulesForSheet', () => {
     ]);
   });
 
-  it('lists supplier rules first and marks fully covered general rules of the same kind', () => {
-    const general = rule({ kind: 'DISCOUNT', value: { mode: 'PERCENT', amount: -5 } });
-    const otherKind = rule({ kind: 'FOC', value: null, focPolicy: { paid: 15, free: 1 } });
-    const own = rule({ kind: 'DISCOUNT', supplierId: 3, value: { mode: 'PERCENT', amount: -10 } });
-    const result = matchRulesForSheet(ctx, [general, otherKind, own]);
-    expect(result.map((m) => [m.rule.code, m.source, m.overridden])).toEqual([
-      [own.code, 'SUPPLIER', false],
-      [general.code, 'GENERAL', true],
-      [otherKind.code, 'GENERAL', false],
-    ]);
-  });
-
-  it('does not override when the supplier rule covers only some segments', () => {
+  it('lists supplier rules first and keeps general rules of the same kind (BBK rules always stack)', () => {
     const general = rule({ kind: 'DISCOUNT', value: { mode: 'PERCENT', amount: -5 } });
     const own = rule({
       kind: 'DISCOUNT',
       supplierId: 3,
       value: { mode: 'PERCENT', amount: -10 },
-      conditions: [{ attribute: 'segment', operator: 'in', values: ['1'] }],
+      conditions: [{ attribute: 'group_size', operator: 'gte', value: 20 }],
     });
-    expect(matchRulesForSheet(ctx, [general, own]).find((m) => m.source === 'GENERAL')?.overridden).toBe(
-      false,
-    );
+    const result = matchRulesForSheet(ctx, [general, own]);
+    expect(result.map((m) => [m.rule.code, m.source])).toEqual([
+      [own.code, 'SUPPLIER'],
+      [general.code, 'GENERAL'],
+    ]);
+    expect(result[1]).not.toHaveProperty('overridden');
   });
 });

@@ -20,8 +20,6 @@ export interface MatchedRule {
   segmentIds: number[];
   /** Điều kiện chỉ xét được khi làm báo giá (thứ, cỡ đoàn, số đêm…) — hiển thị "Khi: …". */
   pendingConditions: Condition[];
-  /** Quy tắc chung bị quy tắc riêng NCC cùng loại thay thế trên mọi phân khúc của nó. */
-  overridden: boolean;
 }
 
 const SCOPE = new Set(['star_tier', 'season', 'region', 'segment']);
@@ -47,7 +45,11 @@ function scopeSegments(rule: RuleDto, ctx: SheetContext): number[] | null {
   return segments;
 }
 
-/** Quy tắc áp cho bảng giá: riêng NCC trước, sau đó quy tắc chung; trong nhóm theo mã. */
+/**
+ * Quy tắc áp cho bảng giá: riêng NCC trước, sau đó quy tắc chung; trong nhóm theo mã.
+ * Quy tắc chung (của BBK) luôn **cộng dồn** với quy tắc riêng của khách sạn — không thay thế nhau
+ * (chốt với BA 26/10/2026, spec §9.7). Bỏ/thêm quy tắc theo từng đoàn là việc của màn Báo giá.
+ */
 export function matchRulesForSheet(ctx: SheetContext, candidates: RuleDto[]): MatchedRule[] {
   const matched: MatchedRule[] = [];
   for (const rule of candidates) {
@@ -58,16 +60,7 @@ export function matchRulesForSheet(ctx: SheetContext, candidates: RuleDto[]): Ma
       source: rule.supplierId === null ? 'GENERAL' : 'SUPPLIER',
       segmentIds,
       pendingConditions: rule.conditions.filter((c) => !SCOPE.has(c.attribute)),
-      overridden: false,
     });
-  }
-  const supplierRules = matched.filter((m) => m.source === 'SUPPLIER');
-  for (const m of matched) {
-    if (m.source !== 'GENERAL') continue;
-    const covered = new Set(
-      supplierRules.filter((s) => s.rule.kind === m.rule.kind).flatMap((s) => s.segmentIds),
-    );
-    m.overridden = m.segmentIds.length > 0 && m.segmentIds.every((id) => covered.has(id));
   }
   return matched.sort((a, b) =>
     a.source === b.source ? a.rule.code.localeCompare(b.rule.code) : a.source === 'SUPPLIER' ? -1 : 1,
