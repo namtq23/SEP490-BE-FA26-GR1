@@ -116,6 +116,8 @@ export type ServicePriceListQuery = z.output<typeof ServicePriceListQuerySchema>
 
 // ---------------- Kho giá (v_price_repository) ----------------
 export const PriceRepositoryQuerySchema = PaginationQuerySchema.extend({
+  countryId: z.coerce.number().int().positive().optional(),
+  search: z.string().trim().max(200).optional(),
   serviceCategory: ServiceCategorySchema.optional(),
   supplierId: z.coerce.number().int().positive().optional(),
   marketSegmentId: z.coerce
@@ -130,6 +132,9 @@ export const PriceRepositoryQuerySchema = PaginationQuerySchema.extend({
 export type PriceRepositoryQuery = z.output<typeof PriceRepositoryQuerySchema>;
 
 export const PriceRepositoryRowSchema = ServicePriceSchema.extend({
+  countryId: z.number().int().nullable(),
+  contractNumber: z.string().nullable(),
+  contractValidTo: date().nullable(),
   supplierId: z.number().int(),
   supplierName: z.string(),
   serviceCategory: ServiceCategorySchema,
