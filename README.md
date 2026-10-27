@@ -9,6 +9,8 @@ Không dùng framework DI/decorator: mỗi module là vài file TypeScript thu�
 
 ## Specs & task (đọc trước khi code)
 
+> Thư mục `docs/` nằm trong `.gitignore` — spec không có trên GitHub, lấy bản mới nhất từ Lead rồi đặt vào `docs/` ở máy mình.
+
 - Yêu cầu từng task: [docs/specs/README.md](docs/specs/README.md) — 16 spec `BE-*`, quy ước ở [docs/specs/be/CONVENTIONS.md](docs/specs/be/CONVENTIONS.md), chi tiết task ở `docs/specs/be/tasks/*.json`, bảng chia việc [docs/specs/be/BBK-Travel-BE-Tasks.xlsx](docs/specs/be/BBK-Travel-BE-Tasks.xlsx).
 - Dùng AI agent (Claude Code, Codex, Cursor…): hướng dẫn cho agent ở [AGENTS.md](AGENTS.md) (`CLAUDE.md` nạp file này). Chỉ cần nói "làm task BE-XXX-NN".
 
@@ -23,10 +25,19 @@ docker compose up --build
 - Health: http://localhost:3000/health
 - Tài khoản dev (mật khẩu chung `Dev@123456`, chỉ dùng cho dev):
 
-| Đăng nhập (mã hoặc email)      | Vai trò         |
-| ------------------------------ | --------------- |
-| `QT-ADMIN` / `admin@bbk.local` | QUAN_TRI + SALE |
-| `SALE-01` / `sale01@bbk.local` | SALE            |
+| Đăng nhập (mã hoặc email)      | Vai trò         | Bộ phận            |
+| ------------------------------ | --------------- | ------------------ |
+| `QT-ADMIN` / `admin@bbk.local` | QUAN_TRI + SALE | —                  |
+| `SALE-01` / `sale01@bbk.local` | SALE            | —                  |
+| `TQ-01` / `tq-01@bbk.local`    | TONG_QUAN       | BAN_GIAM_DOC       |
+| `QL-LT` / `ql-lt@bbk.local`    | QUAN_LY         | LUU_TRU            |
+| `NV-LT` / `nv-lt@bbk.local`    | NHAN_VIEN_GIA   | LUU_TRU            |
+| `QL-XV` / `ql-xv@bbk.local`    | QUAN_LY         | XE_VISA            |
+| `NV-XV` / `nv-xv@bbk.local`    | NHAN_VIEN_GIA   | XE_VISA            |
+| `QL-NH` / `ql-nh@bbk.local`    | QUAN_LY         | NHA_HANG_CANH_DIEM |
+| `NV-NH` / `nv-nh@bbk.local`    | NHAN_VIEN_GIA   | NHA_HANG_CANH_DIEM |
+
+Seed ở `db/seed/01_dev_users.sql` và `db/seed/02_dev_department_users.sql`.
 
 Trong Swagger: gọi `POST /api/v1/auth/login` → copy `accessToken` → bấm **Authorize**.
 
