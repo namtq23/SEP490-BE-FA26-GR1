@@ -6,6 +6,7 @@ import type { PricesRepository } from '../prices/prices.repository.js';
 import { loadQuotationDetail, requireEditableQuotation, type QuotationRepos } from './quotation-detail.js';
 import { resolveItemPricing, type PriceRef } from './quotation-pricing.js';
 import type { CreateItemBody, CreateOptionBody, UpdateItemBody } from './quotation-items.schemas.js';
+import { quotationItineraryRepository } from './quotation-itinerary.repository.js';
 
 export interface QuotationItemsServiceDeps extends QuotationRepos {
   db: Executor;
@@ -63,7 +64,16 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
       runInTx(actorId, async (trx) => {
         const q = await requireEditableQuotation(trx, repos, quotationId);
         await assertBelongs(trx, quotationId, [], input.optionIds);
-        const { optionIds, ...fields } = input;
+        const { optionIds, dayNumber, serviceCategory, ...fields } = input;
+        if (dayNumber !== undefined)
+          fields.tourItemId = await quotationItineraryRepository.linkItem(trx, quotationId, {
+            dayNumber,
+            serviceCategory,
+            name: fields.name,
+            quantity: fields.quantity,
+            unit: fields.unit,
+            servicePriceId: fields.servicePriceId,
+          });
         const pricing = resolveItemPricing(fields, q, await loadPrice(trx, fields.servicePriceId));
         const itemId = await deps.items.insertItem(trx, {
           ...fields,
@@ -83,6 +93,16 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
         const q = await requireEditableQuotation(trx, repos, quotationId);
         const current = await deps.items.findItem(trx, quotationId, itemId);
         if (!current) throw new NotFoundError('dòng báo giá', itemId);
+        const { dayNumber, serviceCategory, ...fields } = patch;
+        if (dayNumber !== undefined)
+          fields.tourItemId = await quotationItineraryRepository.linkItem(trx, quotationId, {
+            dayNumber,
+            serviceCategory,
+            sourceItemId: itemId,
+            name: fields.name ?? current.name,
+            quantity: fields.quantity ?? current.quantity,
+            unit: fields.unit ?? current.unit,
+          });
         const priceChanged = PRICE_FIELDS.some((k) => patch[k] !== undefined);
         const qtyChanged = patch.quantity !== undefined || patch.supplierFocQuantity !== undefined;
         // Đổi giá kho → bỏ giá nguồn/tỷ giá/đơn vị cũ để lấy theo giá mới; đổi tiền nguồn → suy lại tỷ giá.
@@ -111,8 +131,26 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
           q,
           priceChanged ? await loadPrice(trx, merged.servicePriceId) : undefined,
         );
-        await deps.items.updateItem(trx, itemId, { ...patch, ...pricing });
+        await deps.items.updateItem(trx, itemId, { ...fields, ...pricing });
         return loadQuotationDetail(trx, repos, quotationId);
+      }),
+
+    saveDay: (
+      actorId: number,
+      quotationId: number,
+      input: { dayNumber: number; title: string; description: string | null },
+    ) =>
+      mutate(actorId, quotationId, async (trx) => {
+        if ((await deps.quotations.listCostEstimates(trx, quotationId)).length) {
+          throw new BusinessRuleError('Báo giá đã có dự toán: tạo phiên bản mới thay vì sửa lịch trình.');
+        }
+        return quotationItineraryRepository.saveDay(
+          trx,
+          quotationId,
+          input.dayNumber,
+          input.title,
+          input.description,
+        );
       }),
 
     removeItem: (actorId: number, quotationId: number, itemId: number) =>

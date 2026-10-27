@@ -15,6 +15,15 @@ const LOCKED =
 export function quotationItemRoutes(c: QuotationsController) {
   return [
     defineRoute({
+      method: 'put',
+      path: '/quotations/:id/itinerary/day',
+      summary: 'Lưu hoặc thêm ngày lịch trình của báo giá nháp',
+      permissions: canWrite,
+      request: { ...byId, body: I.SaveQuotationDaySchema },
+      response: detail,
+      handler: c.saveDay,
+    }),
+    defineRoute({
       method: 'post',
       path: '/quotations/:id/items',
       summary: 'Thêm dòng báo giá',

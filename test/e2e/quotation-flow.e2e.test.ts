@@ -36,6 +36,8 @@ describe('E2E: price repository → quotation lifecycle', () => {
   });
 
   it('admin creates a pricing staff user (NHAN_VIEN_GIA) who can log in', async () => {
+    const roles = await asAdmin(api().get('/api/v1/catalog/roles')).expect(200);
+    const departments = await asAdmin(api().get('/api/v1/catalog/departments')).expect(200);
     const res = await asAdmin(api().post('/api/v1/users'))
       .send({
         employeeCode: `NVG-${sfx}`,
@@ -43,7 +45,8 @@ describe('E2E: price repository → quotation lifecycle', () => {
         lastName: 'Trần',
         email: `nvg-${sfx.toLowerCase()}@bbk.local`,
         password: 'Staff@12345',
-        roleCodes: ['NHAN_VIEN_GIA'],
+        roleIds: [roles.body.find((r: { code: string }) => r.code === 'NHAN_VIEN_GIA').id],
+        departmentIds: [departments.body.find((d: { code: string }) => d.code === 'LUU_TRU').id],
       })
       .expect(201);
     s.staffId = res.body.id;
@@ -57,7 +60,7 @@ describe('E2E: price repository → quotation lifecycle', () => {
 
   it('admin creates a market segment', async () => {
     const res = await asAdmin(api().post('/api/v1/catalog/market-segments'))
-      .send({ code: `SEG-${sfx}`, name: 'Đông Á', countries: ['TW'] })
+      .send({ code: `SEG_${sfx}`, name: 'Đông Á', countries: ['TW'] })
       .expect(201);
     s.segmentId = res.body.id;
   });
@@ -208,6 +211,9 @@ describe('E2E: price repository → quotation lifecycle', () => {
       .send({ tourItemId: s.tourItemId, servicePriceId: s.priceId, name: 'Biển Xanh – đêm 1', quantity: 10 })
       .expect(201);
     expect(withItem.body.items[0]).toMatchObject({
+      dayNumber: 1,
+      serviceCategory: 'ACCOMMODATION',
+      supplierId: s.supplierId,
       unit: 'ROOM',
       costUnitPrice: 90,
       unitPrice: 108,
@@ -265,6 +271,17 @@ describe('E2E: price repository → quotation lifecycle', () => {
     expect(v2.body.terms).toHaveLength(1);
 
     const itemId = v2.body.items[0].id;
+    const before = await asAdmin(api().get(`/api/v1/quotations/${s.quotationId}`)).expect(200);
+    const changedDay = await asAdmin(api().put(`/api/v1/quotations/${s.v2Id}/itinerary/day`)).send({
+      dayNumber: 1,
+      title: 'Lịch trình bản sửa',
+      description: 'Ghi chú bản sửa',
+    });
+    expect(changedDay.status, JSON.stringify(changedDay.body)).toBe(200);
+    expect(changedDay.body.itinerary[0].title).toBe('Lịch trình bản sửa');
+    expect(changedDay.body.tourId).not.toBe(before.body.tourId);
+    const unchanged = await asAdmin(api().get(`/api/v1/quotations/${s.quotationId}`)).expect(200);
+    expect(unchanged.body.itinerary).toEqual(before.body.itinerary);
     const opt = await asAdmin(api().post(`/api/v1/quotations/${s.v2Id}/options`))
       .send({ code: 'A', name: 'Phương án 4★', isSelected: true, itemIds: [itemId] })
       .expect(201);
@@ -275,6 +292,62 @@ describe('E2E: price repository → quotation lifecycle', () => {
       itemIds: [itemId],
     });
 
+    const withB = await asAdmin(api().post(`/api/v1/quotations/${s.v2Id}/options`))
+      .send({ code: 'B', name: 'Phương án thay thế', itemIds: [itemId] })
+      .expect(201);
+    const optionIds = withB.body.options.map((o: { id: number }) => o.id);
+    const added = await asAdmin(api().post(`/api/v1/quotations/${s.v2Id}/items`))
+      .send({
+        name: 'Dịch vụ xoá thử',
+        dayNumber: 1,
+        serviceCategory: 'VISA',
+        quantity: 1,
+        unit: 'PAX',
+        priceSource: 'ESTIMATE',
+        sourceUnitPrice: 10,
+        sourceCurrencyCode: 'USD',
+        optionIds,
+      })
+      .expect(201);
+    const temporaryId = added.body.items.find((i: { name: string }) => i.name === 'Dịch vụ xoá thử').id;
+    const moved = await asAdmin(api().patch(`/api/v1/quotations/${s.v2Id}/items/${temporaryId}`))
+      .send({ dayNumber: 2 })
+      .expect(200);
+    expect(moved.body.items.find((i: { id: number }) => i.id === temporaryId)).toMatchObject({
+      dayNumber: 2,
+      serviceCategory: 'VISA',
+    });
+    const removed = await asAdmin(api().delete(`/api/v1/quotations/${s.v2Id}/items/${temporaryId}`)).expect(
+      200,
+    );
+    expect(removed.body.items).toHaveLength(1);
+    expect(removed.body.totalAmount).toBe(1080);
+    for (const option of removed.body.options) expect(option.itemIds).toEqual([itemId]);
+    const repositoryLine = await asAdmin(api().post(`/api/v1/quotations/${s.v2Id}/items`))
+      .send({
+        dayNumber: 1,
+        serviceCategory: 'ACCOMMODATION',
+        servicePriceId: s.priceId,
+        name: 'Giá kho gắn vào ngày',
+        quantity: 1,
+        optionIds,
+      })
+      .expect(201);
+    const rateLine = repositoryLine.body.items.find(
+      (i: { name: string }) => i.name === 'Giá kho gắn vào ngày',
+    );
+    expect(rateLine).toMatchObject({
+      dayNumber: 1,
+      serviceCategory: 'ACCOMMODATION',
+      supplierId: s.supplierId,
+      costUnitPrice: 90,
+    });
+    await asAdmin(api().delete(`/api/v1/quotations/${s.v2Id}/items/${rateLine.id}`)).expect(200);
+    // A foreign quotation id must not remove memberships from the actual owner's quotation.
+    await asAdmin(api().delete(`/api/v1/quotations/${s.quotationId}/items/${itemId}`)).expect(422);
+    const intact = await asAdmin(api().get(`/api/v1/quotations/${s.v2Id}`)).expect(200);
+    for (const option of intact.body.options) expect(option.itemIds).toEqual([itemId]);
+
     const est = await asAdmin(api().post(`/api/v1/quotations/${s.v2Id}/cost-estimates`))
       .send({})
       .expect(201);
@@ -284,6 +357,13 @@ describe('E2E: price repository → quotation lifecycle', () => {
       .send({ isNoShopping: true })
       .expect(422);
     expect(locked.body.message).toMatch(/dự toán/);
+    await asAdmin(api().put(`/api/v1/quotations/${s.v2Id}/itinerary/day`))
+      .send({ dayNumber: 1, title: 'Không được lưu', description: null })
+      .expect(422);
+    await asAdmin(api().delete(`/api/v1/quotations/${s.v2Id}/items/${itemId}`)).expect(422);
+    const retained = await asAdmin(api().get(`/api/v1/quotations/${s.v2Id}`)).expect(200);
+    expect(retained.body.items).toHaveLength(1);
+    for (const option of retained.body.options) expect(option.itemIds).toEqual([itemId]);
   });
 
   it('lists quotations filtered by creator and status', async () => {

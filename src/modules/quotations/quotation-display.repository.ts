@@ -1,0 +1,60 @@
+import { sql } from 'kysely';
+import type { Executor } from '../../db/database.js';
+
+/** Display metadata comes from linked itinerary/resources, never from parsing service names. */
+export const quotationDisplayRepository = {
+  itinerary: (db: Executor, quotationId: number) =>
+    db
+      .selectFrom('tourDay as d')
+      .innerJoin('quotation as q', 'q.tourId', 'd.tourId')
+      .select(['d.dayNumber', 'd.title', 'd.description'])
+      .where('q.id', '=', quotationId)
+      .orderBy('d.dayNumber')
+      .execute(),
+
+  items: (db: Executor, quotationId: number) =>
+    db
+      .selectFrom('quotationItem as qi')
+      .leftJoin('tourItem as ti', 'ti.id', 'qi.tourItemId')
+      .leftJoin('tourDay as td', 'td.id', 'ti.tourDayId')
+      .leftJoin('servicePrice as sp', 'sp.id', 'qi.servicePriceId')
+      .leftJoin('roomType as rt', (j) =>
+        j.onRef('rt.id', '=', sql<number>`coalesce(ti.room_type_id, sp.room_type_id)`),
+      )
+      .leftJoin('hotel as h', 'h.id', 'rt.hotelId')
+      .leftJoin('vehicleRoute as vr', (j) =>
+        j.onRef('vr.id', '=', sql<number>`coalesce(ti.vehicle_route_id, sp.vehicle_route_id)`),
+      )
+      .leftJoin('visaService as vs', (j) =>
+        j.onRef('vs.id', '=', sql<number>`coalesce(ti.visa_service_id, sp.visa_service_id)`),
+      )
+      .leftJoin('menuPackage as mp', (j) =>
+        j.onRef('mp.id', '=', sql<number>`coalesce(ti.menu_package_id, sp.menu_package_id)`),
+      )
+      .leftJoin('restaurant as r', 'r.id', 'mp.restaurantId')
+      .leftJoin('ticketType as tt', (j) =>
+        j.onRef('tt.id', '=', sql<number>`coalesce(ti.ticket_type_id, sp.ticket_type_id)`),
+      )
+      .leftJoin('attraction as a', 'a.id', 'tt.attractionId')
+      .leftJoin('priceContract as pc', 'pc.id', 'sp.priceContractId')
+      .leftJoin('supplier as s', (j) =>
+        j.onRef(
+          's.id',
+          '=',
+          sql<number>`coalesce(h.supplier_id, vr.supplier_id, vs.supplier_id, r.supplier_id, a.supplier_id, pc.supplier_id)`,
+        ),
+      )
+      .select([
+        'qi.id',
+        'td.dayNumber',
+        's.id as supplierId',
+        's.name as supplierName',
+        'sp.validFrom',
+        'sp.validTo',
+        'pc.contractNumber',
+        'pc.validTo as contractValidTo',
+      ])
+      .select(sql<string | null>`coalesce(ti.service_category, s.service_category)`.as('serviceCategory'))
+      .where('qi.quotationId', '=', quotationId)
+      .execute(),
+};

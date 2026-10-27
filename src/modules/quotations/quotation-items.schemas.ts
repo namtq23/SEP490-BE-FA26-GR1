@@ -7,6 +7,14 @@ export const PriceSourceSchema = z.enum(['REPOSITORY', 'ESTIMATE', 'REQUESTED'])
 export const QuotationItemSchema = z
   .object({
     id: z.number().int(),
+    dayNumber: z.number().int().nullable(),
+    serviceCategory: z.string().nullable(),
+    supplierId: z.number().int().nullable(),
+    supplierName: z.string().nullable(),
+    validFrom: z.string().nullable(),
+    validTo: z.string().nullable(),
+    contractNumber: z.string().nullable(),
+    contractValidTo: z.string().nullable(),
     quotationId: z.number().int(),
     tourItemId: z.number().int().nullable(),
     servicePriceId: z.number().int().nullable(),
@@ -36,6 +44,8 @@ export const QuotationItemSchema = z
 
 const qty = () => z.number().min(0);
 export const itemFields = z.object({
+  dayNumber: z.number().int().positive().optional(),
+  serviceCategory: z.enum(['ACCOMMODATION', 'TRANSPORT', 'DINING', 'ATTRACTION', 'VISA']).optional(),
   tourItemId: z.number().int().positive().nullish(),
   servicePriceId: z
     .number()
@@ -93,6 +103,11 @@ export type UpdateItemBody = z.output<typeof UpdateItemBodySchema>;
 export const ItemParamsSchema = z.object({
   id: z.coerce.number().int().positive(),
   itemId: z.coerce.number().int().positive(),
+});
+export const SaveQuotationDaySchema = z.object({
+  dayNumber: z.number().int().positive(),
+  title: z.string().trim().max(200),
+  description: z.string().nullable(),
 });
 export const OptionParamsSchema = z.object({
   id: z.coerce.number().int().positive(),
