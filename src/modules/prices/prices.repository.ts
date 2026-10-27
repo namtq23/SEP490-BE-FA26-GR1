@@ -1,3 +1,4 @@
+import { authRepository } from '../auth/auth.repository.js';
 import { sql, type Insertable, type Updateable } from 'kysely';
 import type { DB, Executor } from '../../db/database.js';
 import { offsetOf } from '../../shared/http/pagination.js';
@@ -37,9 +38,19 @@ export const pricesRepository = {
   },
 
   // ---------------- Kho giá ----------------
-  async searchRepository(db: Executor, q: PriceRepositoryQuery) {
+  async repositoryAccess(db: Executor, userId: number) {
+    const [roles, departments] = await Promise.all([
+      authRepository.listRoles(db, userId),
+      authRepository.listDepartments(db, userId),
+    ]);
+    return { roles: roles.map((r) => r.code), departments: departments.map((d) => d.code) };
+  },
+
+  async searchRepository(db: Executor, q: PriceRepositoryQuery, categories: string[] | null) {
     let base = db
       .selectFrom('vPriceRepository as p')
+      .innerJoin('supplier as sup', 'sup.id', 'p.supplierId')
+      .leftJoin('priceContract as pc', 'pc.id', 'p.priceContractId')
       .leftJoin('roomType as rt', 'rt.id', 'p.roomTypeId')
       .leftJoin('hotel as h', 'h.id', 'rt.hotelId')
       .leftJoin('vehicleRoute as vr', 'vr.id', 'p.vehicleRouteId')
@@ -48,6 +59,19 @@ export const pricesRepository = {
       .leftJoin('restaurant as r', 'r.id', 'mp.restaurantId')
       .leftJoin('ticketType as tt', 'tt.id', 'p.ticketTypeId')
       .leftJoin('attraction as a', 'a.id', 'tt.attractionId');
+    if (categories) base = base.where('p.serviceCategory', 'in', categories);
+    if (q.countryId) base = base.where('sup.countryId', '=', q.countryId);
+    if (q.search)
+      base = base.where((eb) =>
+        eb.or([
+          eb('p.supplierName', 'ilike', `%${q.search}%`),
+          eb(
+            sql<string>`coalesce(h.name || ' – ' || rt.name, vr.name, vs.name, r.name || ' – ' || mp.name, a.name || ' – ' || tt.name)`,
+            'ilike',
+            `%${q.search}%`,
+          ),
+        ]),
+      );
     if (q.serviceCategory) base = base.where('p.serviceCategory', '=', q.serviceCategory);
     if (q.supplierId) base = base.where('p.supplierId', '=', q.supplierId);
     if (q.roomTypeId) base = base.where('p.roomTypeId', '=', q.roomTypeId);
@@ -64,6 +88,7 @@ export const pricesRepository = {
       base
         .selectAll('p')
         .select(serviceName.as('serviceName'))
+        .select(['sup.countryId', 'pc.contractNumber', 'pc.validTo as contractValidTo'])
         .orderBy('p.supplierName')
         .orderBy('p.validFrom')
         .orderBy('p.id')
