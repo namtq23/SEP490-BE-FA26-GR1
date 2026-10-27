@@ -33,6 +33,8 @@ export function createQuotationsController(s: QuotationsService, items: Quotatio
 
     addItem: ({ user, params, body }: ById<typeof I.CreateItemBodySchema>) =>
       items.addItem(user.id, params.id, body),
+    saveDay: ({ user, params, body }: ById<typeof I.SaveQuotationDaySchema>) =>
+      items.saveDay(user.id, params.id, body),
     updateItem: ({ user, params, body }: ByItem<typeof I.UpdateItemBodySchema>) =>
       items.updateItem(user.id, params.id, params.itemId, body),
     removeItem: ({ user, params }: ByItem) => items.removeItem(user.id, params.id, params.itemId),
