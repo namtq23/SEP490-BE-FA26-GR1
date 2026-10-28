@@ -1,20 +1,35 @@
+import type { Logger } from 'pino';
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
 import type { AuthUser } from '../../shared/auth-user.js';
-import { ForbiddenError, NotFoundError, UnauthorizedError } from '../../shared/errors/index.js';
-import type { PasswordHasher, TokenSigner } from '../../shared/security.js';
+import { AppError, ForbiddenError, NotFoundError, UnauthorizedError } from '../../shared/errors/index.js';
+import type { Mailer } from '../../shared/mailer.js';
+import type { PasswordHasher, ResetTokenSigner, TokenSigner } from '../../shared/security.js';
 import type { AuthRepository } from './auth.repository.js';
-import type { LoginBody } from './auth.schemas.js';
+import type { ForgotPasswordBody, LoginBody, ResetPasswordBody } from './auth.schemas.js';
+import { renderPasswordResetEmail } from './forgot-password-email.js';
 
 export interface AuthServiceDeps {
   db: Executor;
   runInTx: TxRunner;
   repo: AuthRepository;
-  passwords: Pick<PasswordHasher, 'compare'>;
+  passwords: Pick<PasswordHasher, 'compare' | 'hash'>;
   tokens: TokenSigner;
+  resetTokens: ResetTokenSigner;
+  mailer: Mailer;
+  logger: Logger;
+  frontendUrl: string;
 }
 
 const INVALID_LOGIN = 'Sai mã nhân viên/email hoặc mật khẩu';
+
+const PASSWORD_RESET_NOT_FOUND = 'Email không tồn tại trong hệ thống';
+const PASSWORD_RESET_SENT = 'Link đặt lại mật khẩu đã được gửi đến email của bạn';
+const PASSWORD_RESET_INVALID = 'Link đặt lại mật khẩu không hợp lệ hoặc đã hết hạn';
+const PASSWORD_RESET_SUCCESS = 'Đặt lại mật khẩu thành công';
+
+const fullName = (u: { firstName: string; middleName: string | null; lastName: string }) =>
+  [u.firstName, u.middleName, u.lastName].filter(Boolean).join(' ');
 
 export function createAuthService(deps: AuthServiceDeps) {
   const { db, runInTx, repo } = deps;
@@ -44,6 +59,39 @@ export function createAuthService(deps: AuthServiceDeps) {
         repo.listPermissionCodes(db, userId),
       ]);
       return { ...profile, roles, departments, permissions };
+    },
+
+    async forgotPassword(input: ForgotPasswordBody) {
+      const email = input.email.trim().toLowerCase();
+      const user = await repo.findByEmail(db, email);
+      if (!user) throw new AppError(404, 'NOT_FOUND', PASSWORD_RESET_NOT_FOUND);
+      const token = deps.resetTokens.sign(user.id);
+      // Gửi email (best-effort): lỗi SMTP không làm hỏng yêu cầu đặt lại mật khẩu.
+      try {
+        await deps.mailer.send({
+          to: user.email,
+          subject: 'Đặt lại mật khẩu BBK Travel',
+          html: renderPasswordResetEmail({
+            fullName: fullName(user),
+            email: user.email,
+            resetUrl: `${deps.frontendUrl.replace(/\/+$/, '')}/reset-password?token=${token}`,
+          }),
+        });
+      } catch (error) {
+        deps.logger.error({ err: error }, 'Gửi email đặt lại mật khẩu thất bại');
+      }
+      return { message: PASSWORD_RESET_SENT };
+    },
+
+    async resetPassword(input: ResetPasswordBody) {
+      const userId = deps.resetTokens.verify(input.token);
+      if (userId === null) throw new AppError(400, 'INVALID_INPUT', PASSWORD_RESET_INVALID);
+      const passwordHash = await deps.passwords.hash(input.newPassword);
+      const updated = await runInTx(userId, (trx) =>
+        repo.updatePasswordHash(trx, userId, passwordHash),
+      );
+      if (!updated) throw new AppError(400, 'INVALID_INPUT', PASSWORD_RESET_INVALID);
+      return { message: PASSWORD_RESET_SUCCESS };
     },
   };
 }
