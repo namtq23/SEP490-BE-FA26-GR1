@@ -1,3 +1,4 @@
+import { repositoryCategories } from './repository-scope.js';
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
 import { NotFoundError } from '../../shared/errors/index.js';
@@ -46,8 +47,10 @@ export function createPricesService(deps: PricesServiceDeps) {
         found(await repo.updateServicePrice(trx, id, { isActive, updatedBy: actorId }), 'giá dịch vụ', id),
       ),
 
-    async searchRepository(query: PriceRepositoryQuery) {
-      const { rows, total } = await repo.searchRepository(db, query);
+    async searchRepository(query: PriceRepositoryQuery, actorId: number) {
+      const access = await repo.repositoryAccess(db, actorId);
+      const categories = repositoryCategories(access);
+      const { rows, total } = await repo.searchRepository(db, query, categories);
       return toPage(rows, total, query);
     },
   };

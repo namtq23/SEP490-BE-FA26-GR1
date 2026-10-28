@@ -10,6 +10,7 @@ import {
   type QuotationRepos,
 } from './quotation-detail.js';
 import type { QuotationVersioningRepository } from './quotation-versioning.repository.js';
+import { cloneQuotationTour } from './quotation-itinerary.repository.js';
 import type { CreateQuotationBody, QuotationListQuery, UpdateQuotationBody } from './quotations.schemas.js';
 
 export interface QuotationsServiceDeps extends QuotationRepos {
@@ -78,8 +79,9 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
         const src = await deps.quotations.findRaw(trx, id);
         if (!src) throw new NotFoundError('báo giá', id);
         const versionNumber = await deps.quotations.nextVersionNumber(trx, src.quotationNumber);
+        const isolated = await cloneQuotationTour(trx, src.tourId, actorId);
         const newId = await deps.quotations.insert(trx, {
-          tourId: src.tourId,
+          tourId: isolated.tourId,
           partnerAgentId: src.partnerAgentId,
           marketSegmentId: src.marketSegmentId,
           createdBy: actorId,
@@ -98,7 +100,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
           validUntil: input.validUntil ?? src.validUntil,
           status: 'DRAFT',
         });
-        await deps.versioning.copyChildren(trx, id, newId);
+        await deps.versioning.copyChildren(trx, id, newId, isolated.mapping);
         return detail(newId, trx);
       }),
 

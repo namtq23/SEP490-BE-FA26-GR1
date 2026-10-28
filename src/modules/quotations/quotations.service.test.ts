@@ -5,6 +5,15 @@ import type { QuotationItemsRepository } from './quotation-items.repository.js';
 import type { QuotationVersioningRepository } from './quotation-versioning.repository.js';
 import type { QuotationsRepository } from './quotations.repository.js';
 import { createQuotationsService, generateQuotationNumber } from './quotations.service.js';
+vi.mock('./quotation-itinerary.repository.js', () => ({
+  cloneQuotationTour: vi.fn().mockResolvedValue({ tourId: 99, mapping: new Map() }),
+}));
+vi.mock('./quotation-display.repository.js', () => ({
+  quotationDisplayRepository: {
+    itinerary: vi.fn().mockResolvedValue([]),
+    items: vi.fn().mockResolvedValue([]),
+  },
+}));
 
 const header = {
   id: 10,
@@ -102,7 +111,7 @@ describe('quotations.service', () => {
       expect.anything(),
       expect.objectContaining({ versionNumber: 3, status: 'DRAFT', createdBy: 42, validUntil: '2026-12-01' }),
     );
-    expect(versioning.copyChildren).toHaveBeenCalledWith(expect.anything(), 10, 11);
+    expect(versioning.copyChildren).toHaveBeenCalledWith(expect.anything(), 10, 11, expect.any(Map));
     expect(tx.actors).toEqual([42]);
   });
 

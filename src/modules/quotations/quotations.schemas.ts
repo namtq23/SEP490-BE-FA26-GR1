@@ -70,6 +70,13 @@ export const DailyTotalSchema = z
   .openapi('QuotationDailyTotal');
 
 export const QuotationDetailSchema = QuotationSchema.extend({
+  itinerary: z.array(
+    z.object({
+      dayNumber: z.number().int(),
+      title: z.string().nullable(),
+      description: z.string().nullable(),
+    }),
+  ),
   items: z.array(QuotationItemSchema),
   options: z.array(OptionWithTotalsSchema),
   dailyTotals: z.array(DailyTotalSchema),

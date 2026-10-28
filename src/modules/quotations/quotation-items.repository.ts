@@ -43,6 +43,19 @@ export const quotationItemsRepository = {
   },
 
   async deleteItem(db: Executor, quotationId: number, itemId: number): Promise<boolean> {
+    // Remove memberships while both parents still exist: guard_quote_child validates them
+    // on DELETE too, so relying on FK cascade after deleting the item rejects valid A/B rows.
+    // The service runs both statements in the same transaction (including deferred checks).
+    await db
+      .deleteFrom('quotationOptionItem')
+      .where('quotationItemId', 'in', (eb) =>
+        eb
+          .selectFrom('quotationItem')
+          .select('id')
+          .where('id', '=', itemId)
+          .where('quotationId', '=', quotationId),
+      )
+      .execute();
     const res = await db
       .deleteFrom('quotationItem')
       .where('id', '=', itemId)

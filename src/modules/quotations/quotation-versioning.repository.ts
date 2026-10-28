@@ -28,15 +28,29 @@ const ITEM_COPY_COLUMNS = [
 /** Sao chép dữ liệu con của báo giá sang phiên bản mới. */
 export const quotationVersioningRepository = {
   /** Chạy trong transaction tạo phiên bản: dòng → phương án → nối dòng ↔ phương án → điều khoản → bậc khách. */
-  async copyChildren(db: Executor, fromId: number, toId: number): Promise<void> {
+  async copyChildren(
+    db: Executor,
+    fromId: number,
+    toId: number,
+    tourItems?: Map<number, number>,
+  ): Promise<void> {
     const target = sql.lit(toId);
+    const tourItemId = tourItems?.size
+      ? sql<number | null>`CASE tour_item_id ${sql.join(
+          [...tourItems].map(([oldId, newId]) => sql`WHEN ${oldId} THEN ${newId}`),
+          sql` `,
+        )} ELSE tour_item_id END`
+      : sql.ref('tourItemId');
     await db
       .insertInto('quotationItem')
       .columns(['quotationId', ...ITEM_COPY_COLUMNS])
       .expression((eb) =>
         eb
           .selectFrom('quotationItem')
-          .select([target.as('quotationId'), ...ITEM_COPY_COLUMNS])
+          .select([
+            target.as('quotationId'),
+            ...ITEM_COPY_COLUMNS.map((c) => (c === 'tourItemId' ? tourItemId.as(c) : sql.ref(c).as(c))),
+          ])
           .where('quotationId', '=', fromId),
       )
       .execute();

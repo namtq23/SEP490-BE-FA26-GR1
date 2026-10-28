@@ -2,6 +2,7 @@ import type { Executor } from '../../db/database.js';
 import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
 import type { QuotationItemsRepository } from './quotation-items.repository.js';
 import type { QuotationsRepository } from './quotations.repository.js';
+import { quotationDisplayRepository } from './quotation-display.repository.js';
 
 export interface QuotationRepos {
   quotations: QuotationsRepository;
@@ -40,6 +41,10 @@ export async function requireEditableQuotation(executor: Executor, repos: Quotat
 /** Header + dòng + phương án (tổng từ v_quotation_option_totals) + tổng theo ngày + bậc khách + điều khoản. */
 export async function loadQuotationDetail(executor: Executor, repos: QuotationRepos, id: number) {
   const header = await requireQuotation(executor, repos, id);
+  const [itinerary, display] = await Promise.all([
+    quotationDisplayRepository.itinerary(executor, id),
+    quotationDisplayRepository.items(executor, id),
+  ]);
   const [items, mapping, optionTotals, dailyTotals, paxTiers, terms] = await Promise.all([
     repos.items.listItems(executor, id),
     repos.items.listOptionItems(executor, id),
@@ -50,8 +55,10 @@ export async function loadQuotationDetail(executor: Executor, repos: QuotationRe
   ]);
   return {
     ...header,
+    itinerary,
     items: items.map((item) => ({
       ...item,
+      ...display.find((d) => d.id === item.id),
       optionIds: mapping.filter((m) => m.quotationItemId === item.id).map((m) => m.quotationOptionId),
     })),
     options: optionTotals.map((o) => ({

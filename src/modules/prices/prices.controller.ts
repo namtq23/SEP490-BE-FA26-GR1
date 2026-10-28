@@ -28,7 +28,10 @@ export function createPricesController(s: PricesService) {
     activateServicePrice: ({ user, params }: HandlerInput<Id, undefined, undefined>) =>
       s.setServicePriceActive(user.id, params.id, true),
 
-    searchRepository: ({ query }: HandlerInput<undefined, typeof S.PriceRepositoryQuerySchema, undefined>) =>
-      s.searchRepository(query),
+    searchRepository: ({
+      query,
+      user,
+    }: HandlerInput<undefined, typeof S.PriceRepositoryQuerySchema, undefined>) =>
+      s.searchRepository(query, user.id),
   };
 }
