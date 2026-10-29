@@ -1177,7 +1177,7 @@ DO $$ DECLARE r RECORD; BEGIN
  END LOOP;
 END $$;
 
-COMMENT ON SCHEMA bbk_travel IS 'BBK Travel ERP báo giá tour. Không có luồng duyệt: Sale toàn quyền, ràng buộc DB + audit_log bảo vệ dữ liệu.';
+COMMENT ON SCHEMA bbk_travel IS 'BBK Travel báo giá tour. Không có luồng duyệt: Sale toàn quyền, ràng buộc DB + audit_log bảo vệ dữ liệu.';
 COMMENT ON COLUMN bbk_travel.service_price.price_contract_id IS 'NULL = giá công bố, không theo hợp đồng.';
 COMMENT ON COLUMN bbk_travel.service_price.market_segment_id IS 'NULL = áp dụng cho mọi phân khúc.';
 COMMENT ON COLUMN bbk_travel.service_price.unit_price IS 'Giá chung theo biểu giá NCC. NET = COALESCE(offer_price, unit_price).';

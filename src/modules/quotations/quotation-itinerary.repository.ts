@@ -1,0 +1,173 @@
+import { randomUUID } from 'node:crypto';
+import type { Executor } from '../../db/database.js';
+import { BusinessRuleError } from '../../shared/errors/index.js';
+
+/** Copy on write: editing a draft must not alter another quotation/version's itinerary. */
+async function privateTour(db: Executor, quotationId: number) {
+  const q = await db
+    .selectFrom('quotation')
+    .selectAll()
+    .where('id', '=', quotationId)
+    .executeTakeFirstOrThrow();
+  const other = await db
+    .selectFrom('quotation')
+    .select('id')
+    .where('tourId', '=', q.tourId)
+    .where('id', '<>', quotationId)
+    .executeTakeFirst();
+  if (!other) return q.tourId;
+  throw new BusinessRuleError(
+    'Lịch trình đang dùng chung với báo giá khác. Hãy tạo bản sửa mới để chỉnh sửa riêng.',
+  );
+}
+
+export async function cloneQuotationTour(db: Executor, tourId: number, actorId: number) {
+  const tour = await db.selectFrom('tour').selectAll().where('id', '=', tourId).executeTakeFirstOrThrow();
+  const copy = await db
+    .insertInto('tour')
+    .values({
+      code: `QUO-V-${randomUUID().slice(0, 8)}`,
+      name: tour.name,
+      durationDays: tour.durationDays,
+      createdBy: actorId,
+    })
+    .returning('id')
+    .executeTakeFirstOrThrow();
+  const days = await db.selectFrom('tourDay').selectAll().where('tourId', '=', tourId).execute();
+  const mapping = new Map<number, number>();
+  for (const day of days) {
+    const added = await db
+      .insertInto('tourDay')
+      .values({ tourId: copy.id, dayNumber: day.dayNumber, title: day.title, description: day.description })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const items = await db.selectFrom('tourItem').selectAll().where('tourDayId', '=', day.id).execute();
+    for (const item of items) {
+      const { id, ...v } = item;
+      const next = await db
+        .insertInto('tourItem')
+        .values({ ...v, tourDayId: added.id })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      mapping.set(id, next.id);
+    }
+  }
+  return { tourId: copy.id, mapping };
+}
+
+export const quotationItineraryRepository = {
+  async saveDay(
+    db: Executor,
+    quotationId: number,
+    dayNumber: number,
+    title: string,
+    description: string | null,
+  ) {
+    const tourId = await privateTour(db, quotationId);
+    const tour = await db
+      .selectFrom('tour')
+      .select('durationDays')
+      .where('id', '=', tourId)
+      .executeTakeFirstOrThrow();
+    if (dayNumber > tour.durationDays) {
+      if (dayNumber !== tour.durationDays + 1) throw new BusinessRuleError('Chỉ thêm được ngày kế tiếp.');
+      await db.updateTable('tour').set({ durationDays: dayNumber }).where('id', '=', tourId).execute();
+      const q = await db
+        .selectFrom('quotation')
+        .select('startDate')
+        .where('id', '=', quotationId)
+        .executeTakeFirstOrThrow();
+      const end = new Date(`${q.startDate}T00:00:00Z`);
+      end.setUTCDate(end.getUTCDate() + dayNumber - 1);
+      await db
+        .updateTable('quotation')
+        .set({ endDate: end.toISOString().slice(0, 10) })
+        .where('id', '=', quotationId)
+        .execute();
+    }
+    await db
+      .insertInto('tourDay')
+      .values({ tourId, dayNumber, title, description })
+      .onConflict((oc) => oc.columns(['tourId', 'dayNumber']).doUpdateSet({ title, description }))
+      .execute();
+  },
+  async linkItem(
+    db: Executor,
+    quotationId: number,
+    input: {
+      dayNumber: number;
+      serviceCategory?: string;
+      name: string;
+      quantity: number;
+      unit?: string;
+      sourceItemId?: number;
+      servicePriceId?: number | null;
+    },
+  ) {
+    const tourId = await privateTour(db, quotationId);
+    let day = await db
+      .selectFrom('tourDay')
+      .select('id')
+      .where('tourId', '=', tourId)
+      .where('dayNumber', '=', input.dayNumber)
+      .executeTakeFirst();
+    if (!day) {
+      const tour = await db
+        .selectFrom('tour')
+        .select('durationDays')
+        .where('id', '=', tourId)
+        .executeTakeFirstOrThrow();
+      if (input.dayNumber > tour.durationDays)
+        throw new BusinessRuleError('Ngày nằm ngoài lịch trình. Hãy thêm ngày trước.');
+      day = await db
+        .insertInto('tourDay')
+        .values({ tourId, dayNumber: input.dayNumber })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+    }
+    const current = input.sourceItemId
+      ? await db
+          .selectFrom('quotationItem as qi')
+          .leftJoin('tourItem as ti', 'ti.id', 'qi.tourItemId')
+          .selectAll('ti')
+          .where('qi.id', '=', input.sourceItemId)
+          .where('qi.quotationId', '=', quotationId)
+          .executeTakeFirst()
+      : undefined;
+    const price = input.servicePriceId
+      ? await db
+          .selectFrom('servicePrice')
+          .selectAll()
+          .where('id', '=', input.servicePriceId)
+          .executeTakeFirst()
+      : undefined;
+    const resource = price ?? current;
+    const category = input.serviceCategory ?? current?.serviceCategory;
+    if (!category) throw new BusinessRuleError('Cần chọn loại dịch vụ.');
+    const max = await db
+      .selectFrom('tourItem')
+      .select((eb) => eb.fn.max('itemOrder').as('n'))
+      .where('tourDayId', '=', day.id)
+      .executeTakeFirst();
+    const row = await db
+      .insertInto('tourItem')
+      .values({
+        tourDayId: day.id,
+        itemOrder: (max?.n ?? 0) + 1,
+        description: input.name,
+        quantity: input.quantity,
+        unit: input.unit ?? current?.unit,
+        serviceCategory: category,
+        servicePriceId: input.servicePriceId ?? current?.servicePriceId,
+        roomTypeId: resource?.roomTypeId,
+        vehicleRouteId: resource?.vehicleRouteId,
+        vehicleTypeId: resource?.vehicleTypeId,
+        visaServiceId: resource?.visaServiceId,
+        menuPackageId: resource?.menuPackageId,
+        ticketTypeId: resource?.ticketTypeId,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    return row.id;
+  },
+};

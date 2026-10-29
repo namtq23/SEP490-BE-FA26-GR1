@@ -1,8 +1,8 @@
 {
-  "name": "erp-travel-api",
+  "name": "bbk-travel-api",
   "version": "0.1.0",
   "private": true,
-  "description": "BBK Travel ERP – backend API (Express 5 + TypeScript + Kysely)",
+  "description": "BBK Travel – backend API (Express 5 + TypeScript + Kysely)",
   "type": "module",
   "engines": {
     "node": ">=22.12.0"

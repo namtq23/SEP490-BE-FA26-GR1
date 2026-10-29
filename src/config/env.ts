@@ -47,7 +47,7 @@ const envSchema = z.object({
   PHOTON_URL: z.url().default('https://photon.komoot.io'),
   NOMINATIM_URL: z.url().default('https://nominatim.openstreetmap.org'),
   /** Nominatim yêu cầu User-Agent nhận diện ứng dụng (+ email liên hệ nếu có). */
-  GEO_USER_AGENT: z.string().default('BBK-Travel-ERP/0.1 (bbk-travel-api)'),
+  GEO_USER_AGENT: z.string().default('BBK-Travel/0.1 (bbk-travel-api)'),
   NOMINATIM_EMAIL: z.string().optional(),
 });
 

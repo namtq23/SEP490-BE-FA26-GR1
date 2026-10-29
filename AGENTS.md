@@ -1,6 +1,6 @@
-# Hướng dẫn cho AI agent (Claude Code, Codex, Cursor…) — erp-travel-api
+# Hướng dẫn cho AI agent (Claude Code, Codex, Cursor…) — bbk-travel-api
 
-Repo backend BBK Travel ERP: Express 5 + TypeScript (ESM) + Kysely + PostgreSQL 16. Trả lời người dùng bằng tiếng Việt; tên biến/hàm bằng tiếng Anh.
+Repo backend BBK Travel: Express 5 + TypeScript (ESM) + Kysely + PostgreSQL 16. Trả lời người dùng bằng tiếng Việt; tên biến/hàm bằng tiếng Anh.
 
 ## Khi được giao một task (vd "làm BE-QUO-07")
 
