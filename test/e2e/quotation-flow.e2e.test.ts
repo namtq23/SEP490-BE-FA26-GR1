@@ -24,7 +24,15 @@ describe('E2E: price repository → quotation lifecycle', () => {
   });
 
   afterAll(async () => {
-    await ctx?.database.close();
+    try {
+      // Confirmed quotation history must remain, but its test segment must not pollute live matrices.
+      if (ctx && adminToken && s.segmentId)
+        await asAdmin(api().patch(`/api/v1/catalog/market-segments/${s.segmentId}/status`))
+          .send({ disabled: true })
+          .expect(200);
+    } finally {
+      await ctx?.database.close();
+    }
   });
 
   it('logs in the dev admin and returns roles + permissions on /auth/me', async () => {
