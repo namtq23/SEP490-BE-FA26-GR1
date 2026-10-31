@@ -49,6 +49,7 @@ export const pricesRepository = {
   async searchRepository(db: Executor, q: PriceRepositoryQuery, categories: string[] | null) {
     let base = db
       .selectFrom('vPriceRepository as p')
+      .leftJoin('marketSegment as ms', 'ms.id', 'p.marketSegmentId')
       .innerJoin('supplier as sup', 'sup.id', 'p.supplierId')
       .leftJoin('priceContract as pc', 'pc.id', 'p.priceContractId')
       .leftJoin('roomType as rt', 'rt.id', 'p.roomTypeId')
@@ -59,6 +60,18 @@ export const pricesRepository = {
       .leftJoin('restaurant as r', 'r.id', 'mp.restaurantId')
       .leftJoin('ticketType as tt', 'tt.id', 'p.ticketTypeId')
       .leftJoin('attraction as a', 'a.id', 'tt.attractionId');
+    base = base.where((eb) => eb.or([eb('p.marketSegmentId', 'is', null), eb('ms.disabled', '=', false)]));
+    // Cảnh điểm dùng giá công khai/mua trực tiếp; bảng HĐ thử cũ chỉ giữ cho lịch sử.
+    base = base.where((eb) =>
+      eb.or([
+        eb('p.serviceCategory', '!=', 'ATTRACTION'),
+        eb.and([
+          eb('p.priceContractId', 'is', null),
+          eb('p.marketSegmentId', 'is', null),
+          eb('p.seasonId', 'is', null),
+        ]),
+      ]),
+    );
     if (categories) base = base.where('p.serviceCategory', 'in', categories);
     if (q.countryId) base = base.where('sup.countryId', '=', q.countryId);
     if (q.search)
