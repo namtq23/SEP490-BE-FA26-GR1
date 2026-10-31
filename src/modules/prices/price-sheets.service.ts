@@ -3,7 +3,12 @@ import type { TxRunner } from '../../db/transaction.js';
 import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/errors/index.js';
 import { toPage } from '../../shared/http/pagination.js';
 import { omit } from '../../shared/object.js';
-import { serviceTypeOfCategory, type PriceSheetsRepository } from './price-sheets.repository.js';
+import { validateTicketPatches } from './ticket-sheet-validation.js';
+import {
+  serviceTypeOfCategory,
+  type PriceSheetsRepository,
+  type PriceSheetServiceType,
+} from './price-sheets.repository.js';
 import type {
   CreatePriceSheetBody,
   PriceSheetListQuery,
@@ -68,7 +73,10 @@ const today = () => new Date().toISOString().slice(0, 10);
 export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
   const { db, runInTx, repo } = deps;
 
-  async function progressOf(executor: Executor, sheet: { serviceType: string; supplierId: number; id: number }) {
+  async function progressOf(
+    executor: Executor,
+    sheet: { serviceType: string; supplierId: number; id: number },
+  ) {
     const [items, segments, cells] = await Promise.all([
       repo.countServiceItems(executor, sheet.serviceType as never, sheet.supplierId),
       repo.listSegments(executor),
@@ -88,7 +96,10 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
     );
   }
 
-  async function detailOf(executor: Executor, row: NonNullable<Awaited<ReturnType<typeof repo.findPriceSheetDetail>>>) {
+  async function detailOf(
+    executor: Executor,
+    row: NonNullable<Awaited<ReturnType<typeof repo.findPriceSheetDetail>>>,
+  ) {
     const [items, segments, cells, history, previous] = await Promise.all([
       repo.listServiceItems(executor, row.serviceType as never, row.supplierId),
       repo.listSegments(executor),
@@ -128,8 +139,11 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
   }
 
   return {
-    async listPriceSheets(query: PriceSheetListQuery) {
-      const { rows, total } = await repo.listPriceSheets(db, query);
+    async listPriceSheets(query: PriceSheetListQuery, allowedTypes: PriceSheetServiceType[] | null = null) {
+      const { rows, total } =
+        allowedTypes === null
+          ? await repo.listPriceSheets(db, query)
+          : await repo.listPriceSheetsForTypes(db, query, allowedTypes);
       const segments = await repo.listSegments(db);
       const pairKey = (r: { serviceType: string; supplierId: number }) => `${r.serviceType}:${r.supplierId}`;
       const pairs = new Map(rows.map((r) => [pairKey(r), r]));
@@ -169,6 +183,9 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
           throw new BusinessRuleError('Hợp đồng không thuộc nhà cung cấp này');
         if (contract.validTo < today())
           throw new BusinessRuleError('Hợp đồng đã hết hạn — không tạo được bảng giá');
+        const season = found(await repo.findSeasonRange(trx, input.seasonId), 'mùa', input.seasonId);
+        if (contract.validFrom > season.endDate || contract.validTo < season.startDate)
+          throw new BusinessRuleError('Hợp đồng và mùa không có khoảng hiệu lực giao nhau.');
 
         // Phụ lục offer: bảng giá gắn vào phụ lục của chính HĐ nguyên tắc, không tạo HĐ mới (BE-PRC-29).
         const addendumId = input.addendumId ?? null;
@@ -214,7 +231,10 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
           version: 1,
           status: 'DRAFT',
           createdBy: actorId,
+          documentUrl: input.documentUrl ?? null,
         });
+        if (input.contractDocumentUrl !== undefined)
+          await repo.updateContractDocument(trx, input.contractId, input.contractDocumentUrl);
         await repo.insertHistory(trx, { priceSheetId: sheet.id, action: 'created', actorId });
         return sheet;
       }),
@@ -224,8 +244,11 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
       runInTx(actorId, async (trx) => {
         const sheet = found(await repo.findPriceSheet(trx, id), 'bảng giá', id);
         if (!EDITABLE_STATUSES.includes(sheet.status)) throw new ConflictError('Bảng giá đang khoá');
+        const { contractDocumentUrl, ...sheetBody } = body;
+        if (contractDocumentUrl !== undefined)
+          await repo.updateContractDocument(trx, sheet.priceContractId, contractDocumentUrl);
         return found(
-          await repo.updatePriceSheet(trx, id, { ...body, updatedAt: new Date() }),
+          await repo.updatePriceSheet(trx, id, { ...sheetBody, updatedAt: new Date() }),
           'bảng giá',
           id,
         );
@@ -246,10 +269,10 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
           );
           if (source.supplierId !== sheet.supplierId)
             throw new BusinessRuleError('Chỉ sao chép được bảng giá của cùng nhà cung cấp');
-          if (source.id === sheet.id)
-            throw new BusinessRuleError('Không sao chép từ chính bảng giá này');
+          if (source.id === sheet.id) throw new BusinessRuleError('Không sao chép từ chính bảng giá này');
         }
 
+        if (sheet.serviceType === 'attraction') await validateTicketPatches(trx, sheet, body.patches, repo);
         for (const patch of body.patches) {
           await repo.upsertCell(trx, id, sheet.serviceType as never, patch);
         }
@@ -282,6 +305,17 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
         // HĐ đang đàm phán: giá chưa chốt nên bảng giá chỉ được lưu nháp.
         if (contract.negotiating)
           throw new BusinessRuleError('Hợp đồng đang đàm phán — bảng giá chỉ lưu nháp');
+
+        if (sheet.serviceType === 'attraction') {
+          const cells = await repo.listCells(trx, id);
+          await validateTicketPatches(
+            trx,
+            sheet,
+            cells.map((c) => ({ ...c, serviceItemId: c.ticketTypeId ?? 0 })),
+            repo,
+            true,
+          );
+        }
 
         const progress = await progressOf(trx, sheet);
         if (progress.total === 0) throw new BusinessRuleError('Chưa có mục dịch vụ nào');

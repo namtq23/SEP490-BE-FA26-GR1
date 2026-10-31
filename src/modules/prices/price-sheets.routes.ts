@@ -6,6 +6,7 @@ import { Permission } from '../../shared/permissions.js';
 import { createPriceSheetsController } from './price-sheets.controller.js';
 import { priceSheetsRepository } from './price-sheets.repository.js';
 import * as S from './price-sheets.schemas.js';
+import { createSheetAccess } from './sheet-access.js';
 import { createPriceSheetsService } from './price-sheets.service.js';
 
 const canRead = [Permission.PriceSheetView, Permission.PriceSheetManage, Permission.PriceSheetApprove];
@@ -16,6 +17,7 @@ const byId = { params: IdParamSchema };
 export function priceSheetRoutes(ctx: Pick<AppContext, 'db' | 'runInTx'>) {
   const c = createPriceSheetsController(
     createPriceSheetsService({ db: ctx.db, runInTx: ctx.runInTx, repo: priceSheetsRepository }),
+    createSheetAccess(ctx.db),
   );
   return [
     defineRoute({

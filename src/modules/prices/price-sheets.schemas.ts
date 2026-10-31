@@ -5,6 +5,15 @@ import { PaginationQuerySchema, paginatedSchema } from '../../shared/http/pagina
 const id = () => z.number().int().positive();
 const money = () => z.number().min(0).nullable();
 const dateTime = () => z.string().openapi({ format: 'date-time' });
+const documentUrl = () =>
+  z
+    .string()
+    .trim()
+    .url()
+    .or(z.literal(''))
+    .nullable()
+    .transform((v) => v || null)
+    .optional();
 
 export const PriceSheetServiceTypeSchema = z
   .enum(['hotel', 'vehicle', 'restaurant', 'attraction', 'visa'])
@@ -104,6 +113,8 @@ export const CreatePriceSheetBodySchema = z
     /** Nhập giá cho một phụ lục offer của HĐ nguyên tắc; bỏ trống = bảng giá của chính HĐ. */
     addendumId: id().nullish(),
     seasonId: id(),
+    documentUrl: documentUrl(),
+    contractDocumentUrl: documentUrl(),
   })
   .openapi('CreatePriceSheetBody');
 export type CreatePriceSheetBody = z.output<typeof CreatePriceSheetBodySchema>;
@@ -111,13 +122,8 @@ export type CreatePriceSheetBody = z.output<typeof CreatePriceSheetBodySchema>;
 /** Chỉ sửa được phần đầu trang của bảng giá; chuỗi rỗng = bỏ file đã gắn. */
 export const UpdatePriceSheetBodySchema = z
   .object({
-    documentUrl: z
-      .string()
-      .trim()
-      .url()
-      .or(z.literal(''))
-      .nullish()
-      .transform((v) => (v ? v : null)),
+    documentUrl: documentUrl(),
+    contractDocumentUrl: documentUrl(),
   })
   .openapi('UpdatePriceSheetBody');
 export type UpdatePriceSheetBody = z.output<typeof UpdatePriceSheetBodySchema>;

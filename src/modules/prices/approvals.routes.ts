@@ -9,6 +9,7 @@ import * as S from './approvals.schemas.js';
 import { createApprovalsService } from './approvals.service.js';
 import { priceSheetsRepository } from './price-sheets.repository.js';
 import { PriceSheetSchema } from './price-sheets.schemas.js';
+import { createSheetAccess } from './sheet-access.js';
 
 const canApprove = [Permission.PriceSheetApprove];
 const byId = { params: IdParamSchema };
@@ -22,6 +23,7 @@ export function approvalRoutes(ctx: Pick<AppContext, 'db' | 'runInTx'>) {
       repo: approvalsRepository,
       priceSheetsRepo: priceSheetsRepository,
     }),
+    createSheetAccess(ctx.db),
   );
   return [
     defineRoute({

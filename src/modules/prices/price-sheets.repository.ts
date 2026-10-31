@@ -2,7 +2,11 @@ import { sql, type Insertable, type Updateable } from 'kysely';
 import type { DB, Executor } from '../../db/database.js';
 import { offsetOf } from '../../shared/http/pagination.js';
 import { compact, hasKeys } from '../../shared/object.js';
-import type { PriceSheetCellPatch, PriceSheetListQuery, PriceSheetServiceTypeSchema } from './price-sheets.schemas.js';
+import type {
+  PriceSheetCellPatch,
+  PriceSheetListQuery,
+  PriceSheetServiceTypeSchema,
+} from './price-sheets.schemas.js';
 import type { z } from '../../docs/zod.js';
 
 export type PriceSheetServiceType = z.output<typeof PriceSheetServiceTypeSchema>;
@@ -51,6 +55,8 @@ export const serviceTypeOfCategory = (category: string): PriceSheetServiceType =
   })[category] as PriceSheetServiceType;
 
 export const priceSheetsRepository = {
+  updateContractDocument: (db: Executor, contractId: number, documentUrl: string | null) =>
+    db.updateTable('priceContract').set({ documentUrl }).where('id', '=', contractId).execute(),
   findPriceSheet: (db: Executor, id: number) =>
     db.selectFrom('priceSheet').selectAll().where('id', '=', id).executeTakeFirst(),
 
@@ -101,51 +107,9 @@ export const priceSheetsRepository = {
       .where('ps.id', '=', id)
       .executeTakeFirst(),
 
-  async listPriceSheets(db: Executor, q: PriceSheetListQuery) {
-    const status = effectiveStatusOf('ps');
-    let base = db
-      .selectFrom('priceSheet as ps')
-      .innerJoin('supplier as sup', 'sup.id', 'ps.supplierId')
-      .innerJoin('priceContract as pc', 'pc.id', 'ps.priceContractId')
-      .leftJoin('contractAddendum as ad', 'ad.id', 'ps.contractAddendumId')
-      .innerJoin('season as se', 'se.id', 'ps.seasonId');
-    if (q.serviceType) base = base.where('ps.serviceType', '=', q.serviceType);
-    if (q.seasonId) base = base.where('ps.seasonId', '=', q.seasonId);
-    if (q.supplierId) base = base.where('ps.supplierId', '=', q.supplierId);
-    if (q.search) base = base.where('sup.name', 'ilike', `%${q.search}%`);
-    if (q.status) base = base.where(status, '=', q.status);
-
-    const [rows, count] = await Promise.all([
-      base
-        .selectAll('ps')
-        .select([
-          status.as('effectiveStatus'),
-          'sup.code as supplierCode',
-          'sup.name as supplierName',
-          'sup.countryId as supplierCountryId',
-          'pc.contractNumber as contractCode',
-          contractStatusOf('pc').as('contractStatus'),
-          'ad.addendumNumber',
-          'ad.version as addendumVersion',
-          'se.name as seasonName',
-        ])
-        .select((eb) =>
-          eb
-            .selectFrom('priceSheetCell as c')
-            .whereRef('c.priceSheetId', '=', 'ps.id')
-            .where((w) => w.or([w('c.offerPrice', '>', 0), w('c.commonPrice', '>', 0)]))
-            .select(eb.fn.countAll<number>().as('n'))
-            .as('filled'),
-        )
-        .orderBy('ps.updatedAt', 'desc')
-        .orderBy('ps.id', 'desc')
-        .limit(q.pageSize)
-        .offset(offsetOf(q))
-        .execute(),
-      base.select((eb) => eb.fn.countAll<number>().as('total')).executeTakeFirstOrThrow(),
-    ]);
-    return { rows: rows.map((r) => ({ ...r, filled: n(r.filled) })), total: n(count.total) };
-  },
+  listPriceSheets: (db: Executor, q: PriceSheetListQuery) => listSheets(db, q),
+  listPriceSheetsForTypes: (db: Executor, q: PriceSheetListQuery, types: PriceSheetServiceType[]) =>
+    listSheets(db, q, types),
 
   insertPriceSheet: (db: Executor, v: Insertable<DB['priceSheet']>) =>
     db.insertInto('priceSheet').values(v).returningAll().executeTakeFirstOrThrow(),
@@ -169,7 +133,8 @@ export const priceSheetsRepository = {
 
   // ---------------- Mục dịch vụ của NCC (không có cột active/sortOrder/code thật — BE tự suy ra) ----------------
   async countServiceItems(db: Executor, serviceType: PriceSheetServiceType, supplierId: number) {
-    const row = await priceSheetsRepository.itemsBase(db, serviceType, supplierId)
+    const row = await priceSheetsRepository
+      .itemsBase(db, serviceType, supplierId)
       .select((eb) => eb.fn.countAll<number>().as('n'))
       .executeTakeFirstOrThrow();
     return n(row.n);
@@ -251,7 +216,13 @@ export const priceSheetsRepository = {
   },
 
   listSegments: (db: Executor) =>
-    db.selectFrom('marketSegment').select(['id', 'code', 'name', 'sortOrder']).orderBy('sortOrder').orderBy('id').execute(),
+    db
+      .selectFrom('marketSegment')
+      .where('disabled', '=', false)
+      .select(['id', 'code', 'name', 'sortOrder'])
+      .orderBy('sortOrder')
+      .orderBy('id')
+      .execute(),
 
   /** Tên người liên quan (tạo/gửi/duyệt/trả, lịch sử) — không cần quyền user.admin. */
   findUserNames: (db: Executor, ids: number[]) =>
@@ -265,9 +236,20 @@ export const priceSheetsRepository = {
 
   // ---------------- Ô giá ----------------
   listCells: (db: Executor, priceSheetId: number) =>
-    db.selectFrom('priceSheetCell').selectAll().where('priceSheetId', '=', priceSheetId).execute(),
+    db
+      .selectFrom('priceSheetCell as c')
+      .innerJoin('marketSegment as ms', 'ms.id', 'c.marketSegmentId')
+      .where('ms.disabled', '=', false)
+      .selectAll('c')
+      .where('c.priceSheetId', '=', priceSheetId)
+      .execute(),
 
-  async upsertCell(trx: Executor, priceSheetId: number, serviceType: PriceSheetServiceType, patch: PriceSheetCellPatch) {
+  async upsertCell(
+    trx: Executor,
+    priceSheetId: number,
+    serviceType: PriceSheetServiceType,
+    patch: PriceSheetCellPatch,
+  ) {
     const refCol = refColumnOf(serviceType);
     const refValue = patch.serviceItemId;
 
@@ -394,6 +376,8 @@ export const priceSheetsRepository = {
       .select((eb) =>
         eb
           .selectFrom('priceSheetCell as c')
+          .innerJoin('marketSegment as segment', 'segment.id', 'c.marketSegmentId')
+          .where('segment.disabled', '=', false)
           .whereRef('c.priceSheetId', '=', 'ps.id')
           .select(eb.fn.countAll<number>().as('n'))
           .as('cellCount'),
@@ -444,9 +428,10 @@ export const priceSheetsRepository = {
       .select(effectiveStatusOf('ps').as('effectiveStatus'))
       .where('ps.priceContractId', '=', contractId)
       .where('ps.seasonId', '=', seasonId);
-    q = addendumId === null
-      ? q.where('ps.contractAddendumId', 'is', null)
-      : q.where('ps.contractAddendumId', '=', addendumId);
+    q =
+      addendumId === null
+        ? q.where('ps.contractAddendumId', 'is', null)
+        : q.where('ps.contractAddendumId', '=', addendumId);
     const rows = await q.execute();
     return rows.find((r) => r.effectiveStatus !== 'EXPIRED');
   },
@@ -476,6 +461,8 @@ export const priceSheetsRepository = {
       .select((eb) =>
         eb
           .selectFrom('priceSheetCell as c')
+          .innerJoin('marketSegment as segment', 'segment.id', 'c.marketSegmentId')
+          .where('segment.disabled', '=', false)
           .whereRef('c.priceSheetId', '=', 'ps.id')
           .select(eb.fn.countAll<number>().as('n'))
           .as('cellCount'),
@@ -489,3 +476,53 @@ export const priceSheetsRepository = {
 };
 
 export type PriceSheetsRepository = typeof priceSheetsRepository;
+
+async function listSheets(db: Executor, q: PriceSheetListQuery, types?: PriceSheetServiceType[]) {
+  const status = effectiveStatusOf('ps');
+  let base = db
+    .selectFrom('priceSheet as ps')
+    .innerJoin('supplier as sup', 'sup.id', 'ps.supplierId')
+    .innerJoin('priceContract as pc', 'pc.id', 'ps.priceContractId')
+    .leftJoin('contractAddendum as ad', 'ad.id', 'ps.contractAddendumId')
+    .innerJoin('season as se', 'se.id', 'ps.seasonId');
+  if (types)
+    base = types.length ? base.where('ps.serviceType', 'in', types) : base.where(sql<boolean>`false`);
+  if (q.serviceType) base = base.where('ps.serviceType', '=', q.serviceType);
+  if (q.seasonId) base = base.where('ps.seasonId', '=', q.seasonId);
+  if (q.supplierId) base = base.where('ps.supplierId', '=', q.supplierId);
+  if (q.search) base = base.where('sup.name', 'ilike', `%${q.search}%`);
+  if (q.status) base = base.where(status, '=', q.status);
+
+  const [rows, count] = await Promise.all([
+    base
+      .selectAll('ps')
+      .select([
+        status.as('effectiveStatus'),
+        'sup.code as supplierCode',
+        'sup.name as supplierName',
+        'sup.countryId as supplierCountryId',
+        'pc.contractNumber as contractCode',
+        contractStatusOf('pc').as('contractStatus'),
+        'ad.addendumNumber',
+        'ad.version as addendumVersion',
+        'se.name as seasonName',
+      ])
+      .select((eb) =>
+        eb
+          .selectFrom('priceSheetCell as c')
+          .innerJoin('marketSegment as segment', 'segment.id', 'c.marketSegmentId')
+          .where('segment.disabled', '=', false)
+          .whereRef('c.priceSheetId', '=', 'ps.id')
+          .where((w) => w.or([w('c.offerPrice', '>', 0), w('c.commonPrice', '>', 0)]))
+          .select(eb.fn.countAll<number>().as('n'))
+          .as('filled'),
+      )
+      .orderBy('ps.updatedAt', 'desc')
+      .orderBy('ps.id', 'desc')
+      .limit(q.pageSize)
+      .offset(offsetOf(q))
+      .execute(),
+    base.select((eb) => eb.fn.countAll<number>().as('total')).executeTakeFirstOrThrow(),
+  ]);
+  return { rows: rows.map((r) => ({ ...r, filled: n(r.filled) })), total: n(count.total) };
+}

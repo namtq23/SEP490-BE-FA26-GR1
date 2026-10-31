@@ -1,4 +1,5 @@
 import type { Executor } from '../../db/database.js';
+import { validateTicketPatches } from './ticket-sheet-validation.js';
 import type { TxRunner } from '../../db/transaction.js';
 import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/errors/index.js';
 import { omit } from '../../shared/object.js';
@@ -21,7 +22,12 @@ const found = <T>(row: T | undefined, entity: string, id: number): T => {
 /** So lệch giá > 20% so với mùa trước, hoặc giá riêng BBK cao hơn giá chung (xem conflicts.ts phía FE). */
 const CONFLICT_THRESHOLD_PCT = 20;
 
-type Cell = { serviceItemId: number | null; marketSegmentId: number; offerPrice: number | null; commonPrice: number | null };
+type Cell = {
+  serviceItemId: number | null;
+  marketSegmentId: number;
+  offerPrice: number | null;
+  commonPrice: number | null;
+};
 
 function netPrice(cell: Cell | undefined): number | null {
   if (!cell) return null;
@@ -78,7 +84,10 @@ export function createApprovalsService(deps: ApprovalsServiceDeps) {
       const counts = new Map<string, number>();
       await Promise.all(
         [...pairs.values()].map(async (r) => {
-          counts.set(pairKey(r), await priceSheetsRepo.countServiceItems(db, r.serviceType as never, r.supplierId));
+          counts.set(
+            pairKey(r),
+            await priceSheetsRepo.countServiceItems(db, r.serviceType as never, r.supplierId),
+          );
         }),
       );
 
@@ -122,13 +131,28 @@ export function createApprovalsService(deps: ApprovalsServiceDeps) {
           'mùa',
           sheet.seasonId,
         );
+        if (sheet.serviceType === 'attraction') {
+          const cells = await priceSheetsRepo.listCells(trx, id);
+          await validateTicketPatches(
+            trx,
+            sheet,
+            cells.map((c) => ({ ...c, serviceItemId: c.ticketTypeId ?? 0 })),
+            priceSheetsRepo,
+            true,
+          );
+        }
         const from = contract.validFrom > season.startDate ? contract.validFrom : season.startDate;
         const to = contract.validTo < season.endDate ? contract.validTo : season.endDate;
         if (from > to) throw new BusinessRuleError('Hợp đồng và mùa không có khoảng hiệu lực giao nhau');
         if (input.effectiveFrom < from || input.effectiveTo > to || input.effectiveTo < input.effectiveFrom)
           throw new BusinessRuleError(`Hiệu lực phải nằm trong ${from} – ${to}`);
 
-        const others = await priceSheetsRepo.otherApprovedSheets(trx, sheet.priceContractId, sheet.seasonId, id);
+        const others = await priceSheetsRepo.otherApprovedSheets(
+          trx,
+          sheet.priceContractId,
+          sheet.seasonId,
+          id,
+        );
         for (const o of others) {
           await priceSheetsRepo.updatePriceSheet(trx, o.id, { status: 'EXPIRED' });
           await priceSheetsRepo.insertHistory(trx, { priceSheetId: o.id, action: 'expired', actorId });

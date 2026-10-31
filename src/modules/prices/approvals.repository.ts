@@ -30,6 +30,8 @@ export const approvalsRepository = {
       .select((eb) =>
         eb
           .selectFrom('priceSheetCell as c')
+          .innerJoin('marketSegment as segment', 'segment.id', 'c.marketSegmentId')
+          .where('segment.disabled', '=', false)
           .whereRef('c.priceSheetId', '=', 'ps.id')
           .where((w) => w.or([w('c.offerPrice', '>', 0), w('c.commonPrice', '>', 0)]))
           .select(eb.fn.countAll<number>().as('n'))
