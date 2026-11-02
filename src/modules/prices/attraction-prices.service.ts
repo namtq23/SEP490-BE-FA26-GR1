@@ -4,6 +4,7 @@ import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/er
 import { attractionPricesRepository as repo } from './attraction-prices.repository.js';
 import { pricesRepository } from './prices.repository.js';
 import type { SaveAttractionPriceInput } from './attraction-prices.schemas.js';
+import { validateAttractionContext } from './attraction-price-context.js';
 
 export function createAttractionPricesService(db: Executor, runInTx: TxRunner) {
   function requireAttraction(supplier: { serviceCategory: string } | undefined) {
@@ -24,16 +25,30 @@ export function createAttractionPricesService(db: Executor, runInTx: TxRunner) {
         const ticket = await repo.ticket(trx, input.ticketTypeId);
         if (!ticket || ticket.supplierId !== input.supplierId)
           throw new BusinessRuleError('Loại vé không thuộc NCC này.');
+        const old = input.previousPriceId
+          ? await pricesRepository.findServicePrice(trx, input.previousPriceId)
+          : undefined;
+        const priceContractId =
+          input.priceContractId === undefined ? (old?.priceContractId ?? null) : input.priceContractId;
+        const seasonId = input.seasonId === undefined ? (old?.seasonId ?? null) : input.seasonId;
+        await validateAttractionContext(trx, { ...input, priceContractId, seasonId });
+        // Explicit all-year mode uses a calendar year. Older clients/rows may retain their saved interval.
+        if (
+          input.seasonId === null &&
+          (input.validFrom.slice(0, 4) !== input.validTo.slice(0, 4) ||
+            !input.validFrom.endsWith('-01-01') ||
+            !input.validTo.endsWith('-12-31')) &&
+          !(old?.seasonId == null && old?.validFrom === input.validFrom && old?.validTo === input.validTo)
+        )
+          throw new BusinessRuleError('Quanh năm có hiệu lực từ 01/01 đến 31/12 của năm đã chọn.');
         if (input.previousPriceId) {
-          const old = await pricesRepository.findServicePrice(trx, input.previousPriceId);
           if (
             !old ||
             old.ticketTypeId !== input.ticketTypeId ||
-            old.priceContractId != null ||
             old.marketSegmentId != null ||
-            old.seasonId != null
+            old.contractAddendumId != null
           )
-            throw new BusinessRuleError('Giá thay thế phải là giá trực tiếp của đúng loại vé.');
+            throw new BusinessRuleError('Giá thay thế phải là giá vé áp mọi thị trường của đúng loại vé.');
           if (!old.isActive)
             throw new ConflictError('Giá đã được thay đổi hoặc ngừng dùng. Tải lại trước khi sửa.');
           if (old.currencyCode !== 'VND')
@@ -44,10 +59,10 @@ export function createAttractionPricesService(db: Executor, runInTx: TxRunner) {
         return pricesRepository.insertServicePrice(trx, {
           ticketTypeId: input.ticketTypeId,
           unitPrice: input.unitPrice,
-          priceContractId: null,
+          priceContractId,
           contractAddendumId: null,
           marketSegmentId: null,
-          seasonId: null,
+          seasonId,
           currencyCode: 'VND',
           pricingUnit: 'PERSON',
           validFrom: input.validFrom,

@@ -61,15 +61,11 @@ export const pricesRepository = {
       .leftJoin('ticketType as tt', 'tt.id', 'p.ticketTypeId')
       .leftJoin('attraction as a', 'a.id', 'tt.attractionId');
     base = base.where((eb) => eb.or([eb('p.marketSegmentId', 'is', null), eb('ms.disabled', '=', false)]));
-    // Cảnh điểm dùng giá công khai/mua trực tiếp; bảng HĐ thử cũ chỉ giữ cho lịch sử.
+    // Cảnh điểm áp mọi thị trường, có thể gắn HĐ/mùa; ô ma trận thị trường cũ giữ cho lịch sử.
     base = base.where((eb) =>
       eb.or([
         eb('p.serviceCategory', '!=', 'ATTRACTION'),
-        eb.and([
-          eb('p.priceContractId', 'is', null),
-          eb('p.marketSegmentId', 'is', null),
-          eb('p.seasonId', 'is', null),
-        ]),
+        eb.and([eb('p.marketSegmentId', 'is', null), eb('p.contractAddendumId', 'is', null)]),
       ]),
     );
     if (categories) base = base.where('p.serviceCategory', 'in', categories);

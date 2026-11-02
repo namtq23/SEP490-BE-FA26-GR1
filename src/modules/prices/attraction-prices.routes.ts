@@ -4,12 +4,31 @@ import { Permission } from '../../shared/permissions.js';
 import { ServicePriceSchema } from './prices.schemas.js';
 import { createSheetAccess } from './sheet-access.js';
 import { createAttractionPricesService } from './attraction-prices.service.js';
-import { AttractionPriceQuery, AttractionPrices, SaveAttractionPrice } from './attraction-prices.schemas.js';
+import {
+  AttractionPriceQuery,
+  AttractionPrices,
+  SaveAttractionPrice,
+  AttractionPriceContextQuery,
+  AttractionPriceRulesSchema,
+} from './attraction-prices.schemas.js';
+import { attractionPriceRules } from './attraction-price-rules.service.js';
 
 export function attractionPriceRoutes(ctx: Pick<AppContext, 'db' | 'runInTx'>) {
   const service = createAttractionPricesService(ctx.db, ctx.runInTx);
   const access = createSheetAccess(ctx.db);
   return [
+    defineRoute({
+      method: 'get',
+      path: '/prices/attraction-prices/rules',
+      summary: 'Quy tắc phù hợp với NCC cảnh điểm và mùa/hiệu lực đang nhập',
+      permissions: [Permission.RuleView, Permission.RuleManage],
+      request: { query: AttractionPriceContextQuery },
+      response: { status: 200, schema: AttractionPriceRulesSchema },
+      handler: async ({ user, query }) => {
+        await access.supplier(user.id, query.supplierId);
+        return attractionPriceRules(ctx.db, query);
+      },
+    }),
     defineRoute({
       method: 'get',
       path: '/prices/attraction-prices',

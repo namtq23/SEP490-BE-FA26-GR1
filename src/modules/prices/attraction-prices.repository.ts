@@ -1,6 +1,6 @@
 import type { Executor } from '../../db/database.js';
 
-/** Giá vé mua trực tiếp/công khai: không hợp đồng, không mùa/phân khúc. */
+/** Giá vé áp mọi thị trường, hợp đồng/mùa là tùy chọn. */
 export const attractionPricesRepository = {
   lockSupplier: (db: Executor, id: number) =>
     db
@@ -10,7 +10,31 @@ export const attractionPricesRepository = {
       .forUpdate()
       .executeTakeFirst(),
   supplier: (db: Executor, id: number) =>
-    db.selectFrom('supplier').select(['id', 'serviceCategory']).where('id', '=', id).executeTakeFirst(),
+    db
+      .selectFrom('supplier')
+      .select(['id', 'serviceCategory', 'countryId'])
+      .where('id', '=', id)
+      .executeTakeFirst(),
+  contract: (db: Executor, id: number) =>
+    db
+      .selectFrom('priceContract')
+      .select(['id', 'supplierId', 'validFrom', 'validTo', 'negotiating'])
+      .where('id', '=', id)
+      .executeTakeFirst(),
+  season: (db: Executor, id: number) =>
+    db
+      .selectFrom('season')
+      .select(['id', 'startDate', 'endDate', 'disabled'])
+      .where('id', '=', id)
+      .executeTakeFirst(),
+  overlappingSeasons: (db: Executor, from: string, to: string) =>
+    db
+      .selectFrom('season')
+      .select('id')
+      .where('disabled', '=', false)
+      .where('startDate', '<=', to)
+      .where('endDate', '>=', from)
+      .execute(),
   ticket: (db: Executor, id: number) =>
     db
       .selectFrom('ticketType as t')
@@ -24,9 +48,8 @@ export const attractionPricesRepository = {
       .innerJoin('ticketType as t', 't.id', 'p.ticketTypeId')
       .innerJoin('attraction as a', 'a.id', 't.attractionId')
       .where('a.supplierId', '=', supplierId)
-      .where('p.priceContractId', 'is', null)
       .where('p.marketSegmentId', 'is', null)
-      .where('p.seasonId', 'is', null)
+      .where('p.contractAddendumId', 'is', null)
       .selectAll('p')
       .orderBy('p.isActive', 'desc')
       .orderBy('p.validFrom', 'desc')
