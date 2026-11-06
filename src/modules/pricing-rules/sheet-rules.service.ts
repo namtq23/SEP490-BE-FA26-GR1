@@ -40,7 +40,8 @@ export function createSheetRulesService({ db, repo, rules }: SheetRulesServiceDe
         supplierId: sheet.supplierId,
         starTierIds,
         seasonId: sheet.seasonId,
-        regionId: sheet.countryId,
+        // Bảng giá xe khớp theo vùng miền của NCC; các dịch vụ khác theo khu vực/quốc gia.
+        regionId: sheet.serviceType === 'vehicle' ? sheet.vehicleRegionId : sheet.countryId,
         segmentIds,
       };
       const [rows, conditions] = await Promise.all([

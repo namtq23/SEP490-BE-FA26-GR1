@@ -97,7 +97,7 @@ export const pricesRepository = {
       base
         .selectAll('p')
         .select(serviceName.as('serviceName'))
-        .select(['sup.countryId', 'pc.contractNumber', 'pc.validTo as contractValidTo'])
+        .select(['sup.countryId', 'sup.vehicleRegionId', 'pc.contractNumber', 'pc.validTo as contractValidTo'])
         .orderBy('p.supplierName')
         .orderBy('p.validFrom')
         .orderBy('p.id')

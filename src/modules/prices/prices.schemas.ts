@@ -133,6 +133,11 @@ export type PriceRepositoryQuery = z.output<typeof PriceRepositoryQuerySchema>;
 
 export const PriceRepositoryRowSchema = ServicePriceSchema.extend({
   countryId: z.number().int().nullable(),
+  vehicleRegionId: z
+    .number()
+    .int()
+    .nullable()
+    .openapi({ description: 'Vùng miền NCC (chỉ dịch vụ vận chuyển)' }),
   contractNumber: z.string().nullable(),
   contractValidTo: date().nullable(),
   supplierId: z.number().int(),

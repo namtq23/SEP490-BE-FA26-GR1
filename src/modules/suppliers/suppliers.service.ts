@@ -53,6 +53,15 @@ export function createSuppliersService(deps: SuppliersServiceDeps) {
     ]);
   }
 
+  /** Vùng miền (NCC vận chuyển) phải có trong danh mục — báo theo trường vehicleRegionId. */
+  async function assertVehicleRegion(executor: Executor, vehicleRegionId: number | null | undefined) {
+    if (vehicleRegionId === undefined || vehicleRegionId === null) return;
+    if (await repo.vehicleRegionExists(executor, vehicleRegionId)) return;
+    throw new BusinessRuleError('Vùng miền không có trong danh mục', [
+      { location: 'body', path: 'vehicleRegionId', message: 'Vùng miền không có trong danh mục' },
+    ]);
+  }
+
   async function setStatus(actorId: number, id: number, status: 'ACTIVE' | 'INACTIVE') {
     return runInTx(actorId, async (trx) => {
       const row = await repo.update(trx, id, { status });
@@ -80,6 +89,7 @@ export function createSuppliersService(deps: SuppliersServiceDeps) {
       return runInTx(actorId, async (trx) => {
         await assertCodeFree(trx, input.code);
         await assertCountry(trx, input.countryId);
+        await assertVehicleRegion(trx, input.vehicleRegionId);
         const supplier = (await repo.findById(trx, (await repo.insert(trx, input)).id))!;
         const rows = await repo.insertContacts(
           trx,
@@ -93,6 +103,7 @@ export function createSuppliersService(deps: SuppliersServiceDeps) {
       runInTx(actorId, async (trx) => {
         await assertCodeFree(trx, input.code, id);
         await assertCountry(trx, input.countryId);
+        await assertVehicleRegion(trx, input.vehicleRegionId);
         if (!(await repo.update(trx, id, input))) throw new NotFoundError('nhà cung cấp', id);
         return (await repo.findById(trx, id))!;
       }),

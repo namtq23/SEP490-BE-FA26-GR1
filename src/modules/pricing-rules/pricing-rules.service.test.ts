@@ -63,6 +63,7 @@ function setup(overrides: Partial<Record<keyof PricingRulesRepository, unknown>>
       .fn()
       .mockResolvedValue({ id: 3, name: 'KS Phố Cổ', serviceCategory: 'ACCOMMODATION' }),
     existingCatalogIds: vi.fn(async (_db: unknown, _a: string, ids: number[]) => ids),
+    existingVehicleRegionIds: vi.fn(async (_db: unknown, ids: number[]) => ids),
     ...overrides,
   } as unknown as PricingRulesRepository;
   const tx = fakeTxRunner();
@@ -165,6 +166,53 @@ describe('pricingRules.service', () => {
     const ex = ExceptionBodySchema.parse({ ...body(), supplierId: 9 });
     await expect(service.create(4, ex)).rejects.toThrow(BusinessRuleError);
     expect(repo.insertRule).not.toHaveBeenCalled();
+  });
+
+  it('accepts a transport supplier when serviceCategory includes TRANSPORT', async () => {
+    const { service, repo } = setup({
+      findRule: vi.fn().mockResolvedValue({ ...row, supplierId: 9 }),
+      supplierCategory: vi.fn().mockResolvedValue({ id: 9, name: 'Xe Hùng', serviceCategory: 'TRANSPORT' }),
+    });
+    const ex = ExceptionBodySchema.parse({
+      ...body(),
+      serviceCategories: ['TRANSPORT'],
+      supplierId: 9,
+      conditions: [{ attribute: 'region', operator: 'in', values: ['101'] }],
+    });
+    await expect(service.create(4, ex)).resolves.toBeDefined();
+    expect(repo.insertRule).toHaveBeenCalled();
+  });
+
+  it('requires general TRANSPORT rules to pick exactly one vehicle region', async () => {
+    const { service, repo } = setup();
+    await expect(service.create(4, body({ serviceCategories: ['TRANSPORT'] }))).rejects.toThrow(
+      'Quy tắc xe phải chọn đúng một vùng miền: Miền Bắc, Miền Trung hoặc Miền Nam',
+    );
+    const twoRegions = body({
+      serviceCategories: ['TRANSPORT'],
+      conditions: [{ attribute: 'region', operator: 'in', values: ['101', '102'] }],
+    });
+    await expect(service.create(4, twoRegions)).rejects.toThrow('Quy tắc xe phải chọn đúng một vùng miền');
+    expect(repo.insertRule).not.toHaveBeenCalled();
+  });
+
+  it('checks TRANSPORT region ids against the vehicle region catalog', async () => {
+    const { service, repo } = setup({
+      existingVehicleRegionIds: vi.fn().mockResolvedValue([101]),
+    });
+    const valid = body({
+      serviceCategories: ['TRANSPORT'],
+      conditions: [{ attribute: 'region', operator: 'in', values: ['101'] }],
+    });
+    await expect(service.create(4, valid)).resolves.toBeDefined();
+    expect(repo.existingVehicleRegionIds).toHaveBeenCalledWith(expect.anything(), [101]);
+    expect(repo.existingCatalogIds).not.toHaveBeenCalled();
+
+    const unknown = body({
+      serviceCategories: ['TRANSPORT'],
+      conditions: [{ attribute: 'region', operator: 'in', values: ['999'] }],
+    });
+    await expect(service.create(4, unknown)).rejects.toThrow('Vùng miền không tồn tại: 999');
   });
 
   it('rejects catalog ids that do not exist', async () => {

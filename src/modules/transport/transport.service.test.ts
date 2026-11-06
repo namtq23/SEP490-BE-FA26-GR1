@@ -14,6 +14,12 @@ const route = {
   standardHours: 1,
 };
 
+const vehicleType = {
+  id: 1,
+  name: 'Xe 16 chỗ Ford Transit',
+  seatCapacity: 16,
+};
+
 function setup(
   serviceCategory = 'TRANSPORT',
   overrides: Partial<Record<keyof TransportRepository, unknown>> = {},
@@ -29,6 +35,10 @@ function setup(
       .fn()
       .mockResolvedValue([{ id: 2, name: '16 chỗ', seatCapacity: 16, activePriceCount: '2' }]),
     usage: vi.fn().mockResolvedValue({ servicePriceCount: 0, tourItemCount: 0, tourGroupServiceCount: 0 }),
+    listVehicleTypes: vi.fn().mockResolvedValue([vehicleType]),
+    findVehicleType: vi.fn().mockResolvedValue(vehicleType),
+    insertVehicleType: vi.fn().mockResolvedValue(vehicleType),
+    updateVehicleType: vi.fn().mockResolvedValue(vehicleType),
     ...overrides,
   } as unknown as TransportRepository;
   const suppliers = { findById: vi.fn().mockResolvedValue({ id: 3, code: 'XE-1', serviceCategory }) };
@@ -94,5 +104,32 @@ describe('transport.service', () => {
       details: { servicePriceCount: 2 },
     });
     expect(repo.delete).not.toHaveBeenCalled();
+  });
+
+  it('lists vehicle types', async () => {
+    const { service, repo } = setup();
+    const res = await service.listVehicleTypes();
+    expect(res).toEqual([vehicleType]);
+    expect(repo.listVehicleTypes).toHaveBeenCalled();
+  });
+
+  it('creates a vehicle type in an audited transaction', async () => {
+    const { service, repo, tx } = setup();
+    await service.createVehicleType(9, { name: 'Xe 29 chỗ', seatCapacity: 29 });
+    expect(repo.insertVehicleType).toHaveBeenCalledWith(expect.anything(), {
+      name: 'Xe 29 chỗ',
+      seatCapacity: 29,
+    });
+    expect(tx.actors).toEqual([9]);
+  });
+
+  it('updates a vehicle type or throws 404', async () => {
+    const { service, repo, tx } = setup();
+    await service.updateVehicleType(9, 1, { seatCapacity: 45 });
+    expect(repo.updateVehicleType).toHaveBeenCalledWith(expect.anything(), 1, { seatCapacity: 45 });
+    expect(tx.actors).toEqual([9]);
+
+    const notFoundSetup = setup('TRANSPORT', { updateVehicleType: vi.fn().mockResolvedValue(undefined) });
+    await expect(notFoundSetup.service.updateVehicleType(9, 999, { name: 'X' })).rejects.toThrow(NotFoundError);
   });
 });

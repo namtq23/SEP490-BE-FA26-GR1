@@ -80,6 +80,32 @@ export const transportModule: AppModule = {
         response: { status: 204 },
         handler: c.deleteRoute,
       }),
+      defineRoute({
+        method: 'get',
+        path: '/vehicle-types',
+        summary: 'Danh sách loại xe (sắp theo số chỗ)',
+        permissions: canRead,
+        response: { status: 200, schema: z.array(S.VehicleTypeSchema) },
+        handler: c.listVehicleTypes,
+      }),
+      defineRoute({
+        method: 'post',
+        path: '/vehicle-types',
+        summary: 'Thêm loại xe',
+        permissions: canWrite,
+        request: { body: S.CreateVehicleTypeBodySchema },
+        response: { status: 201, schema: S.VehicleTypeSchema },
+        handler: c.createVehicleType,
+      }),
+      defineRoute({
+        method: 'patch',
+        path: '/vehicle-types/:id',
+        summary: 'Sửa loại xe',
+        permissions: canWrite,
+        request: { ...byId, body: S.UpdateVehicleTypeBodySchema },
+        response: { status: 200, schema: S.VehicleTypeSchema },
+        handler: c.updateVehicleType,
+      }),
     ];
   },
 };

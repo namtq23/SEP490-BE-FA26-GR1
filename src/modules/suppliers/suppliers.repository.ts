@@ -6,7 +6,10 @@ import type { SupplierListQuery } from './suppliers.schemas.js';
 
 export const suppliersRepository = {
   async list(db: Executor, q: SupplierListQuery) {
-    let base = db.selectFrom('supplier').leftJoin('country', 'country.id', 'supplier.countryId');
+    let base = db
+      .selectFrom('supplier')
+      .leftJoin('country', 'country.id', 'supplier.countryId')
+      .leftJoin('vehicleRegion', 'vehicleRegion.id', 'supplier.vehicleRegionId');
     if (q.serviceCategory) base = base.where('supplier.serviceCategory', '=', q.serviceCategory);
     if (q.status) base = base.where('supplier.status', '=', q.status);
     if (q.countryId) base = base.where('supplier.countryId', '=', q.countryId);
@@ -23,7 +26,11 @@ export const suppliersRepository = {
     const [rows, count] = await Promise.all([
       base
         .selectAll('supplier')
-        .select(['country.code as countryCode', 'country.name as countryName'])
+        .select([
+          'country.code as countryCode',
+          'country.name as countryName',
+          'vehicleRegion.name as vehicleRegionName',
+        ])
         .orderBy('supplier.name')
         .orderBy('supplier.id')
         .limit(q.pageSize)
@@ -34,18 +41,26 @@ export const suppliersRepository = {
     return { rows, total: count.total };
   },
 
-  /** NCC kèm mã/tên khu vực (quốc gia). */
+  /** NCC kèm mã/tên khu vực (quốc gia) và vùng miền (nếu có). */
   findById: (db: Executor, id: number) =>
     db
       .selectFrom('supplier')
       .leftJoin('country', 'country.id', 'supplier.countryId')
+      .leftJoin('vehicleRegion', 'vehicleRegion.id', 'supplier.vehicleRegionId')
       .selectAll('supplier')
-      .select(['country.code as countryCode', 'country.name as countryName'])
+      .select([
+        'country.code as countryCode',
+        'country.name as countryName',
+        'vehicleRegion.name as vehicleRegionName',
+      ])
       .where('supplier.id', '=', id)
       .executeTakeFirst(),
 
   countryExists: async (db: Executor, id: number) =>
     !!(await db.selectFrom('country').select('id').where('id', '=', id).executeTakeFirst()),
+
+  vehicleRegionExists: async (db: Executor, id: number) =>
+    !!(await db.selectFrom('vehicleRegion').select('id').where('id', '=', id).executeTakeFirst()),
 
   /** NCC khác đang dùng mã này (bỏ qua `exceptId` khi sửa). */
   findIdByCode(db: Executor, code: string, exceptId?: number) {

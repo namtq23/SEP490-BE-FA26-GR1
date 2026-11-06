@@ -182,6 +182,9 @@ export function createCatalogService(deps: CatalogServiceDeps) {
     // ---- Khu vực (quốc gia) ----
     listRegions: () => repo.listRegions(db),
 
+    // ---- Vùng miền (vận chuyển) ----
+    listVehicleRegions: () => repo.listVehicleRegions(db),
+
     // ---- Mức dùng (chặn xoá) ----
     getUsage: async () => {
       const [seasons, segments, tiers] = await Promise.all([

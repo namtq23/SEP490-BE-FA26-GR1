@@ -33,6 +33,8 @@ const CATALOG_LABEL: Record<CatalogAttribute, string> = {
   star_tier: 'Hạng sao',
   region: 'Khu vực',
 };
+const VEHICLE_REGION_MESSAGE =
+  'Quy tắc xe phải chọn đúng một vùng miền: Miền Bắc, Miền Trung hoặc Miền Nam';
 
 const toCondition = (c: ConditionRow): RuleDto['conditions'][number] => ({
   attribute: c.attribute as RuleDto['conditions'][number]['attribute'],
@@ -124,12 +126,32 @@ export function createPricingRulesService(deps: PricingRulesServiceDeps) {
       if (!body.serviceCategories.includes(supplier.serviceCategory as RuleBody['serviceCategories'][number]))
         throw new BusinessRuleError(`${supplier.name} không thuộc loại dịch vụ của quy tắc`);
     }
+    // Quy tắc chỉ cho vận chuyển dùng vùng miền (Miền Bắc/Trung/Nam) thay cho khu vực/quốc gia.
+    // Quy tắc chung phải chọn đúng một vùng; ngoại lệ NCC được bỏ trống vì vùng đã cố định theo NCC.
+    const transportOnly =
+      body.serviceCategories.length === 1 && body.serviceCategories[0] === 'TRANSPORT';
+    if (transportOnly && !('supplierId' in body)) {
+      const regions = body.conditions.filter((c) => c.attribute === 'region');
+      if (regions.length !== 1 || (regions[0]?.values?.length ?? 0) !== 1)
+        throw new BusinessRuleError(VEHICLE_REGION_MESSAGE, [
+          { location: 'body', path: 'conditions', message: VEHICLE_REGION_MESSAGE },
+        ]);
+    }
     for (const c of body.conditions) {
       if (!CATALOG_ATTRIBUTES.has(c.attribute) || !c.values) continue;
-      const attribute = c.attribute as CatalogAttribute;
       const ids = c.values.map(Number);
       if (ids.some((n) => !Number.isInteger(n) || n <= 0))
-        throw new BusinessRuleError(`${CATALOG_LABEL[attribute]}: id không hợp lệ`);
+        throw new BusinessRuleError(
+          `${c.attribute === 'region' && transportOnly ? 'Vùng miền' : CATALOG_LABEL[c.attribute as CatalogAttribute]}: id không hợp lệ`,
+        );
+      if (c.attribute === 'region' && transportOnly) {
+        const found = new Set(await repo.existingVehicleRegionIds(executor, ids));
+        const missing = ids.filter((n) => !found.has(n));
+        if (missing.length > 0)
+          throw new BusinessRuleError(`Vùng miền không tồn tại: ${missing.join(', ')}`);
+        continue;
+      }
+      const attribute = c.attribute as CatalogAttribute;
       const found = new Set(await repo.existingCatalogIds(executor, attribute, ids));
       const missing = ids.filter((n) => !found.has(n));
       if (missing.length > 0)

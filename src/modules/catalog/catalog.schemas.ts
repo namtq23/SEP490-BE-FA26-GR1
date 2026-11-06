@@ -151,6 +151,11 @@ export const RegionSchema = z
   .object({ id: z.number().int(), code: z.string(), name: z.string() })
   .openapi('Region');
 
+// ---- Vùng miền (vận chuyển) ----
+export const VehicleRegionSchema = z
+  .object({ id: z.number().int(), code: z.string(), name: z.string() })
+  .openapi('VehicleRegion');
+
 // ---- Mức dùng (chặn xoá khi đã liên kết) ----
 export const CatalogUsageSchema = z
   .object({

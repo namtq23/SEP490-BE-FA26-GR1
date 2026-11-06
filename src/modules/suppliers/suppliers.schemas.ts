@@ -21,6 +21,13 @@ export const SupplierSchema = z
       .openapi({ description: 'Khu vực (quốc gia); NCC cũ có thể chưa có' }),
     countryCode: z.string().nullable().optional().openapi({ example: 'VN' }),
     countryName: z.string().nullable().optional().openapi({ example: 'Việt Nam' }),
+    vehicleRegionId: z
+      .number()
+      .int()
+      .nullable()
+      .optional()
+      .openapi({ description: 'Vùng miền (NCC vận chuyển); có thể chưa chọn' }),
+    vehicleRegionName: z.string().nullable().optional().openapi({ example: 'Miền Bắc' }),
   })
   .openapi('Supplier');
 
@@ -102,6 +109,12 @@ const SupplierFieldsSchema = z.object({
     .int()
     .positive()
     .openapi({ description: 'Khu vực (quốc gia) — GET /catalog/countries' }),
+  vehicleRegionId: z
+    .number()
+    .int()
+    .positive()
+    .nullish()
+    .openapi({ description: 'Vùng miền cho NCC vận chuyển — GET /catalog/vehicle-regions' }),
 });
 
 export const CreateSupplierBodySchema = SupplierFieldsSchema.extend({

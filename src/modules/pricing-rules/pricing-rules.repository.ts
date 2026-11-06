@@ -85,6 +85,11 @@ export const pricingRulesRepository = {
     const rows = await db.selectFrom(CATALOG_TABLE[attribute]).select('id').where('id', 'in', ids).execute();
     return rows.map((r) => r.id);
   },
+  /** Quy tắc vận chuyển dùng vùng miền (Miền Bắc/Trung/Nam) thay cho khu vực/quốc gia. */
+  existingVehicleRegionIds: async (db: Executor, ids: number[]) => {
+    const rows = await db.selectFrom('vehicleRegion').select('id').where('id', 'in', ids).execute();
+    return rows.map((r) => r.id);
+  },
 };
 
 export type PricingRulesRepository = typeof pricingRulesRepository;
