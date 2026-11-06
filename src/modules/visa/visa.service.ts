@@ -39,6 +39,11 @@ export function createVisaService(deps: VisaServiceDeps) {
       throw new BusinessRuleError(`Loại visa #${visaTypeId} không tồn tại`, { visaTypeId });
   }
 
+  async function requireCountry(executor: Executor, countryId: number | null | undefined) {
+    if (countryId != null && !(await repo.countryExists(executor, countryId)))
+      throw new BusinessRuleError(`Quốc gia #${countryId} không tồn tại`, { countryId });
+  }
+
   return {
     listVisaTypes: () => repo.listVisaTypes(db),
 
@@ -51,6 +56,7 @@ export function createVisaService(deps: VisaServiceDeps) {
       runInTx(actorId, async (trx) => {
         await requireVisaSupplier(trx, supplierId);
         await requireVisaType(trx, input.visaTypeId);
+        await requireCountry(trx, input.countryId);
         const { id } = await repo.insert(trx, { ...input, supplierId });
         return requireService(trx, id);
       }),
@@ -80,6 +86,7 @@ export function createVisaService(deps: VisaServiceDeps) {
       runInTx(actorId, async (trx) => {
         await requireService(trx, id);
         await requireVisaType(trx, input.visaTypeId);
+        await requireCountry(trx, input.countryId);
         await repo.update(trx, id, input);
         return requireService(trx, id);
       }),

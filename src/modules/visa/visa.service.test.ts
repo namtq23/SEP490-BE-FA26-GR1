@@ -16,6 +16,11 @@ const service = {
   visaTypeName: 'E-visa',
   name: 'E-visa 30 ngày',
   country: 'VN',
+  countryId: 1,
+  countryName: 'Việt Nam',
+  airportCode: 'SGN',
+  serviceTier: 'FAST_TRACK',
+  processNotes: null,
   serviceLevel: null,
   serviceLocation: null,
   processingDays: 3,
@@ -56,6 +61,15 @@ describe('visa.service', () => {
       supplierId: 3,
     });
     expect(tx.actors).toEqual([7]);
+  });
+
+  it('422 for an unknown country', async () => {
+    const { service: s, repo } = setup('VISA', { countryExists: vi.fn().mockResolvedValue(false) });
+    await expect(s.createService(7, 3, { visaTypeId: 2, name: 'X', countryId: 99 })).rejects.toMatchObject({
+      statusCode: 422,
+      details: { countryId: 99 },
+    });
+    expect(repo.insert).not.toHaveBeenCalled();
   });
 
   it('422 for an unknown visa type (not a 409 FK error)', async () => {

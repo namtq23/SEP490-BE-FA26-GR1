@@ -8,6 +8,7 @@ import { createVisaController } from './visa.controller.js';
 import { visaRepository } from './visa.repository.js';
 import * as S from './visa.schemas.js';
 import { createVisaService } from './visa.service.js';
+import { visaExemptionRoutes } from './visa-exemptions.routes.js';
 
 const canRead = [Permission.SupplierView, Permission.SupplierManage];
 const canWrite = [Permission.SupplierManage];
@@ -88,6 +89,7 @@ export const visaModule: AppModule = {
         response: { status: 204 },
         handler: c.deleteService,
       }),
+      ...visaExemptionRoutes(ctx),
     ];
   },
 };

@@ -14,18 +14,29 @@ const SERVICE_COLUMNS = [
   'vt.name as visaTypeName',
   'v.name',
   'v.country',
+  'v.countryId',
+  'c.name as countryName',
+  'v.airportCode',
+  'v.serviceTier',
+  'v.processNotes',
   'v.serviceLevel',
   'v.serviceLocation',
   'v.processingDays',
 ] as const;
 
 const services = (db: Executor) =>
-  db.selectFrom('visaService as v').innerJoin('visaType as vt', 'vt.id', 'v.visaTypeId');
+  db
+    .selectFrom('visaService as v')
+    .innerJoin('visaType as vt', 'vt.id', 'v.visaTypeId')
+    .leftJoin('country as c', 'c.id', 'v.countryId');
 
 export const visaRepository = {
   /** Danh mục loại visa (chỉ đọc — CRUD thuộc BE-CAT-41). */
   listVisaTypes: (db: Executor) =>
     db.selectFrom('visaType').select(['id', 'code', 'name', 'description']).orderBy('name').execute(),
+
+  countryExists: async (db: Executor, id: number) =>
+    !!(await db.selectFrom('country').select('id').where('id', '=', id).executeTakeFirst()),
 
   visaTypeExists: async (db: Executor, id: number) =>
     !!(await db.selectFrom('visaType').select('id').where('id', '=', id).executeTakeFirst()),
@@ -43,6 +54,9 @@ export const visaRepository = {
     if (q.supplierId) base = base.where('v.supplierId', '=', q.supplierId);
     if (q.visaTypeId) base = base.where('v.visaTypeId', '=', q.visaTypeId);
     if (q.country) base = base.where('v.country', 'ilike', `%${q.country}%`);
+    if (q.countryId) base = base.where('v.countryId', '=', q.countryId);
+    if (q.airportCode) base = base.where('v.airportCode', 'ilike', q.airportCode);
+    if (q.serviceTier) base = base.where('v.serviceTier', '=', q.serviceTier);
     if (q.search) base = base.where('v.name', 'ilike', `%${q.search}%`);
     if (q.supplierStatus) base = base.where('s.status', '=', q.supplierStatus);
     const [rows, count] = await Promise.all([

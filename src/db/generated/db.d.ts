@@ -697,13 +697,29 @@ export interface VisaRecord {
   visaServiceId: number | null;
 }
 
+export interface VisaExemption {
+  administrativeAreaId: number;
+  countryId: number;
+  createdAt: Generated<Timestamp>;
+  disabled: Generated<boolean>;
+  documentType: string;
+  id: Generated<number>;
+  maxStayDays: number | null;
+  nationalityCountryId: number;
+  note: string | null;
+}
+
 export interface VisaService {
+  airportCode: string | null;
   country: string | null;
+  countryId: number | null;
   id: Generated<number>;
   name: string;
+  processNotes: string | null;
   processingDays: number | null;
   serviceLevel: string | null;
   serviceLocation: string | null;
+  serviceTier: string | null;
   supplierCategory: Generated<string>;
   supplierId: number;
   visaTypeId: number;
@@ -823,6 +839,7 @@ export interface DB {
   vehicleRoute: VehicleRoute;
   vehicleType: VehicleType;
   visaRecord: VisaRecord;
+  visaExemption: VisaExemption;
   visaService: VisaService;
   visaType: VisaType;
   vPriceRepository: VPriceRepository;
