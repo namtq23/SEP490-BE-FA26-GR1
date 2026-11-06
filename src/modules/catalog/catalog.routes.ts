@@ -8,6 +8,7 @@ import { catalogRepository } from './catalog.repository.js';
 import * as S from './catalog.schemas.js';
 import { createCatalogService } from './catalog.service.js';
 import { contractKindRoutes } from './contract-kinds.routes.js';
+import { visaTypeRoutes } from './visa-types.routes.js';
 import { countryRoutes } from './countries.routes.js';
 
 const canRead = [Permission.CatalogView, Permission.CatalogManage, Permission.UserAdmin];
@@ -250,6 +251,7 @@ export const catalogModule: AppModule = {
         handler: c.getUsage,
       }),
       ...contractKindRoutes(ctx),
+      ...visaTypeRoutes(ctx),
       ...countryRoutes(ctx),
     ];
   },
