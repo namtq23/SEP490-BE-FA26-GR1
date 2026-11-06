@@ -7,15 +7,21 @@ import { attractionPricesRepository as repo } from './attraction-prices.reposito
 import { validateAttractionContext, type AttractionPriceContext } from './attraction-price-context.js';
 import { matchAttractionRules } from './attraction-rule-matching.js';
 
-export async function attractionPriceRules(db: Executor, input: AttractionPriceContext) {
+export async function attractionPriceRules(
+  db: Executor,
+  input: AttractionPriceContext,
+  category: 'ATTRACTION' | 'VISA' = 'ATTRACTION',
+) {
   const supplier = await repo.supplier(db, input.supplierId);
-  if (supplier?.serviceCategory !== 'ATTRACTION')
-    throw new BusinessRuleError('NCC không thuộc loại cảnh điểm.');
+  if (supplier?.serviceCategory !== category)
+    throw new BusinessRuleError(
+      category === 'VISA' ? 'NCC không thuộc loại visa.' : 'NCC không thuộc loại cảnh điểm.',
+    );
   await validateAttractionContext(db, input);
   const [ids, seasons] = await Promise.all([
     sheetRulesRepository.candidateRuleIds(db, {
       supplierId: input.supplierId,
-      category: 'ATTRACTION',
+      category,
       from: input.validFrom,
       to: input.validTo,
     }),
@@ -41,6 +47,7 @@ export async function attractionPriceRules(db: Executor, input: AttractionPriceC
         countryId: supplier.countryId,
         seasonId: input.seasonId ?? null,
         overlappingSeasonIds: seasons.map((s) => s.id),
+        category,
       },
       rows.map((r) => toRuleDto(r, conditions)),
     ),

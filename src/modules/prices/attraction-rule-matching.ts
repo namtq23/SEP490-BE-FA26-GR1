@@ -8,6 +8,8 @@ export function matchAttractionRules(
     countryId: number | null;
     seasonId: number | null;
     overlappingSeasonIds: number[];
+    /** Loại dịch vụ của quy tắc; mặc định cảnh điểm (visa dùng chung bộ khớp này). */
+    category?: 'ATTRACTION' | 'VISA';
   },
   candidates: RuleDto[],
 ): MatchedRule[] {
@@ -15,7 +17,7 @@ export function matchAttractionRules(
   for (const rule of candidates) {
     if (
       rule.status !== 'ACTIVE' ||
-      !rule.serviceCategories.includes('ATTRACTION') ||
+      !rule.serviceCategories.includes(ctx.category ?? 'ATTRACTION') ||
       (rule.supplierId !== null && rule.supplierId !== ctx.supplierId)
     )
       continue;

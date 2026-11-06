@@ -10,7 +10,7 @@ export interface AttractionPriceContext {
   validTo: string;
 }
 /** Dates are the season's dates, never a silently truncated contract/season intersection. */
-export async function validateAttractionContext(db: Executor, input: AttractionPriceContext) {
+export async function validatePriceContext(db: Executor, input: AttractionPriceContext) {
   if (input.seasonId != null) {
     const season = await repo.season(db, input.seasonId);
     if (!season || season.disabled) throw new BusinessRuleError('Mùa không tồn tại hoặc đã ngừng sử dụng.');
@@ -27,3 +27,5 @@ export async function validateAttractionContext(db: Executor, input: AttractionP
       throw new BusinessRuleError('Hiệu lực mùa vượt hiệu lực hợp đồng đã chọn.');
   }
 }
+
+export const validateAttractionContext = validatePriceContext;

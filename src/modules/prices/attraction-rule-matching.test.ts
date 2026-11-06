@@ -68,4 +68,12 @@ describe('Quy tắc đối chiếu khi nhập vé', () => {
     expect(match?.segmentIds).toEqual([]);
     expect(match?.pendingConditions).toEqual(conditional.conditions);
   });
+  it('lấy đúng loại dịch vụ khi khớp cho visa', () => {
+    expect(
+      matchAttractionRules({ ...context, category: 'VISA' }, [
+        rule({ id: 1 }),
+        rule({ id: 2, serviceCategories: ['VISA'] }),
+      ]).map((m) => m.rule.id),
+    ).toEqual([2]);
+  });
 });
