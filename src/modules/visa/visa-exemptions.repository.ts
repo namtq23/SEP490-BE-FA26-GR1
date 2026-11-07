@@ -20,23 +20,28 @@ const base = (db: Executor) =>
   db
     .selectFrom('visaExemption as e')
     .innerJoin('administrativeArea as a', 'a.id', 'e.administrativeAreaId')
-    .innerJoin('country as n', 'n.id', 'e.nationalityCountryId')
+    .leftJoin('country as n', 'n.id', 'e.nationalityCountryId')
     .select(COLUMNS);
 
 export const visaExemptionsRepository = {
   list(db: Executor, q: VisaExemptionListQuery) {
     let query = base(db);
-    if (q.nationalityCountryId) query = query.where('e.nationalityCountryId', '=', q.nationalityCountryId);
+    if (q.nationalityCountryId)
+      query = query.where((eb) =>
+        eb.or([eb('e.nationalityCountryId', '=', q.nationalityCountryId!), eb('e.nationalityCountryId', 'is', null)]),
+      );
     if (q.administrativeAreaId) query = query.where('e.administrativeAreaId', '=', q.administrativeAreaId);
     if (!q.includeDisabled) query = query.where('e.disabled', '=', false);
     return query.orderBy('a.name').orderBy('e.id').execute();
   },
 
-  /** Miễn đang dùng của một quốc tịch cho các khu vực của lịch trình. */
+  /** Miễn đang dùng cho một quốc tịch (riêng quốc tịch đó hoặc mọi quốc tịch) ở các khu vực của lịch trình. */
   activeFor: (db: Executor, nationalityCountryId: number, areaIds: number[]) =>
     base(db)
       .where('e.disabled', '=', false)
-      .where('e.nationalityCountryId', '=', nationalityCountryId)
+      .where((eb) =>
+        eb.or([eb('e.nationalityCountryId', '=', nationalityCountryId), eb('e.nationalityCountryId', 'is', null)]),
+      )
       .where('e.administrativeAreaId', 'in', areaIds)
       .orderBy('e.id')
       .execute(),

@@ -32,7 +32,7 @@ export function createVisaExemptionsService({ db, runInTx, repo }: VisaExemption
           throw new BusinessRuleError(`Khu vực #${input.administrativeAreaId} không tồn tại`, {
             administrativeAreaId: input.administrativeAreaId,
           });
-        if (!(await repo.countryExists(trx, input.nationalityCountryId)))
+        if (input.nationalityCountryId != null && !(await repo.countryExists(trx, input.nationalityCountryId)))
           throw new BusinessRuleError(`Quốc tịch #${input.nationalityCountryId} không tồn tại`, {
             nationalityCountryId: input.nationalityCountryId,
           });

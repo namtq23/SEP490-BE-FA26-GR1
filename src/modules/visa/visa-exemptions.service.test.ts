@@ -75,4 +75,27 @@ describe('visa-exemptions.service', () => {
       bad.service.create(1, { administrativeAreaId: 1, nationalityCountryId: 99, documentType: 'OTHER' }),
     ).rejects.toMatchObject({ statusCode: 422 });
   });
+
+  it('tạo miễn cho mọi quốc tịch: không kiểm tra quốc tịch, lưu null', async () => {
+    const { service, repo } = setup();
+    await service.create(1, { administrativeAreaId: 1, documentType: 'OTHER' });
+    expect(repo.countryExists).not.toHaveBeenCalled();
+    expect(repo.insert).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ countryId: 1 }));
+    const explicitNull = setup();
+    await explicitNull.service.create(1, {
+      administrativeAreaId: 1,
+      nationalityCountryId: null,
+      documentType: 'OTHER',
+    });
+    expect(explicitNull.repo.countryExists).not.toHaveBeenCalled();
+  });
+
+  it('dòng miễn mọi quốc tịch làm khu vực không cần visa', async () => {
+    const anyone = { ...exemption(1), nationalityCountryId: null, nationalityCountryName: null };
+    const { service } = setup({ activeFor: vi.fn().mockResolvedValue([anyone]) });
+    await expect(service.requirements(77, [1])).resolves.toMatchObject({
+      visaRequired: false,
+      notExemptAreaIds: [],
+    });
+  });
 });

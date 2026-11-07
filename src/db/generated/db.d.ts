@@ -705,7 +705,7 @@ export interface VisaExemption {
   documentType: string;
   id: Generated<number>;
   maxStayDays: number | null;
-  nationalityCountryId: number;
+  nationalityCountryId: number | null;
   note: string | null;
 }
 

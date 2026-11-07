@@ -8,8 +8,9 @@ export const VisaExemptionSchema = z
     countryId: z.number().int(),
     administrativeAreaId: z.number().int(),
     administrativeAreaName: z.string(),
-    nationalityCountryId: z.number().int(),
-    nationalityCountryName: z.string(),
+    /** null = áp dụng cho mọi quốc tịch. */
+    nationalityCountryId: z.number().int().nullable(),
+    nationalityCountryName: z.string().nullable(),
     documentType: z.enum(DOCUMENT_TYPES).openapi({ description: 'BORDER_PASS = sổ thông hành' }),
     maxStayDays: z.number().int().nullable(),
     note: z.string().nullable(),
@@ -29,7 +30,8 @@ export type VisaExemptionListQuery = z.output<typeof VisaExemptionListQuerySchem
 
 const fields = z.object({
   administrativeAreaId: z.number().int().positive(),
-  nationalityCountryId: z.number().int().positive(),
+  /** Bỏ trống hoặc null = mọi quốc tịch. */
+  nationalityCountryId: z.number().int().positive().nullish(),
   documentType: z.enum(DOCUMENT_TYPES).default('BORDER_PASS'),
   maxStayDays: z.number().int().positive().nullish(),
   note: z.string().trim().max(300).nullish(),
