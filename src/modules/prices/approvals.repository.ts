@@ -30,8 +30,9 @@ export const approvalsRepository = {
       .select((eb) =>
         eb
           .selectFrom('priceSheetCell as c')
-          .innerJoin('marketSegment as segment', 'segment.id', 'c.marketSegmentId')
-          .where('segment.disabled', '=', false)
+          .leftJoin('marketSegment as segment', 'segment.id', 'c.marketSegmentId')
+          // Ô nhà hàng để segment NULL (áp mọi thị trường) — inner join sẽ đếm thiếu chúng.
+          .where((w) => w.or([w('c.marketSegmentId', 'is', null), w('segment.disabled', '=', false)]))
           .whereRef('c.priceSheetId', '=', 'ps.id')
           .where((w) => w.or([w('c.offerPrice', '>', 0), w('c.commonPrice', '>', 0)]))
           .select(eb.fn.countAll<number>().as('n'))

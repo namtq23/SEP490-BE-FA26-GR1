@@ -173,6 +173,10 @@ export interface MenuPackage {
   id: Generated<number>;
   mealType: string | null;
   menuContent: string | null;
+  /**
+   * Danh sách món của suất ăn: { minPax, maxPax, items: [{ name, note }] }. Giá/pax ở price_sheet_cell, không ở đây.
+   */
+  menuItems: Json | null;
   minimumGuests: number | null;
   name: string;
   restaurantId: number;
@@ -266,7 +270,10 @@ export interface PriceSheetCell {
   focFreeQuantity: number | null;
   focPaidQuantity: number | null;
   id: Generated<number>;
-  marketSegmentId: number;
+  /**
+   * Phân khúc thị trường của ô; NULL = áp mọi thị trường (bảng giá nhà hàng).
+   */
+  marketSegmentId: number | null;
   menuPackageId: number | null;
   note: string | null;
   offerPrice: Numeric | null;
@@ -695,16 +702,6 @@ export interface VehicleType {
   seatCapacity: number;
 }
 
-export interface VisaRecord {
-  addressId: number | null;
-  applicantName: string;
-  createdAt: Generated<Timestamp>;
-  id: Generated<number>;
-  recordCode: string;
-  status: Generated<string>;
-  visaServiceId: number | null;
-}
-
 export interface VisaExemption {
   administrativeAreaId: number;
   countryId: number;
@@ -717,14 +714,24 @@ export interface VisaExemption {
   note: string | null;
 }
 
+export interface VisaRecord {
+  addressId: number | null;
+  applicantName: string;
+  createdAt: Generated<Timestamp>;
+  id: Generated<number>;
+  recordCode: string;
+  status: Generated<string>;
+  visaServiceId: number | null;
+}
+
 export interface VisaService {
   airportCode: string | null;
   country: string | null;
   countryId: number | null;
   id: Generated<number>;
   name: string;
-  processNotes: string | null;
   processingDays: number | null;
+  processNotes: string | null;
   serviceLevel: string | null;
   serviceLocation: string | null;
   serviceTier: string | null;
@@ -847,8 +854,8 @@ export interface DB {
   vehicleRegion: VehicleRegion;
   vehicleRoute: VehicleRoute;
   vehicleType: VehicleType;
-  visaRecord: VisaRecord;
   visaExemption: VisaExemption;
+  visaRecord: VisaRecord;
   visaService: VisaService;
   visaType: VisaType;
   vPriceRepository: VPriceRepository;

@@ -38,17 +38,21 @@ export const sheetRulesRepository = {
     return rows.map((r) => r.id);
   },
 
-  /** Phân khúc có ít nhất một ô có giá (giá chung hoặc offer). */
+  /**
+   * Phân khúc có ít nhất một ô có giá (giá chung hoặc offer). Bảng giá nhà hàng không chia phân
+   * khúc nên ô của nó có `market_segment_id` NULL — bỏ qua, điều kiện phân khúc coi như không khớp.
+   */
   pricedSegmentIds: async (db: Executor, sheetId: number) => {
     const rows = await db
       .selectFrom('priceSheetCell')
       .select('marketSegmentId')
       .distinct()
+      .where('marketSegmentId', 'is not', null)
       .where('priceSheetId', '=', sheetId)
       .where((eb) => eb.or([eb('commonPrice', 'is not', null), eb('offerPrice', 'is not', null)]))
       .orderBy('marketSegmentId')
       .execute();
-    return rows.map((r) => r.marketSegmentId);
+    return rows.flatMap((r) => (r.marketSegmentId == null ? [] : [r.marketSegmentId]));
   },
 
   /** Quy tắc ứng viên: đang áp dụng, đúng loại dịch vụ, chung hoặc của NCC này, hiệu lực giao khoảng bảng giá. */

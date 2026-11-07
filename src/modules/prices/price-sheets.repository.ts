@@ -8,6 +8,7 @@ import type {
   PriceSheetServiceTypeSchema,
 } from './price-sheets.schemas.js';
 import type { z } from '../../docs/zod.js';
+import { parseMenuItems } from '../dining/menu-items.js';
 
 export type PriceSheetServiceType = z.output<typeof PriceSheetServiceTypeSchema>;
 
@@ -37,6 +38,13 @@ export const refColumnOf = (serviceType: PriceSheetServiceType) =>
     attraction: 'ticketTypeId',
     visa: 'visaServiceId',
   })[serviceType] as 'roomTypeId' | 'vehicleRouteId' | 'menuPackageId' | 'ticketTypeId' | 'visaServiceId';
+
+/**
+ * Bảng giá nhà hàng không có chiều phân khúc thị trường: một suất ăn (Set 10USD, Set 15USD) chỉ có
+ * MỘT giá/pax, khác biệt nằm ở chính suất ăn. Ô của nó vì thế để `market_segment_id` NULL — nghĩa
+ * "áp mọi thị trường" mà giá vé/visa đã dùng (migration 0017).
+ */
+export const usesMarketSegments = (serviceType: PriceSheetServiceType) => serviceType !== 'restaurant';
 
 /** pricing_unit khi materialize vào service_price (xem db/demo/02_seed_demo.sql). */
 export const pricingUnitOf = (serviceType: PriceSheetServiceType) =>
@@ -181,14 +189,17 @@ export const priceSheetsRepository = {
           .select(['i.id', 'i.name', 'i.origin', 'i.destination', 'i.distanceKm', 'i.standardHours'])
           .orderBy('i.id')
           .execute();
-      case 'restaurant':
-        return db
+      case 'restaurant': {
+        const menus = await db
           .selectFrom('menuPackage as i')
           .innerJoin('restaurant as r', 'r.id', 'i.restaurantId')
           .where('r.supplierId', '=', supplierId)
-          .select(['i.id', 'i.name', 'i.mealType', 'i.menuContent', 'i.minimumGuests'])
+          .select(['i.id', 'i.name', 'i.mealType', 'i.menuContent', 'i.minimumGuests', 'i.menuItems'])
           .orderBy('i.id')
           .execute();
+        // Cột jsonb chỉ có type Json: validate lại, suất ăn sai hình trả null (xem dining/menu-items.ts).
+        return menus.map((m) => ({ ...m, menuItems: parseMenuItems(m.menuItems) }));
+      }
       case 'attraction':
         return db
           .selectFrom('ticketType as i')
@@ -235,11 +246,15 @@ export const priceSheetsRepository = {
           .execute(),
 
   // ---------------- Ô giá ----------------
+  /**
+   * Ô nhà hàng có `marketSegmentId` NULL ("áp mọi thị trường", migration 0017) nên phải LEFT JOIN:
+   * inner join sẽ lọc sạch chúng và bảng giá nhà hàng hiện ra trống.
+   */
   listCells: (db: Executor, priceSheetId: number) =>
     db
       .selectFrom('priceSheetCell as c')
-      .innerJoin('marketSegment as ms', 'ms.id', 'c.marketSegmentId')
-      .where('ms.disabled', '=', false)
+      .leftJoin('marketSegment as ms', 'ms.id', 'c.marketSegmentId')
+      .where((eb) => eb.or([eb('c.marketSegmentId', 'is', null), eb('ms.disabled', '=', false)]))
       .selectAll('c')
       .where('c.priceSheetId', '=', priceSheetId)
       .execute(),
@@ -257,7 +272,11 @@ export const priceSheetsRepository = {
       .selectFrom('priceSheetCell')
       .selectAll()
       .where('priceSheetId', '=', priceSheetId)
-      .where('marketSegmentId', '=', patch.marketSegmentId)
+      // Nhà hàng không có chiều phân khúc: ô của suất ăn luôn NULL, mà `= NULL` không bao giờ khớp.
+      .$if(patch.marketSegmentId == null, (qb) => qb.where('marketSegmentId', 'is', null))
+      .$if(patch.marketSegmentId != null, (qb) =>
+        qb.where('marketSegmentId', '=', patch.marketSegmentId as number),
+      )
       .where('serviceItemId', '=', refValue)
       .executeTakeFirst();
 
@@ -284,7 +303,7 @@ export const priceSheetsRepository = {
       .insertInto('priceSheetCell')
       .values({
         priceSheetId,
-        marketSegmentId: patch.marketSegmentId,
+        marketSegmentId: patch.marketSegmentId ?? null,
         vehicleTypeId: patch.vehicleTypeId ?? null,
         commonPrice: patch.commonPrice ?? null,
         offerPrice: patch.offerPrice ?? null,
@@ -376,8 +395,9 @@ export const priceSheetsRepository = {
       .select((eb) =>
         eb
           .selectFrom('priceSheetCell as c')
-          .innerJoin('marketSegment as segment', 'segment.id', 'c.marketSegmentId')
-          .where('segment.disabled', '=', false)
+          .leftJoin('marketSegment as segment', 'segment.id', 'c.marketSegmentId')
+          // Ô nhà hàng để segment NULL (áp mọi thị trường) — inner join sẽ đếm thiếu chúng.
+          .where((w) => w.or([w('c.marketSegmentId', 'is', null), w('segment.disabled', '=', false)]))
           .whereRef('c.priceSheetId', '=', 'ps.id')
           .select(eb.fn.countAll<number>().as('n'))
           .as('cellCount'),
@@ -461,8 +481,9 @@ export const priceSheetsRepository = {
       .select((eb) =>
         eb
           .selectFrom('priceSheetCell as c')
-          .innerJoin('marketSegment as segment', 'segment.id', 'c.marketSegmentId')
-          .where('segment.disabled', '=', false)
+          .leftJoin('marketSegment as segment', 'segment.id', 'c.marketSegmentId')
+          // Ô nhà hàng để segment NULL (áp mọi thị trường) — inner join sẽ đếm thiếu chúng.
+          .where((w) => w.or([w('c.marketSegmentId', 'is', null), w('segment.disabled', '=', false)]))
           .whereRef('c.priceSheetId', '=', 'ps.id')
           .select(eb.fn.countAll<number>().as('n'))
           .as('cellCount'),
@@ -510,8 +531,9 @@ async function listSheets(db: Executor, q: PriceSheetListQuery, types?: PriceShe
       .select((eb) =>
         eb
           .selectFrom('priceSheetCell as c')
-          .innerJoin('marketSegment as segment', 'segment.id', 'c.marketSegmentId')
-          .where('segment.disabled', '=', false)
+          .leftJoin('marketSegment as segment', 'segment.id', 'c.marketSegmentId')
+          // Ô nhà hàng để segment NULL (áp mọi thị trường) — inner join sẽ đếm thiếu chúng.
+          .where((w) => w.or([w('c.marketSegmentId', 'is', null), w('segment.disabled', '=', false)]))
           .whereRef('c.priceSheetId', '=', 'ps.id')
           .where((w) => w.or([w('c.offerPrice', '>', 0), w('c.commonPrice', '>', 0)]))
           .select(eb.fn.countAll<number>().as('n'))

@@ -23,7 +23,8 @@ export async function validateTicketPatches(
   for (const patch of patches) {
     if (!itemIds.has(patch.serviceItemId))
       throw new BusinessRuleError('Loại vé không thuộc nhà cung cấp của bảng giá.');
-    if (!segmentIds.has(patch.marketSegmentId)) throw new BusinessRuleError('Phân khúc không tồn tại.');
+    if (patch.marketSegmentId == null || !segmentIds.has(patch.marketSegmentId))
+      throw new BusinessRuleError('Phân khúc không tồn tại.');
     const key = `${patch.serviceItemId}:${patch.marketSegmentId}`;
     if (seen.has(key)) throw new BusinessRuleError('Trùng loại vé và phân khúc trong dữ liệu nhập.');
     seen.add(key);

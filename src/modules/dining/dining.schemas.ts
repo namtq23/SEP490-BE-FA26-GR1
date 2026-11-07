@@ -1,5 +1,6 @@
 import { z } from '../../docs/zod.js';
 import { PaginationQuerySchema, paginatedSchema } from '../../shared/http/pagination.js';
+import { MenuItemsSchema } from './menu-items.js';
 
 const StatusSchema = z.enum(['ACTIVE', 'INACTIVE']);
 export const MealTypeSchema = z.enum(['BREAKFAST', 'LUNCH', 'DINNER', 'SET']).openapi('MealType');
@@ -24,6 +25,9 @@ export const MenuPackageSchema = z
     name: z.string(),
     mealType: MealTypeSchema.nullable(),
     menuContent: z.string().nullable(),
+    menuItems: MenuItemsSchema.nullable().openapi({
+      description: 'Danh sách món (JSON một cột). Giá/pax xem ở bảng giá.',
+    }),
     minimumGuests: z.number().int().nullable(),
     serviceRef: z.string().openapi({ example: 'MENU:12', description: 'Mã hàng trong ma trận giá' }),
     activePriceCount: z.number().int(),
@@ -76,7 +80,8 @@ export type UpdateRestaurantBody = z.output<typeof UpdateRestaurantBodySchema>;
 const menuFields = {
   name: z.string().trim().min(1).max(255).openapi({ example: 'Set trưa 6 món' }),
   mealType: MealTypeSchema.nullish(),
-  menuContent: z.string().trim().max(5000).nullish(),
+  menuContent: z.string().trim().max(5000).nullish().openapi({ description: 'Ghi chú tự do' }),
+  menuItems: MenuItemsSchema.nullish(),
   minimumGuests: z.number().int().positive().nullish(),
 };
 export const CreateMenuPackageBodySchema = z.object(menuFields).openapi('CreateMenuPackageBody');

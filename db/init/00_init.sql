@@ -244,8 +244,24 @@ CREATE TABLE bbk_travel.menu_package (
  restaurant_id BIGINT NOT NULL REFERENCES bbk_travel.restaurant(id) ON DELETE RESTRICT,
  name VARCHAR(255) NOT NULL,
  meal_type VARCHAR(100),
- menu_content TEXT,
- minimum_guests INTEGER CHECK (minimum_guests > 0)
+ menu_content TEXT,                                                      -- ghi chú tự do của suất ăn
+ -- Danh sách món trong MỘT cột JSON: { minPax, maxPax, items:[{name,note}] }.
+ -- Giá/pax không ở đây: mỗi suất một giá, nhập ở price_sheet_cell → service_price (PERSON).
+ menu_items JSONB,
+ minimum_guests INTEGER CHECK (minimum_guests > 0),
+ CONSTRAINT menu_package_menu_items_check CHECK (
+   menu_items IS NULL OR COALESCE(
+     jsonb_typeof(menu_items) = 'object'
+     AND jsonb_typeof(menu_items -> 'items') = 'array'
+     AND jsonb_array_length(menu_items -> 'items') > 0
+     AND NOT jsonb_path_exists(
+       menu_items,
+       '$.items[*] ? (@.type() != "object" || !exists(@.name) || @.name.type() != "string" || @.name like_regex "^[[:space:]]*$")'
+     )
+     AND (menu_items -> 'minPax' IS NULL OR jsonb_typeof(menu_items -> 'minPax') IN ('number', 'null'))
+     AND (menu_items -> 'maxPax' IS NULL OR jsonb_typeof(menu_items -> 'maxPax') IN ('number', 'null'))
+   , false)
+ )
 );
 
 CREATE TABLE bbk_travel.attraction (

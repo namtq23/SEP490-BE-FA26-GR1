@@ -89,7 +89,9 @@ function setup(
 describe('approvals.service', () => {
   describe('approve', () => {
     it('blocks approving a sheet that is not PENDING', async () => {
-      const { service, repo } = setup({ findPriceSheet: vi.fn().mockResolvedValue({ ...sheet, status: 'DRAFT' }) });
+      const { service, repo } = setup({
+        findPriceSheet: vi.fn().mockResolvedValue({ ...sheet, status: 'DRAFT' }),
+      });
       await expect(
         service.approve(9, 1, { effectiveFrom: '2026-02-01', effectiveTo: '2026-02-28' }),
       ).rejects.toThrow(ConflictError);
@@ -98,7 +100,10 @@ describe('approvals.service', () => {
 
     it('rejects an effective range outside the contract ∩ season intersection', async () => {
       const { service, repo } = setup(
-        ranges({ validFrom: '2026-06-01', validTo: '2026-12-31' }, { startDate: '2026-01-01', endDate: '2026-12-31' }),
+        ranges(
+          { validFrom: '2026-06-01', validTo: '2026-12-31' },
+          { startDate: '2026-01-01', endDate: '2026-12-31' },
+        ),
       );
       await expect(
         service.approve(9, 1, { effectiveFrom: '2026-01-01', effectiveTo: '2026-02-28' }),
@@ -108,7 +113,10 @@ describe('approvals.service', () => {
 
     it('rejects when the contract and the season do not overlap at all', async () => {
       const { service, repo } = setup(
-        ranges({ validFrom: '2027-01-01', validTo: '2027-12-31' }, { startDate: '2026-01-01', endDate: '2026-12-31' }),
+        ranges(
+          { validFrom: '2027-01-01', validTo: '2027-12-31' },
+          { startDate: '2026-01-01', endDate: '2026-12-31' },
+        ),
       );
       await expect(
         service.approve(9, 1, { effectiveFrom: '2026-02-01', effectiveTo: '2026-02-28' }),
@@ -219,24 +227,72 @@ describe('approvals.service', () => {
         createdBy: 2,
       };
       const previous = { id: 2 };
-      const { service } = setup({
-        previousSheet: vi.fn().mockResolvedValue(previous),
-        listCells: vi
-          .fn()
-          .mockImplementation((_db, id: number) =>
-            Promise.resolve(
-              id === 1
-                ? [{ serviceItemId: 10, marketSegmentId: 1, offerPrice: 150, commonPrice: null }]
-                : [{ serviceItemId: 10, marketSegmentId: 1, offerPrice: 100, commonPrice: null }],
+      const { service } = setup(
+        {
+          previousSheet: vi.fn().mockResolvedValue(previous),
+          listCells: vi
+            .fn()
+            .mockImplementation((_db, id: number) =>
+              Promise.resolve(
+                id === 1
+                  ? [{ serviceItemId: 10, marketSegmentId: 1, offerPrice: 150, commonPrice: null }]
+                  : [{ serviceItemId: 10, marketSegmentId: 1, offerPrice: 100, commonPrice: null }],
+              ),
             ),
-          ),
-      }, {
-        listPending: vi.fn().mockResolvedValue([row]),
-      });
+        },
+        {
+          listPending: vi.fn().mockResolvedValue([row]),
+        },
+      );
       const [result] = await service.queue({ serviceTypes: undefined });
       expect(result!.conflictCount).toBe(1);
       expect(result!.sheet).not.toHaveProperty('seasonStartDate');
       expect(result!.submitterName).toBe('Nguyễn An');
+    });
+
+    /** Hàng tối thiểu của hàng đợi; chỉ serviceType/filled ảnh hưởng tới tiến độ. */
+    const pendingRow = (serviceType: string) => ({
+      id: 1,
+      supplierId: 3,
+      seasonId: 5,
+      priceContractId: 4,
+      serviceType,
+      supplierCode: 'NCC-1',
+      supplierName: 'NCC',
+      contractCode: 'HĐ-1',
+      contractStatus: 'ACTIVE' as const,
+      seasonName: 'Mùa',
+      seasonStartDate: '2026-11-01',
+      filled: 2,
+      effectiveStatus: 'PENDING' as const,
+      status: 'PENDING' as const,
+      submittedBy: 2,
+      createdBy: 2,
+    });
+
+    it('nhân số mục dịch vụ với số phân khúc cho bảng giá có chiều thị trường', async () => {
+      const { service } = setup(
+        {
+          countServiceItems: vi.fn().mockResolvedValue(2),
+          listSegments: vi.fn().mockResolvedValue([{ id: 1 }, { id: 2 }]),
+        },
+        { listPending: vi.fn().mockResolvedValue([pendingRow('hotel')]) },
+      );
+      const [result] = await service.queue({ serviceTypes: undefined });
+      expect(result!.progress).toEqual({ filled: 2, total: 4 });
+    });
+
+    it('không nhân với số phân khúc cho bảng giá nhà hàng', async () => {
+      const { service } = setup(
+        {
+          countServiceItems: vi.fn().mockResolvedValue(2),
+          listSegments: vi.fn().mockResolvedValue([{ id: 1 }, { id: 2 }]),
+        },
+        { listPending: vi.fn().mockResolvedValue([pendingRow('restaurant')]) },
+      );
+      const [result] = await service.queue({ serviceTypes: undefined });
+      // 2 suất ăn × 1 cột giá/pax — người duyệt thấy 2/2, không phải 2/4.
+      expect(result!.progress).toEqual({ filled: 2, total: 2 });
     });
   });
 });

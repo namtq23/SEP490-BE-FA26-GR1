@@ -24,6 +24,7 @@ const menu = {
   name: 'Set trưa',
   mealType: 'LUNCH',
   menuContent: null,
+  menuItems: { minPax: 10, maxPax: null, items: [{ name: 'Gỏi cuốn', note: '' }] },
   minimumGuests: 10,
   serviceRef: 'MENU:9',
   activePriceCount: 0,
@@ -90,6 +91,17 @@ describe('dining.service', () => {
       supplier: { id: 3, code: 'NH-1' },
     });
     expect(res).not.toHaveProperty('restaurantName');
+  });
+
+  it('lưu danh sách món vào một field JSON khi thêm suất ăn', async () => {
+    const { service, repo } = setup();
+    const menuItems = { minPax: 10, maxPax: null, items: [{ name: 'Gỏi cuốn', note: '' }] };
+    await service.createMenu(7, 4, { name: 'Set trưa', menuItems });
+    expect(repo.insertMenu).toHaveBeenCalledWith(expect.anything(), {
+      name: 'Set trưa',
+      menuItems,
+      restaurantId: 4,
+    });
   });
 
   it('404 for an unknown menu package', async () => {

@@ -2,6 +2,7 @@ import { sql, type ExpressionBuilder, type Insertable, type Updateable } from 'k
 import type { DB, Executor } from '../../db/database.js';
 import { offsetOf } from '../../shared/http/pagination.js';
 import { compact, hasKeys } from '../../shared/object.js';
+import { parseMenuItems } from './menu-items.js';
 import type { RestaurantListQuery } from './dining.schemas.js';
 
 const n = (v: unknown) => Number(v ?? 0);
@@ -50,6 +51,7 @@ const MENU_COLUMNS = [
   'm.name',
   'm.mealType',
   'm.menuContent',
+  'm.menuItems',
   'm.minimumGuests',
 ] as const;
 
@@ -58,10 +60,12 @@ const withCounts = <T extends { menuPackageCount?: unknown; activePriceCount?: u
   menuPackageCount: n(r.menuPackageCount),
   activePriceCount: n(r.activePriceCount),
 });
-const withRef = <T extends { id: number; activePriceCount?: unknown }>(m: T) => ({
+const withRef = <T extends { id: number; activePriceCount?: unknown; menuItems?: unknown }>(m: T) => ({
   ...m,
   serviceRef: `MENU:${m.id}`,
   activePriceCount: n(m.activePriceCount),
+  // Cột jsonb nên type chỉ là Json: validate lại, dòng sai hình trả null (xem menu-items.ts).
+  menuItems: parseMenuItems(m.menuItems),
 });
 
 export const diningRepository = {

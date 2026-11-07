@@ -4,8 +4,10 @@ import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/er
 import { toPage } from '../../shared/http/pagination.js';
 import { omit } from '../../shared/object.js';
 import { validateTicketPatches } from './ticket-sheet-validation.js';
+import { validateRestaurantPatches } from './restaurant-sheet-validation.js';
 import {
   serviceTypeOfCategory,
+  usesMarketSegments,
   type PriceSheetsRepository,
   type PriceSheetServiceType,
 } from './price-sheets.repository.js';
@@ -85,7 +87,9 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
     const hasPrice = (c: { offerPrice: number | null; commonPrice: number | null }) =>
       (c.offerPrice ?? 0) > 0 || (c.commonPrice ?? 0) > 0;
     const filled = cells.filter(hasPrice).length;
-    return { filled, total: items * segments.length };
+    // Nhà hàng: một suất ăn = một ô, không nhân với số phân khúc (xem usesMarketSegments).
+    const columns = usesMarketSegments(sheet.serviceType as never) ? segments.length : 1;
+    return { filled, total: items * columns };
   }
 
   async function peopleOf(executor: Executor, ids: (number | null | undefined)[]) {
@@ -162,7 +166,13 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
         contractStatus: r.contractStatus,
         addendumLabel: addendumLabel(r),
         seasonName: r.seasonName,
-        progress: { filled: r.filled, total: (counts.get(pairKey(r)) ?? 0) * segments.length },
+        // Nhà hàng: một suất ăn = một ô, không nhân với số phân khúc (xem usesMarketSegments).
+        progress: {
+          filled: r.filled,
+          total:
+            (counts.get(pairKey(r)) ?? 0) *
+            (usesMarketSegments(r.serviceType as never) ? segments.length : 1),
+        },
       }));
       return toPage(items, total, query);
     },
@@ -273,6 +283,8 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
         }
 
         if (sheet.serviceType === 'attraction') await validateTicketPatches(trx, sheet, body.patches, repo);
+        if (sheet.serviceType === 'restaurant')
+          await validateRestaurantPatches(trx, sheet, body.patches, repo);
         for (const patch of body.patches) {
           await repo.upsertCell(trx, id, sheet.serviceType as never, patch);
         }
@@ -312,6 +324,16 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
             trx,
             sheet,
             cells.map((c) => ({ ...c, serviceItemId: c.ticketTypeId ?? 0 })),
+            repo,
+            true,
+          );
+        }
+        if (sheet.serviceType === 'restaurant') {
+          const cells = await repo.listCells(trx, id);
+          await validateRestaurantPatches(
+            trx,
+            sheet,
+            cells.map((c) => ({ ...c, serviceItemId: c.menuPackageId ?? 0 })),
             repo,
             true,
           );

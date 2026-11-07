@@ -34,7 +34,9 @@ function setup(overrides: Partial<Record<keyof PriceSheetsRepository, unknown>> 
     findAddendumOfContract: vi
       .fn()
       .mockResolvedValue({ id: 7, addendumNumber: 'PL-01', kind: 'OFFER', version: 1 }),
-    findContractKindByCode: vi.fn().mockResolvedValue({ code: 'OFFER', name: 'Phụ lục offer', isAddendum: true, disabled: false }),
+    findContractKindByCode: vi
+      .fn()
+      .mockResolvedValue({ code: 'OFFER', name: 'Phụ lục offer', isAddendum: true, disabled: false }),
     otherApprovedSheets: vi.fn().mockResolvedValue([]),
     countServiceItems: vi.fn().mockResolvedValue(2),
     listServiceItems: vi.fn().mockResolvedValue([]),
@@ -55,9 +57,20 @@ function setup(overrides: Partial<Record<keyof PriceSheetsRepository, unknown>> 
 
 /** HĐ dùng cho các nhánh kiểm tra NCC / hạn hợp đồng. */
 const contractRange = (overrides: Record<string, unknown> = {}) =>
-  vi.fn().mockResolvedValue({ id: 4, supplierId: 3, validFrom: '2026-01-01', validTo: '2099-01-01', ...overrides });
+  vi
+    .fn()
+    .mockResolvedValue({
+      id: 4,
+      supplierId: 3,
+      validFrom: '2026-01-01',
+      validTo: '2099-01-01',
+      ...overrides,
+    });
 
-const fullCells = (offerPrice: number | null) => [{ offerPrice, commonPrice: null }, { offerPrice, commonPrice: null }];
+const fullCells = (offerPrice: number | null) => [
+  { offerPrice, commonPrice: null },
+  { offerPrice, commonPrice: null },
+];
 
 describe('price-sheets.service', () => {
   describe('createPriceSheet', () => {
@@ -275,7 +288,9 @@ describe('price-sheets.service', () => {
 
   describe('createNewVersion', () => {
     it('only allows a new version from an APPROVED sheet', async () => {
-      const { service, repo } = setup({ findPriceSheet: vi.fn().mockResolvedValue({ ...sheet, status: 'DRAFT' }) });
+      const { service, repo } = setup({
+        findPriceSheet: vi.fn().mockResolvedValue({ ...sheet, status: 'DRAFT' }),
+      });
       await expect(service.createNewVersion(2, 1)).rejects.toThrow(BusinessRuleError);
       expect(repo.insertPriceSheet).not.toHaveBeenCalled();
     });
@@ -312,6 +327,40 @@ describe('price-sheets.service', () => {
     it('404s for an unknown sheet', async () => {
       const { service } = setup({ findPriceSheetDetail: vi.fn().mockResolvedValue(undefined) });
       await expect(service.getPriceSheet(99)).rejects.toThrow(NotFoundError);
+    });
+  });
+
+  describe('listPriceSheets (tiến độ)', () => {
+    /** Một hàng của danh sách; service chỉ cần serviceType/supplierId/filled để tính tiến độ. */
+    const listRow = (serviceType: string) => ({
+      ...sheet,
+      serviceType,
+      effectiveStatus: 'DRAFT',
+      filled: 2,
+      supplierName: 'NCC',
+      supplierCode: 'X',
+      supplierCountryId: null,
+      contractCode: 'HD-01',
+      contractStatus: 'ACTIVE',
+      seasonName: 'Mùa',
+    });
+
+    it('nhân số mục dịch vụ với số phân khúc cho bảng giá có chiều thị trường', async () => {
+      const { service } = setup({
+        listPriceSheets: vi.fn().mockResolvedValue({ rows: [listRow('hotel')], total: 1 }),
+      });
+      const page = await service.listPriceSheets({ page: 1, pageSize: 20 } as never);
+      // 2 hạng phòng × 2 phân khúc.
+      expect(page.data[0]?.progress).toEqual({ filled: 2, total: 4 });
+    });
+
+    it('không nhân với số phân khúc cho bảng giá nhà hàng', async () => {
+      const { service } = setup({
+        listPriceSheets: vi.fn().mockResolvedValue({ rows: [listRow('restaurant')], total: 1 }),
+      });
+      const page = await service.listPriceSheets({ page: 1, pageSize: 20 } as never);
+      // 2 suất ăn × 1 cột giá/pax — nhân với 2 phân khúc thì tiến độ không bao giờ đủ 100%.
+      expect(page.data[0]?.progress).toEqual({ filled: 2, total: 2 });
     });
   });
 });

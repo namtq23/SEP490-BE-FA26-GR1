@@ -5,7 +5,7 @@ import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/er
 import { omit } from '../../shared/object.js';
 import type { ApprovalsRepository } from './approvals.repository.js';
 import type { ApprovalQueueQuery, ApproveBody, ReturnBody } from './approvals.schemas.js';
-import { pricingUnitOf, type PriceSheetsRepository } from './price-sheets.repository.js';
+import { pricingUnitOf, usesMarketSegments, type PriceSheetsRepository } from './price-sheets.repository.js';
 
 export interface ApprovalsServiceDeps {
   db: Executor;
@@ -24,7 +24,8 @@ const CONFLICT_THRESHOLD_PCT = 20;
 
 type Cell = {
   serviceItemId: number | null;
-  marketSegmentId: number;
+  /** NULL với bảng giá nhà hàng — khoá so sánh vẫn ghép được vì cùng chuỗi "null". */
+  marketSegmentId: number | null;
   offerPrice: number | null;
   commonPrice: number | null;
 };
@@ -99,7 +100,9 @@ export function createApprovalsService(deps: ApprovalsServiceDeps) {
             repo.findUser(db, r.submittedBy ?? r.createdBy),
           ]);
           const previousCells = previous ? await priceSheetsRepo.listCells(db, previous.id) : [];
-          const total = (counts.get(pairKey(r)) ?? 0) * segments.length;
+          // Nhà hàng: một suất ăn = một ô, không nhân với số phân khúc (xem usesMarketSegments).
+          const columns = usesMarketSegments(r.serviceType as never) ? segments.length : 1;
+          const total = (counts.get(pairKey(r)) ?? 0) * columns;
           return {
             sheet: { ...omit(r, QUEUE_JOIN_COLUMNS), status: r.effectiveStatus },
             supplierName: r.supplierName,

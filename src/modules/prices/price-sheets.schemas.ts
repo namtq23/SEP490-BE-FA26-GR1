@@ -1,6 +1,7 @@
 import { isoDate } from '../../docs/common.schemas.js';
 import { z } from '../../docs/zod.js';
 import { PaginationQuerySchema, paginatedSchema } from '../../shared/http/pagination.js';
+import { MenuItemsSchema } from '../dining/menu-items.js';
 
 const id = () => z.number().int().positive();
 const money = () => z.number().min(0).nullable();
@@ -133,7 +134,8 @@ export const PriceSheetCellSchema = z
   .object({
     id: id(),
     priceSheetId: id(),
-    marketSegmentId: id(),
+    /** NULL = áp mọi thị trường — bảng giá nhà hàng không chia phân khúc (migration 0017). */
+    marketSegmentId: id().nullable(),
     roomTypeId: id().nullable(),
     vehicleRouteId: id().nullable(),
     vehicleTypeId: id().nullable(),
@@ -155,7 +157,8 @@ export type PriceSheetCellDto = z.output<typeof PriceSheetCellSchema>;
 
 export const PriceSheetCellPatchSchema = z
   .object({
-    marketSegmentId: id(),
+    /** Bỏ trống/null cho bảng giá nhà hàng; các loại khác bắt buộc có (BE kiểm theo service_type). */
+    marketSegmentId: id().nullish(),
     // Mục dịch vụ (room_type/vehicle_route/...) — BE tự suy ra đúng cột FK theo service_type của sheet.
     serviceItemId: id(),
     vehicleTypeId: id().nullish(),
@@ -202,6 +205,7 @@ export const PriceSheetItemSchema = z
     mealType: z.string().nullable().optional(),
     menuContent: z.string().nullable().optional(),
     minimumGuests: z.number().int().nullable().optional(),
+    menuItems: MenuItemsSchema.nullable().optional(),
     visitorCategory: z.string().nullable().optional(),
     eligibilityConditions: z.string().nullable().optional(),
     country: z.string().nullable().optional(),
