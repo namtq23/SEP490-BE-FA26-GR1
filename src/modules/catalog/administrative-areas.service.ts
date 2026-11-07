@@ -2,7 +2,7 @@ import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
 import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/errors/index.js';
 import type { AdministrativeAreasRepository } from './administrative-areas.repository.js';
-import type { CreateAdministrativeAreaBody } from './administrative-areas.schemas.js';
+import type { CreateAdministrativeAreaBody, UpdateAdministrativeAreaBody } from './administrative-areas.schemas.js';
 
 export interface AdministrativeAreasDeps {
   db: Executor;
@@ -21,8 +21,29 @@ export const areaCodeFromName = (name: string) =>
     .replace(/^-+|-+$/g, '')
     .slice(0, 50);
 
+/** Khoá so sánh tên: bỏ dấu, không phân biệt hoa thường và khoảng trắng ("Phú quốc" = "PHU QUOC"). */
+export const areaNameKey = (name: string) =>
+  name
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
 /** Tỉnh/thành (khu vực hành chính) của từng quốc gia, dùng cho danh mục miễn visa. */
 export function createAdministrativeAreasService({ db, runInTx, repo }: AdministrativeAreasDeps) {
+  /** Một quốc gia không có hai khu vực trùng tên (bỏ qua dấu, hoa/thường). */
+  async function assertNameFree(executor: Executor, countryId: number, name: string, exceptId?: number) {
+    const key = areaNameKey(name);
+    const dup = (await repo.list(executor, countryId)).find((a) => a.id !== exceptId && areaNameKey(a.name) === key);
+    if (dup)
+      throw new ConflictError(`Đã có khu vực "${dup.name}" trong ${dup.countryName}, hãy dùng khu vực đó`, {
+        existingId: dup.id,
+        existingName: dup.name,
+      });
+  }
+
   return {
     list: (countryId?: number) => repo.list(db, countryId),
 
@@ -32,6 +53,7 @@ export function createAdministrativeAreasService({ db, runInTx, repo }: Administ
           throw new BusinessRuleError(`Quốc gia #${input.countryId} không tồn tại`, {
             countryId: input.countryId,
           });
+        await assertNameFree(trx, input.countryId, input.name);
         const code = input.code ?? areaCodeFromName(input.name);
         if (!code) throw new BusinessRuleError('Không sinh được mã từ tên, hãy nhập mã khu vực');
         if (await repo.findByCode(trx, input.countryId, code))
@@ -42,6 +64,18 @@ export function createAdministrativeAreasService({ db, runInTx, repo }: Administ
           name: input.name,
           areaType: input.areaType,
         });
+        const row = await repo.find(trx, id);
+        if (!row) throw new NotFoundError('khu vực', id);
+        return row;
+      }),
+
+    /** Sửa tên (mã giữ nguyên để các nơi đang tham chiếu không đổi). */
+    rename: (actorId: number, id: number, input: UpdateAdministrativeAreaBody) =>
+      runInTx(actorId, async (trx) => {
+        const current = await repo.find(trx, id);
+        if (!current) throw new NotFoundError('khu vực', id);
+        await assertNameFree(trx, current.countryId, input.name, id);
+        await repo.rename(trx, id, input.name);
         const row = await repo.find(trx, id);
         if (!row) throw new NotFoundError('khu vực', id);
         return row;

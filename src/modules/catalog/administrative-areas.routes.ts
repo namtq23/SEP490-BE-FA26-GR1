@@ -44,6 +44,15 @@ export function administrativeAreaRoutes(ctx: Pick<AppContext, 'db' | 'runInTx'>
       handler: ({ user, body }) => service.create(user.id, body),
     }),
     defineRoute({
+      method: 'patch',
+      path: `${P}/:id`,
+      summary: 'Sửa tên khu vực (409 nếu trùng tên khu vực khác cùng quốc gia)',
+      permissions: canWrite,
+      request: { params: IdParamSchema, body: S.UpdateAdministrativeAreaBodySchema },
+      response: { status: 200, schema: S.AdministrativeAreaSchema },
+      handler: ({ user, params, body }) => service.rename(user.id, params.id, body),
+    }),
+    defineRoute({
       method: 'delete',
       path: `${P}/:id`,
       summary: 'Xoá khu vực chưa được dùng (409 nếu đã có miễn visa, địa chỉ hoặc khu vực con)',

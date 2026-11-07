@@ -46,6 +46,9 @@ export const administrativeAreasRepository = {
     ]);
     return { exemptions, addresses, children };
   },
+  async rename(db: Executor, id: number, name: string) {
+    await db.updateTable('administrativeArea').set({ name }).where('id', '=', id).execute();
+  },
   async remove(db: Executor, id: number) {
     await db.deleteFrom('administrativeArea').where('id', '=', id).execute();
   },
