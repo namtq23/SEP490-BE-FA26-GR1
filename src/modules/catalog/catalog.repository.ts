@@ -146,6 +146,10 @@ export const catalogRepository = {
 
   // ---- Khu vực (quốc gia) ----
   listRegions: (db: Executor) => db.selectFrom('country').selectAll().orderBy('name').execute(),
+
+  // ---- Vùng miền (vận chuyển) ----
+  listVehicleRegions: (db: Executor) =>
+    db.selectFrom('vehicleRegion').selectAll().orderBy('sortOrder').orderBy('name').execute(),
 };
 
 export type CatalogRepository = typeof catalogRepository;

@@ -245,6 +245,14 @@ export const catalogModule: AppModule = {
       }),
       defineRoute({
         method: 'get',
+        path: `${P}/vehicle-regions`,
+        summary: 'Danh sách vùng miền (vận chuyển)',
+        permissions: canRead,
+        response: list(S.VehicleRegionSchema),
+        handler: c.listVehicleRegions,
+      }),
+      defineRoute({
+        method: 'get',
         path: `${P}/usage`,
         summary: 'Mức dùng của mùa / phân khúc / hạng sao',
         permissions: canRead,

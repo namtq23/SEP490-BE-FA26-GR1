@@ -3,7 +3,7 @@ import type { Executor } from '../../db/database.js';
 
 /** Truy vấn ngữ cảnh bảng giá cho `GET /price-sheets/:id/rules` (spec quy-tac-gia §6). */
 export const sheetRulesRepository = {
-  /** Bảng giá + mùa + khu vực NCC. Khoảng áp dụng = hiệu lực riêng của bảng, không có thì theo mùa. */
+  /** Bảng giá + mùa + khu vực NCC (quốc gia, hoặc vùng miền với bảng giá xe). Khoảng áp dụng = hiệu lực riêng của bảng, không có thì theo mùa. */
   findSheet: (db: Executor, id: number) =>
     db
       .selectFrom('priceSheet as ps')
@@ -15,6 +15,7 @@ export const sheetRulesRepository = {
         'ps.serviceType',
         'ps.seasonId',
         'sup.countryId',
+        'sup.vehicleRegionId',
         sql<string>`coalesce(ps.effective_from, s.start_date)`.as('periodFrom'),
         sql<string>`coalesce(ps.effective_to, s.end_date)`.as('periodTo'),
       ])

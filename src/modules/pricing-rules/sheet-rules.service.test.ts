@@ -10,6 +10,7 @@ const sheet = {
   serviceType: 'hotel',
   seasonId: 2,
   countryId: 1,
+  vehicleRegionId: 101 as number | null,
   periodFrom: '2026-10-01',
   periodTo: '2026-12-31',
 };
@@ -77,6 +78,26 @@ describe('sheetRules.service', () => {
       from: '2026-10-01',
       to: '2026-12-31',
     });
+  });
+
+  it('maps vehicle serviceType to TRANSPORT when querying candidate rules', async () => {
+    const { service, repo } = setup({
+      ...sheet,
+      serviceType: 'vehicle',
+    });
+    await service.forSheet(3);
+    expect(repo.candidateRuleIds).toHaveBeenCalledWith(fakeDb, {
+      category: 'TRANSPORT',
+      supplierId: 3,
+      from: '2026-10-01',
+      to: '2026-12-31',
+    });
+  });
+
+  it('uses the vehicle region as the sheet context for vehicle price sheets', async () => {
+    const { service } = setup({ ...sheet, serviceType: 'vehicle' });
+    const result = await service.forSheet(3);
+    expect(result.context).toMatchObject({ regionId: 101 });
   });
 
   it('returns the context and matched rules with pending booking conditions', async () => {

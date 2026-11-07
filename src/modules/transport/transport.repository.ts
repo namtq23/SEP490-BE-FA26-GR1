@@ -138,6 +138,40 @@ export const transportRepository = {
   async delete(db: Executor, id: number) {
     await db.deleteFrom('vehicleRoute').where('id', '=', id).execute();
   },
+
+  // ---- Vehicle Types ----
+  listVehicleTypes: (db: Executor) =>
+    db
+      .selectFrom('vehicleType')
+      .select(['id', 'name', 'seatCapacity'])
+      .orderBy('seatCapacity')
+      .orderBy('name')
+      .execute(),
+
+  findVehicleType: (db: Executor, id: number) =>
+    db
+      .selectFrom('vehicleType')
+      .select(['id', 'name', 'seatCapacity'])
+      .where('id', '=', id)
+      .executeTakeFirst(),
+
+  insertVehicleType: (db: Executor, v: Insertable<DB['vehicleType']>) =>
+    db
+      .insertInto('vehicleType')
+      .values(v)
+      .returning(['id', 'name', 'seatCapacity'])
+      .executeTakeFirstOrThrow(),
+
+  updateVehicleType(db: Executor, id: number, v: Updateable<DB['vehicleType']>) {
+    const values = compact(v);
+    if (!hasKeys(values)) return transportRepository.findVehicleType(db, id);
+    return db
+      .updateTable('vehicleType')
+      .set(values)
+      .where('id', '=', id)
+      .returning(['id', 'name', 'seatCapacity'])
+      .executeTakeFirst();
+  },
 };
 
 export type TransportRepository = typeof transportRepository;

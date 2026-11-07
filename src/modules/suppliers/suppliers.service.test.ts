@@ -11,6 +11,7 @@ function setup(overrides: Partial<Record<keyof SuppliersRepository, unknown>> = 
     findById: vi.fn().mockResolvedValue(supplier),
     findIdByCode: vi.fn().mockResolvedValue(undefined),
     countryExists: vi.fn().mockResolvedValue(true),
+    vehicleRegionExists: vi.fn().mockResolvedValue(true),
     list: vi.fn().mockResolvedValue({ rows: [supplier], total: 41 }),
     listContacts: vi.fn().mockResolvedValue([]),
     update: vi.fn().mockResolvedValue({ ...supplier, status: 'INACTIVE' }),
@@ -81,6 +82,32 @@ describe('suppliers.service', () => {
       const findById = vi.fn().mockResolvedValue({ ...supplier, countryId: 1, countryCode: 'VN' });
       const { service } = setup({ findById });
       await expect(service.update(9, 3, { countryId: 1 })).resolves.toMatchObject({ countryCode: 'VN' });
+    });
+  });
+
+  describe('vùng miền (NCC vận chuyển)', () => {
+    const body = {
+      code: 'NCC-XE-1',
+      name: 'Xe Hùng',
+      serviceCategory: 'TRANSPORT' as const,
+      countryId: 1,
+      vehicleRegionId: 101,
+    };
+
+    it('rejects an unknown vehicle region with a field error on vehicleRegionId', async () => {
+      const { service, repo } = setup({ vehicleRegionExists: vi.fn().mockResolvedValue(false) });
+      const err = await service.create(9, body).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(BusinessRuleError);
+      expect((err as BusinessRuleError).details).toEqual([
+        expect.objectContaining({ path: 'vehicleRegionId' }),
+      ]);
+      expect(repo.insert).not.toHaveBeenCalled();
+    });
+
+    it('stores the vehicle region when it exists in the catalog', async () => {
+      const { service, repo } = setup();
+      await service.create(9, body);
+      expect(repo.insert).toHaveBeenCalledWith(expect.anything(), body);
     });
   });
 

@@ -25,5 +25,17 @@ export function createTransportController(s: TransportService) {
       s.updateRoute(user.id, params.id, body),
     deleteRoute: ({ user, params }: HandlerInput<Id, undefined, undefined>) =>
       s.deleteRoute(user.id, params.id),
+    listVehicleTypes: () => s.listVehicleTypes(),
+    createVehicleType: ({
+      user,
+      body,
+    }: HandlerInput<undefined, undefined, typeof S.CreateVehicleTypeBodySchema>) =>
+      s.createVehicleType(user.id, body),
+    updateVehicleType: ({
+      user,
+      params,
+      body,
+    }: HandlerInput<Id, undefined, typeof S.UpdateVehicleTypeBodySchema>) =>
+      s.updateVehicleType(user.id, params.id, body),
   };
 }

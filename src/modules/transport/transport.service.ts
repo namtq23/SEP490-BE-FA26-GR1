@@ -7,7 +7,9 @@ import type { SuppliersRepository } from '../suppliers/suppliers.repository.js';
 import type { TransportRepository } from './transport.repository.js';
 import type {
   CreateVehicleRouteBody,
+  CreateVehicleTypeBody,
   UpdateVehicleRouteBody,
+  UpdateVehicleTypeBody,
   VehicleRouteListQuery,
 } from './transport.schemas.js';
 
@@ -78,6 +80,19 @@ export function createTransportService(deps: TransportServiceDeps) {
         if (usage.servicePriceCount + usage.tourItemCount + usage.tourGroupServiceCount > 0)
           throw new ConflictError('Tuyến đã có giá hoặc đang được dùng — ẩn giá thay vì xoá tuyến', usage);
         await repo.delete(trx, id);
+      }),
+
+    // ---- Vehicle Types ----
+    listVehicleTypes: () => repo.listVehicleTypes(db),
+
+    createVehicleType: (actorId: number, input: CreateVehicleTypeBody) =>
+      runInTx(actorId, (trx) => repo.insertVehicleType(trx, input)),
+
+    updateVehicleType: (actorId: number, id: number, input: UpdateVehicleTypeBody) =>
+      runInTx(actorId, async (trx) => {
+        const row = await repo.updateVehicleType(trx, id, input);
+        if (!row) throw new NotFoundError('loại xe', id);
+        return row;
       }),
   };
 }

@@ -55,6 +55,7 @@ export function createCatalogController(s: CatalogService) {
       s.deleteStarTier(user.id, params.id),
 
     listRegions: (_: NoInput) => s.listRegions(),
+    listVehicleRegions: (_: NoInput) => s.listVehicleRegions(),
     getUsage: (_: NoInput) => s.getUsage(),
   };
 }

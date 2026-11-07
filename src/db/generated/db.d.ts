@@ -552,6 +552,7 @@ export interface Supplier {
   serviceCategory: string;
   status: Generated<string>;
   taxCode: string | null;
+  vehicleRegionId: number | null;
 }
 
 export interface SupplierContact {
@@ -668,6 +669,13 @@ export interface VCostEstimateSummary {
   id: number | null;
   quotationId: number | null;
   quotationOptionId: number | null;
+}
+
+export interface VehicleRegion {
+  code: string;
+  id: Generated<number>;
+  name: string;
+  sortOrder: Generated<number>;
 }
 
 export interface VehicleRoute {
@@ -836,6 +844,7 @@ export interface DB {
   userRole: UserRole;
   vActiveQuotationItems: VActiveQuotationItems;
   vCostEstimateSummary: VCostEstimateSummary;
+  vehicleRegion: VehicleRegion;
   vehicleRoute: VehicleRoute;
   vehicleType: VehicleType;
   visaRecord: VisaRecord;
