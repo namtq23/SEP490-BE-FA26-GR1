@@ -54,6 +54,35 @@ async function needsBaselineFake(url) {
   }
 }
 
+/**
+ * Hai migration cùng số 0013 (xe và visa) đã được đánh số lại: visa thành 0014 và 0015.
+ * DB đã chạy theo tên cũ thì đổi tên bản ghi trong pgmigrations để `up` không báo lệch thứ tự.
+ * Chạy lại nhiều lần an toàn; thứ tự cặp đổi: tên sau trước, để không đè nhau.
+ */
+const RENAMED = [
+  ['0014_visa_exemption_any_nationality', '0015_visa_exemption_any_nationality'],
+  ['0013_visa_airport_tier_exemption', '0014_visa_airport_tier_exemption'],
+];
+
+async function renameLegacyMigrations(url) {
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    const { rows } = await client.query(`SELECT to_regclass('public.${TABLE}') IS NOT NULL AS has_table`);
+    if (!rows[0].has_table) return;
+    for (const [from, to] of RENAMED) {
+      const res = await client.query(
+        `UPDATE public.${TABLE} SET name = $2
+         WHERE name = $1 AND NOT EXISTS (SELECT 1 FROM public.${TABLE} WHERE name = $2)`,
+        [from, to],
+      );
+      if (res.rowCount) console.log(`Đổi tên bản ghi migration ${from} → ${to}`);
+    }
+  } finally {
+    await client.end();
+  }
+}
+
 function create(name) {
   if (!name || !/^[a-z0-9_]+$/.test(name)) {
     console.error('Tên migration: chữ thường, số, gạch dưới (vd add_supplier_country).');
@@ -74,6 +103,7 @@ if (action === 'create') {
   create(arg);
 } else if (action === 'up') {
   const url = databaseUrl();
+  await renameLegacyMigrations(url);
   if (await needsBaselineFake(url)) {
     console.log(`Schema bbk_travel đã có sẵn → đánh dấu ${BASELINE} là đã chạy (không chạy lại).`);
     await run(url, { direction: 'up', count: 1, fake: true });
