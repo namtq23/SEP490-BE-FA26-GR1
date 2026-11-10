@@ -1,0 +1,156 @@
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { withTransaction } from '../../src/db/transaction.js';
+import { toursRepository } from '../../src/modules/tours/tours.repository.js';
+import { createE2EContext, login, uniqueSuffix, type E2EContext } from './setup.js';
+
+describe('Tour 01–03: real DB templates', () => {
+  let ctx: E2EContext;
+  let token: string;
+  let otherToken: string;
+  let tourId: number;
+  let serviceIds: number[] = [];
+  const suffix = uniqueSuffix();
+  const auth = (r: request.Test) => r.set('authorization', `Bearer ${token}`);
+  const input = (description: string) => ({
+    description,
+    serviceCategory: 'DINING',
+    quantity: 2,
+    unit: 'khách',
+  });
+  const api = () => request(ctx.app);
+  beforeAll(async () => {
+    ctx = createE2EContext();
+    token = await login(ctx.app, 'SALE-01');
+    otherToken = await login(ctx.app, 'QT-ADMIN');
+  });
+  afterAll(async () => {
+    if (ctx && tourId)
+      await withTransaction(ctx.database.db, 2, async (trx) => {
+        const days = await trx.selectFrom('tourDay').select('id').where('tourId', '=', tourId).execute();
+        if (days.length)
+          await trx
+            .deleteFrom('tourItem')
+            .where(
+              'tourDayId',
+              'in',
+              days.map((d) => d.id),
+            )
+            .execute();
+        await trx.deleteFrom('tourDay').where('tourId', '=', tourId).execute();
+        await trx.deleteFrom('tour').where('id', '=', tourId).execute();
+      });
+    await ctx?.database.close();
+  });
+  it('requires auth and validates complete days', async () => {
+    await api().get('/api/v1/tours').expect(401);
+    await auth(api().post('/api/v1/tours'))
+      .send({ name: suffix, durationDays: 2, dayTitles: ['A'] })
+      .expect(400);
+  });
+  it('creates all days and reads persisted detail', async () => {
+    const r = await auth(api().post('/api/v1/tours'))
+      .send({ name: `Tour ${suffix}`, durationDays: 2, dayTitles: ['Hà Nội', 'Hạ Long'] })
+      .expect(201);
+    tourId = r.body.id;
+    expect(r.body.days.map((d: { dayNumber: number }) => d.dayNumber)).toEqual([1, 2]);
+    const detail = await auth(api().get(`/api/v1/tours/${tourId}`)).expect(200);
+    expect(detail.body.name).toBe(`Tour ${suffix}`);
+  });
+  it('lists with pagination/search/duration and scopes to current owner', async () => {
+    const r = await auth(api().get('/api/v1/tours'))
+      .query({ search: suffix, durationDays: 2, page: 1, pageSize: 1 })
+      .expect(200);
+    expect(r.body.meta.total).toBe(1);
+    expect(r.body.data[0].plannedDayCount).toBe(0);
+    await api().get(`/api/v1/tours/${tourId}`).set('authorization', `Bearer ${otherToken}`).expect(404);
+    await api()
+      .patch(`/api/v1/tours/${tourId}`)
+      .set('authorization', `Bearer ${otherToken}`)
+      .send({ name: 'X', durationDays: 2 })
+      .expect(404);
+  });
+  it('saves a day and manual service units without mock prices', async () => {
+    const r = await auth(api().put(`/api/v1/tours/${tourId}/days/1`))
+      .send({ title: 'Hà Nội', description: 'Đi Hạ Long', items: [input('Nhà hàng A'), input('Nhà hàng B')] })
+      .expect(200);
+    serviceIds = r.body.days[0].items.map((i: { id: number }) => i.id);
+    expect(r.body.days[0].items[0]).toMatchObject({ quantity: 2, unit: 'khách', serviceCategory: 'DINING' });
+    expect(r.body.days[0].description).toBe('Đi Hạ Long');
+  });
+  it('reorders without losing IDs and rolls back invalid foreign IDs', async () => {
+    const reversed = [
+      { ...input('Nhà hàng B'), id: serviceIds[1] },
+      { ...input('Nhà hàng A'), id: serviceIds[0] },
+    ];
+    const r = await auth(api().put(`/api/v1/tours/${tourId}/days/1`))
+      .send({ title: 'Hà Nội', description: 'Đã sửa', items: reversed })
+      .expect(200);
+    expect(r.body.days[0].items.map((i: { id: number }) => i.id)).toEqual([...serviceIds].reverse());
+    await auth(api().put(`/api/v1/tours/${tourId}/days/2`))
+      .send({ title: 'Không được lưu', description: null, items: [{ ...input('X'), id: serviceIds[0] }] })
+      .expect(422);
+    const detail = await auth(api().get(`/api/v1/tours/${tourId}`)).expect(200);
+    expect(detail.body.days[1].title).toBe('Hạ Long');
+    expect(detail.body.days[0].items).toHaveLength(2);
+  });
+  it('resizes only empty days and rejects out-of-range day writes', async () => {
+    await auth(api().patch(`/api/v1/tours/${tourId}`))
+      .send({ name: suffix, durationDays: 1 })
+      .expect(422);
+    await auth(api().put(`/api/v1/tours/${tourId}/days/2`))
+      .send({ title: '', description: null, items: [] })
+      .expect(200);
+    const smaller = await auth(api().patch(`/api/v1/tours/${tourId}`))
+      .send({ name: suffix, durationDays: 1 })
+      .expect(200);
+    expect(smaller.body.days).toHaveLength(1);
+    const bigger = await auth(api().patch(`/api/v1/tours/${tourId}`))
+      .send({ name: suffix, durationDays: 3 })
+      .expect(200);
+    expect(bigger.body.days).toHaveLength(3);
+    await auth(api().put(`/api/v1/tours/${tourId}/days/4`))
+      .send({ title: '', description: null, items: [] })
+      .expect(422);
+  });
+  it('excludes quotation-bound programs from template reads and edits', async () => {
+    // Roll back the entire fixture: DB intentionally prohibits physical quotation deletion.
+    const rollback = new Error('ROLLBACK_QUOTATION_FIXTURE');
+    await expect(
+      withTransaction(ctx.database.db, 2, async (trx) => {
+        const partner = await trx
+          .insertInto('partnerAgent')
+          .values({ code: `TOUR-${suffix}`, name: 'Tour E2E partner' })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        const segment = await trx
+          .insertInto('marketSegment')
+          .values({ code: `TOUR-${suffix}`, name: 'Tour E2E segment' })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        await trx
+          .insertInto('quotation')
+          .values({
+            tourId,
+            partnerAgentId: partner.id,
+            marketSegmentId: segment.id,
+            createdBy: 2,
+            quotationNumber: `TOUR-${suffix}`,
+            startDate: '2027-01-01',
+            endDate: '2027-01-03',
+            payingGuestCount: 10,
+            currencyCode: 'USD',
+            exchangeRateBaseCurrency: 'VND',
+            exchangeRate: 26000,
+            validUntil: '2026-12-31',
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        const list = await toursRepository.list(trx, 2, { search: suffix, page: 1, pageSize: 20 });
+        expect(list.rows).toHaveLength(0);
+        expect(await toursRepository.find(trx, 2, tourId)).toBeUndefined();
+        throw rollback;
+      }),
+    ).rejects.toBe(rollback);
+  });
+});

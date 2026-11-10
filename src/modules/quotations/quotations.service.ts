@@ -1,10 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
-import { NotFoundError } from '../../shared/errors/index.js';
+import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
 import { toPage } from '../../shared/http/pagination.js';
 import {
   loadQuotationDetail,
+  assertProgramOwner,
   requireEditableQuotation,
   requireQuotation,
   type QuotationRepos,
@@ -35,7 +36,8 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
   /** Chạy thao tác vòng đời trong transaction rồi trả chi tiết mới nhất. */
   const lifecycle = (actorId: number, id: number, action: (trx: Executor) => Promise<void>) =>
     runInTx(actorId, async (trx) => {
-      await requireQuotation(trx, repos, id);
+      const q = await requireQuotation(trx, repos, id);
+      assertProgramOwner(q, actorId);
       await action(trx);
       return detail(id, trx);
     });
@@ -61,12 +63,40 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
 
     update: (actorId: number, id: number, input: UpdateQuotationBody) =>
       runInTx(actorId, async (trx) => {
-        await requireEditableQuotation(trx, repos, id);
+        const q = await requireEditableQuotation(trx, repos, id);
+        assertProgramOwner(q, actorId);
+        if (q.tourCode?.startsWith('QG-')) {
+          if (input.tourId !== undefined && input.tourId !== q.tourId)
+            throw new BusinessRuleError(
+              'Không thay tourId của chương trình đoàn; tạo báo giá mới từ tour mẫu.',
+            );
+          const start = input.startDate ?? q.startDate;
+          const duration = Math.round((Date.parse(q.endDate) - Date.parse(q.startDate)) / 86400000);
+          const end = new Date(`${start}T00:00:00Z`);
+          end.setUTCDate(end.getUTCDate() + duration);
+          const endDate = end.toISOString().slice(0, 10);
+          if (input.endDate !== undefined && input.endDate !== endDate)
+            throw new BusinessRuleError(
+              'Ngày kết thúc phải khớp số ngày chương trình. Thêm ngày trong lịch trình nếu cần kéo dài.',
+            );
+          input = { ...input, endDate };
+        }
         await deps.quotations.update(trx, id, input);
         return detail(id, trx);
       }),
 
-    send: (actorId: number, id: number) => lifecycle(actorId, id, (trx) => deps.quotations.send(trx, id)),
+    send: (actorId: number, id: number) =>
+      lifecycle(actorId, id, async (trx) => {
+        const rows = await deps.items.listItems(trx, id);
+        if (rows.some((i) => i.priceSource === 'REQUESTED' && i.sourceUnitPrice === null && !i.isApplied))
+          throw new BusinessRuleError('Còn dịch vụ chờ giá. Nhập/chọn giá hoặc xoá dịch vụ trước khi gửi.');
+        const review = await detail(id, trx);
+        if (review.invalidPriceItemIds.length)
+          throw new BusinessRuleError(
+            'Có giá không còn hiệu lực theo ngày sử dụng. Chọn lại giá trước khi gửi.',
+          );
+        await deps.quotations.send(trx, id);
+      }),
     confirm: (actorId: number, id: number) =>
       lifecycle(actorId, id, (trx) => deps.quotations.confirm(trx, id)),
     cancel: (actorId: number, id: number, reason: string) =>

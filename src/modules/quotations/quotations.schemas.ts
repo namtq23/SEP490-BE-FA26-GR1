@@ -70,6 +70,9 @@ export const DailyTotalSchema = z
   .openapi('QuotationDailyTotal');
 
 export const QuotationDetailSchema = QuotationSchema.extend({
+  sourceTourId: z.number().int().nullable(),
+  unpricedItemIds: z.array(z.number().int()),
+  invalidPriceItemIds: z.array(z.number().int()),
   itinerary: z.array(
     z.object({
       dayNumber: z.number().int(),

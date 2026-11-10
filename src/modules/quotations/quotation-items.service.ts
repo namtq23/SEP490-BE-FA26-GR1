@@ -3,7 +3,12 @@ import type { TxRunner } from '../../db/transaction.js';
 import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
 import { compact } from '../../shared/object.js';
 import type { PricesRepository } from '../prices/prices.repository.js';
-import { loadQuotationDetail, requireEditableQuotation, type QuotationRepos } from './quotation-detail.js';
+import {
+  assertProgramOwner,
+  loadQuotationDetail,
+  requireEditableQuotation,
+  type QuotationRepos,
+} from './quotation-detail.js';
 import { resolveItemPricing, type PriceRef } from './quotation-pricing.js';
 import type { CreateItemBody, CreateOptionBody, UpdateItemBody } from './quotation-items.schemas.js';
 import { quotationItineraryRepository } from './quotation-itinerary.repository.js';
@@ -54,7 +59,8 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
   /** Mở transaction, kiểm tra báo giá còn sửa được, chạy fn, trả chi tiết. */
   const mutate = (actorId: number, quotationId: number, fn: (trx: Executor) => Promise<void>) =>
     runInTx(actorId, async (trx) => {
-      await requireEditableQuotation(trx, repos, quotationId);
+      const q = await requireEditableQuotation(trx, repos, quotationId);
+      assertProgramOwner(q, actorId);
       await fn(trx);
       return loadQuotationDetail(trx, repos, quotationId);
     });
@@ -63,6 +69,7 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
     addItem: (actorId: number, quotationId: number, input: CreateItemBody) =>
       runInTx(actorId, async (trx) => {
         const q = await requireEditableQuotation(trx, repos, quotationId);
+        assertProgramOwner(q, actorId);
         await assertBelongs(trx, quotationId, [], input.optionIds);
         const { optionIds, dayNumber, serviceCategory, ...fields } = input;
         if (dayNumber !== undefined)
@@ -91,6 +98,7 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
     updateItem: (actorId: number, quotationId: number, itemId: number, patch: UpdateItemBody) =>
       runInTx(actorId, async (trx) => {
         const q = await requireEditableQuotation(trx, repos, quotationId);
+        assertProgramOwner(q, actorId);
         const current = await deps.items.findItem(trx, quotationId, itemId);
         if (!current) throw new NotFoundError('dòng báo giá', itemId);
         const { dayNumber, serviceCategory, ...fields } = patch;

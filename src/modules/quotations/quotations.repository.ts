@@ -11,6 +11,7 @@ const HEADER_COLUMNS = [
   'q.status',
   'q.tourId',
   't.name as tourName',
+  't.code as tourCode',
   'q.partnerAgentId',
   'pa.name as partnerName',
   'q.marketSegmentId',
