@@ -3,6 +3,7 @@
 -- Mật khẩu dev chung: Dev@123456  (bcrypt cost 10). KHÔNG dùng trên production.
 --   QT-ADMIN / admin@bbk.local   → vai trò QUAN_TRI + SALE
 --   SALE-01  / sale01@bbk.local  → vai trò SALE
+--   Họ tên thật đặt ở 03_dev_user_names.sql.
 -- =============================================================================
 BEGIN;
 SET LOCAL search_path = bbk_travel, public;
