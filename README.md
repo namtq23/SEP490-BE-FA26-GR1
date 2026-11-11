@@ -25,19 +25,19 @@ docker compose up --build
 - Health: http://localhost:3000/health
 - Tài khoản dev (mật khẩu chung `Dev@123456`, chỉ dùng cho dev):
 
-| Đăng nhập (mã hoặc email)      | Vai trò         | Bộ phận            |
-| ------------------------------ | --------------- | ------------------ |
-| `QT-ADMIN` / `admin@bbk.local` | QUAN_TRI + SALE | —                  |
-| `SALE-01` / `sale01@bbk.local` | SALE            | —                  |
-| `TQ-01` / `tq-01@bbk.local`    | TONG_QUAN       | BAN_GIAM_DOC       |
-| `QL-LT` / `ql-lt@bbk.local`    | QUAN_LY         | LUU_TRU            |
-| `NV-LT` / `nv-lt@bbk.local`    | NHAN_VIEN_GIA   | LUU_TRU            |
-| `QL-XV` / `ql-xv@bbk.local`    | QUAN_LY         | XE_VISA            |
-| `NV-XV` / `nv-xv@bbk.local`    | NHAN_VIEN_GIA   | XE_VISA            |
-| `QL-NH` / `ql-nh@bbk.local`    | QUAN_LY         | NHA_HANG_CANH_DIEM |
-| `NV-NH` / `nv-nh@bbk.local`    | NHAN_VIEN_GIA   | NHA_HANG_CANH_DIEM |
+| Đăng nhập (mã hoặc email)      | Vai trò         | Bộ phận            | Họ tên          |
+| ------------------------------ | --------------- | ------------------ | --------------- |
+| `QT-ADMIN` / `admin@bbk.local` | QUAN_TRI + SALE | —                  | Đỗ Minh Quân    |
+| `SALE-01` / `sale01@bbk.local` | SALE            | —                  | Trần Thu Hà     |
+| `TQ-01` / `tq-01@bbk.local`    | TONG_QUAN       | BAN_GIAM_DOC       | Nguyễn Văn Tuấn |
+| `QL-LT` / `ql-lt@bbk.local`    | QUAN_LY         | LUU_TRU            | Lê Minh         |
+| `NV-LT` / `nv-lt@bbk.local`    | NHAN_VIEN_GIA   | LUU_TRU            | Phạm Ngọc Lan   |
+| `QL-XV` / `ql-xv@bbk.local`    | QUAN_LY         | XE_VISA            | Vũ Quốc Hùng    |
+| `NV-XV` / `nv-xv@bbk.local`    | NHAN_VIEN_GIA   | XE_VISA            | Hoàng Minh Đức  |
+| `QL-NH` / `ql-nh@bbk.local`    | QUAN_LY         | NHA_HANG_CANH_DIEM | Đặng Thu Hằng   |
+| `NV-NH` / `nv-nh@bbk.local`    | NHAN_VIEN_GIA   | NHA_HANG_CANH_DIEM | Bùi Thanh Mai   |
 
-Seed ở `db/seed/01_dev_users.sql` và `db/seed/02_dev_department_users.sql`.
+Seed ở `db/seed/01_dev_users.sql`, `db/seed/02_dev_department_users.sql`; họ tên đặt ở `db/seed/03_dev_user_names.sql`.
 
 Trong Swagger: gọi `POST /api/v1/auth/login` → copy `accessToken` → bấm **Authorize**.
 
