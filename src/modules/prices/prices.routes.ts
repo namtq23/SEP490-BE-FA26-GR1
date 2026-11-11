@@ -5,6 +5,8 @@ import { API_PREFIX, type AppModule } from '../module.js';
 import { approvalRoutes } from './approvals.routes.js';
 import { attractionPriceRoutes } from './attraction-prices.routes.js';
 import { visaPriceRoutes } from './visa-prices.routes.js';
+import { supplierPriceRoutes } from './supplier-prices.routes.js';
+import { directSheetRoutes } from './direct-sheets.routes.js';
 import { contractRoutes } from './contracts.routes.js';
 import { priceSheetRoutes } from './price-sheets.routes.js';
 import { createPricesController } from './prices.controller.js';
@@ -30,10 +32,12 @@ export const pricesModule: AppModule = {
     );
     return [
       ...contractRoutes(ctx),
+      ...directSheetRoutes(ctx),
       ...priceSheetRoutes(ctx),
       ...approvalRoutes(ctx),
       ...attractionPriceRoutes(ctx),
       ...visaPriceRoutes(ctx),
+      ...supplierPriceRoutes(ctx),
       // ---- Giá dịch vụ ----
       defineRoute({
         method: 'get',

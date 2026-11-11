@@ -145,4 +145,14 @@ export const PriceRepositoryRowSchema = ServicePriceSchema.extend({
   serviceCategory: ServiceCategorySchema,
   serviceName: z.string().nullable().openapi({ example: 'Biển Xanh Resort – Deluxe Twin' }),
 }).openapi('PriceRepositoryRow');
+// ---------------- Giá theo NCC (kèm lịch sử: giá đã ngừng dùng) ----------------
+export const SupplierPriceQuerySchema = z.object({ supplierId: z.coerce.number().int().positive() });
+export const SupplierPriceRowSchema = ServicePriceSchema.extend({
+  serviceCategory: ServiceCategorySchema,
+  serviceName: z.string().nullable().openapi({ example: 'Biển Xanh Resort – Deluxe Twin' }),
+  contractNumber: z.string().nullable(),
+  seasonName: z.string().nullable(),
+}).openapi('SupplierPriceRow');
+export const SupplierPricesSchema = z.array(SupplierPriceRowSchema).openapi('SupplierPrices');
+
 export const PriceRepositoryPageSchema = paginatedSchema(PriceRepositoryRowSchema, 'PriceRepositoryPage');

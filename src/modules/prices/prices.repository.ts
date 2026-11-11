@@ -46,6 +46,43 @@ export const pricesRepository = {
     return { roles: roles.map((r) => r.code), departments: departments.map((d) => d.code) };
   },
 
+  /**
+   * Mọi giá của một NCC, kể cả đã ngừng dùng (lịch sử). Kho giá chỉ giữ giá đang dùng nên không đủ cho
+   * màn hồ sơ NCC. Cảnh điểm và visa nhập trực tiếp áp mọi thị trường: bỏ ô phân khúc/phụ lục cũ.
+   */
+  listBySupplier(db: Executor, supplierId: number) {
+    const owner = sql<number | null>`coalesce(h.supplier_id, vr.supplier_id, vs.supplier_id, r.supplier_id, a.supplier_id)`;
+    const serviceName = sql<string | null>`coalesce(
+      h.name || ' – ' || rt.name, vr.name, vs.name, r.name || ' – ' || mp.name, a.name || ' – ' || tt.name)`;
+    return db
+      .selectFrom('servicePrice as p')
+      .leftJoin('roomType as rt', 'rt.id', 'p.roomTypeId')
+      .leftJoin('hotel as h', 'h.id', 'rt.hotelId')
+      .leftJoin('vehicleRoute as vr', 'vr.id', 'p.vehicleRouteId')
+      .leftJoin('visaService as vs', 'vs.id', 'p.visaServiceId')
+      .leftJoin('menuPackage as mp', 'mp.id', 'p.menuPackageId')
+      .leftJoin('restaurant as r', 'r.id', 'mp.restaurantId')
+      .leftJoin('ticketType as tt', 'tt.id', 'p.ticketTypeId')
+      .leftJoin('attraction as a', 'a.id', 'tt.attractionId')
+      .innerJoin('supplier as sup', (join) => join.on('sup.id', '=', supplierId))
+      .leftJoin('priceContract as pc', 'pc.id', 'p.priceContractId')
+      .leftJoin('season as se', 'se.id', 'p.seasonId')
+      .where(owner, '=', supplierId)
+      .where((eb) =>
+        eb.or([
+          eb('sup.serviceCategory', 'not in', ['ATTRACTION', 'VISA']),
+          eb.and([eb('p.marketSegmentId', 'is', null), eb('p.contractAddendumId', 'is', null)]),
+        ]),
+      )
+      .selectAll('p')
+      .select(serviceName.as('serviceName'))
+      .select(['sup.serviceCategory', 'pc.contractNumber', 'se.name as seasonName'])
+      .orderBy('p.isActive', 'desc')
+      .orderBy('p.validFrom', 'desc')
+      .orderBy('p.id', 'desc')
+      .execute();
+  },
+
   async searchRepository(db: Executor, q: PriceRepositoryQuery, categories: string[] | null) {
     let base = db
       .selectFrom('vPriceRepository as p')
