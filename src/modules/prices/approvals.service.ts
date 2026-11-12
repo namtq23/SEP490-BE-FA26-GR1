@@ -5,7 +5,8 @@ import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/er
 import { omit } from '../../shared/object.js';
 import type { ApprovalsRepository } from './approvals.repository.js';
 import type { ApprovalQueueQuery, ApproveBody, ReturnBody } from './approvals.schemas.js';
-import { pricingUnitOf, usesMarketSegments, type PriceSheetsRepository } from './price-sheets.repository.js';
+import { usesMarketSegments, type PriceSheetsRepository } from './price-sheets.repository.js';
+import { applyApproval, effectiveRange } from './approve-sheet.js';
 
 export interface ApprovalsServiceDeps {
   db: Executor;
@@ -144,80 +145,23 @@ export function createApprovalsService(deps: ApprovalsServiceDeps) {
             true,
           );
         }
-        const from = contract.validFrom > season.startDate ? contract.validFrom : season.startDate;
-        const to = contract.validTo < season.endDate ? contract.validTo : season.endDate;
+        const { from, to } = effectiveRange(contract, season);
         if (from > to) throw new BusinessRuleError('Hợp đồng và mùa không có khoảng hiệu lực giao nhau');
         if (input.effectiveFrom < from || input.effectiveTo > to || input.effectiveTo < input.effectiveFrom)
           throw new BusinessRuleError(`Hiệu lực phải nằm trong ${from} – ${to}`);
 
-        const others = await priceSheetsRepo.otherApprovedSheets(
+        const updated = await applyApproval(
           trx,
-          sheet.priceContractId,
-          sheet.seasonId,
-          id,
-        );
-        for (const o of others) {
-          await priceSheetsRepo.updatePriceSheet(trx, o.id, { status: 'EXPIRED' });
-          await priceSheetsRepo.insertHistory(trx, { priceSheetId: o.id, action: 'expired', actorId });
-        }
-        await repo.deactivateServicePrices(trx, sheet.priceContractId, sheet.seasonId);
-
-        const cells = await priceSheetsRepo.listCells(trx, id);
-        const pricingUnit = pricingUnitOf(sheet.serviceType as never);
-        for (const cell of cells) {
-          const unitPrice = cell.commonPrice ?? cell.offerPrice ?? null;
-          if (unitPrice === null) continue;
-          await repo.materializeServicePrice(trx, {
-            priceContractId: sheet.priceContractId,
-            seasonId: sheet.seasonId,
-            marketSegmentId: cell.marketSegmentId,
-            roomTypeId: cell.roomTypeId,
-            vehicleRouteId: cell.vehicleRouteId,
-            vehicleTypeId: cell.vehicleTypeId,
-            visaServiceId: cell.visaServiceId,
-            menuPackageId: cell.menuPackageId,
-            ticketTypeId: cell.ticketTypeId,
-            unitPrice,
-            offerPrice: cell.offerPrice,
-            currencyCode: sheet.currencyCode,
-            pricingUnit,
-            singleSupplement: cell.singleSupplement,
-            focPaidQuantity: cell.focPaidQuantity,
-            focFreeQuantity: cell.focFreeQuantity,
-            extraKmPrice: cell.extraKmPrice,
-            validFrom: input.effectiveFrom,
-            validTo: input.effectiveTo,
-            conditions: cell.note,
-            isActive: true,
-            updatedBy: actorId,
-          });
-        }
-
-        const updated = found(
-          await priceSheetsRepo.updatePriceSheet(trx, id, {
-            status: 'APPROVED',
-            approvedBy: actorId,
-            approvedAt: new Date(),
+          {
+            sheet,
+            actorId,
             effectiveFrom: input.effectiveFrom,
             effectiveTo: input.effectiveTo,
-            approvalNote: input.note ?? null,
-            returnReason: null,
-            returnNote: null,
-            returnBy: null,
-            returnAt: null,
-          }),
-          'bảng giá',
-          id,
+            note: input.note ?? null,
+          },
+          { priceSheets: priceSheetsRepo, approvals: repo },
         );
-        await priceSheetsRepo.insertHistory(trx, {
-          priceSheetId: id,
-          action: 'approved',
-          actorId,
-          note: input.note ?? null,
-          effectiveFrom: input.effectiveFrom,
-          effectiveTo: input.effectiveTo,
-        });
-        return updated;
+        return found(updated, 'bảng giá', id);
       }),
 
     returnSheet: (actorId: number, id: number, input: ReturnBody) =>

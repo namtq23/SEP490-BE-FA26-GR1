@@ -5,6 +5,7 @@ import { defineRoute } from '../../shared/http/route.js';
 import { Permission } from '../../shared/permissions.js';
 import { createPriceSheetsController } from './price-sheets.controller.js';
 import { priceSheetsRepository } from './price-sheets.repository.js';
+import { approvalsRepository } from './approvals.repository.js';
 import * as S from './price-sheets.schemas.js';
 import { createSheetAccess } from './sheet-access.js';
 import { createPriceSheetsService } from './price-sheets.service.js';
@@ -16,7 +17,12 @@ const byId = { params: IdParamSchema };
 /** Bảng giá NCC: nháp -> gửi duyệt -> duyệt/trả về, version hoá theo HĐ x mùa — gắn vào module prices. */
 export function priceSheetRoutes(ctx: Pick<AppContext, 'db' | 'runInTx'>) {
   const c = createPriceSheetsController(
-    createPriceSheetsService({ db: ctx.db, runInTx: ctx.runInTx, repo: priceSheetsRepository }),
+    createPriceSheetsService({
+      db: ctx.db,
+      runInTx: ctx.runInTx,
+      repo: priceSheetsRepository,
+      approvalsRepo: approvalsRepository,
+    }),
     createSheetAccess(ctx.db),
   );
   return [

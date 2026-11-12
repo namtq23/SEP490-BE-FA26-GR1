@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeDb, fakeTxRunner } from '../../../test/helpers/fakes.js';
 import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/errors/index.js';
+import type { ApprovalsRepository } from './approvals.repository.js';
 import type { PriceSheetsRepository } from './price-sheets.repository.js';
 import { createPriceSheetsService, type PriceSheetsServiceDeps } from './price-sheets.service.js';
 
@@ -18,7 +19,10 @@ const sheet = {
   documentUrl: null as string | null,
 };
 
-function setup(overrides: Partial<Record<keyof PriceSheetsRepository, unknown>> = {}) {
+function setup(
+  overrides: Partial<Record<keyof PriceSheetsRepository, unknown>> = {},
+  approvalsOverrides: Partial<Record<keyof ApprovalsRepository, unknown>> = {},
+) {
   const repo = {
     listPriceSheets: vi.fn().mockResolvedValue({ rows: [], total: 0 }),
     findPriceSheetDetail: vi.fn().mockResolvedValue(undefined),
@@ -50,9 +54,19 @@ function setup(overrides: Partial<Record<keyof PriceSheetsRepository, unknown>> 
     listCopySources: vi.fn().mockResolvedValue([]),
     ...overrides,
   } as unknown as PriceSheetsRepository;
+  const approvalsRepo = {
+    deactivateServicePrices: vi.fn().mockResolvedValue(undefined),
+    materializeServicePrice: vi.fn().mockResolvedValue(undefined),
+    ...approvalsOverrides,
+  } as unknown as ApprovalsRepository;
   const tx = fakeTxRunner();
   const runInTx = tx.runInTx as PriceSheetsServiceDeps['runInTx'];
-  return { service: createPriceSheetsService({ db: fakeDb, runInTx, repo }), repo, actors: tx.actors };
+  return {
+    service: createPriceSheetsService({ db: fakeDb, runInTx, repo, approvalsRepo }),
+    repo,
+    approvalsRepo,
+    actors: tx.actors,
+  };
 }
 
 /** HĐ dùng cho các nhánh kiểm tra NCC / hạn hợp đồng. */
@@ -275,6 +289,68 @@ describe('price-sheets.service', () => {
         expect.anything(),
         expect.objectContaining({ action: 'resubmitted' }),
       );
+    });
+
+    it('approves a restaurant sheet right away, over the full contract x season range', async () => {
+      const menuSheet = { ...sheet, serviceType: 'restaurant' as const, currencyCode: 'USD' };
+      const cells = [
+        { serviceItemId: 11, menuPackageId: 11, marketSegmentId: null, offerPrice: null, commonPrice: 10 },
+      ];
+      const { service, repo, approvalsRepo } = setup({
+        findPriceSheet: vi.fn().mockResolvedValue(menuSheet),
+        findSupplierCategory: vi.fn().mockResolvedValue({ id: 3, serviceCategory: 'DINING' }),
+        countServiceItems: vi.fn().mockResolvedValue(1),
+        listServiceItems: vi.fn().mockResolvedValue([{ id: 11 }]),
+        listSegments: vi.fn().mockResolvedValue([{ id: 1 }, { id: 2 }]),
+        listCells: vi.fn().mockResolvedValue(cells),
+        updatePriceSheet: vi.fn().mockResolvedValue({ ...menuSheet, status: 'APPROVED' }),
+      });
+
+      const updated = await service.submit(2, 1);
+
+      expect(updated.status).toBe('APPROVED');
+      // Vẫn ghi dấu "đã gửi" trước khi duyệt để lịch sử đọc được cả hai bước.
+      expect(repo.insertHistory).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ action: 'submitted' }),
+      );
+      expect(repo.updatePriceSheet).toHaveBeenLastCalledWith(
+        expect.anything(),
+        1,
+        expect.objectContaining({
+          status: 'APPROVED',
+          approvedBy: 2,
+          // Giao của HĐ 2026-01-01..2099-01-01 và mùa 2026-01-01..2026-12-31.
+          effectiveFrom: '2026-01-01',
+          effectiveTo: '2026-12-31',
+        }),
+      );
+      expect(approvalsRepo.materializeServicePrice).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          menuPackageId: 11,
+          marketSegmentId: null,
+          unitPrice: 10,
+          pricingUnit: 'PERSON',
+          currencyCode: 'USD',
+          validFrom: '2026-01-01',
+          validTo: '2026-12-31',
+        }),
+      );
+      expect(repo.insertHistory).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ action: 'approved' }),
+      );
+    });
+
+    it('keeps a hotel sheet in the approval queue', async () => {
+      const { service, approvalsRepo } = setup({
+        countServiceItems: vi.fn().mockResolvedValue(1),
+        listSegments: vi.fn().mockResolvedValue([{ id: 1 }]),
+        listCells: vi.fn().mockResolvedValue([{ offerPrice: 100, commonPrice: null }]),
+      });
+      await service.submit(2, 1);
+      expect(approvalsRepo.materializeServicePrice).not.toHaveBeenCalled();
     });
 
     it('blocks submitting a sheet that is not DRAFT/RETURNED', async () => {

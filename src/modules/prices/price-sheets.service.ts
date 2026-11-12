@@ -6,11 +6,14 @@ import { omit } from '../../shared/object.js';
 import { validateTicketPatches } from './ticket-sheet-validation.js';
 import { validateRestaurantPatches } from './restaurant-sheet-validation.js';
 import {
+  autoApprovesOnSubmit,
   serviceTypeOfCategory,
   usesMarketSegments,
   type PriceSheetsRepository,
   type PriceSheetServiceType,
 } from './price-sheets.repository.js';
+import { applyApproval, effectiveRange } from './approve-sheet.js';
+import type { ApprovalsRepository } from './approvals.repository.js';
 import type {
   CreatePriceSheetBody,
   PriceSheetListQuery,
@@ -22,6 +25,8 @@ export interface PriceSheetsServiceDeps {
   db: Executor;
   runInTx: TxRunner;
   repo: PriceSheetsRepository;
+  /** Chỉ dùng cho luồng tự duyệt khi gửi (bảng giá nhà hàng) — xem autoApprovesOnSubmit. */
+  approvalsRepo: ApprovalsRepository;
 }
 
 const found = <T>(row: T | undefined, entity: string, id: number): T => {
@@ -73,7 +78,7 @@ const today = () => new Date().toISOString().slice(0, 10);
  * BE coi mọi mục luôn hoạt động và sắp theo id (xem service-item.types.ts phía FE).
  */
 export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
-  const { db, runInTx, repo } = deps;
+  const { db, runInTx, repo, approvalsRepo } = deps;
 
   async function progressOf(
     executor: Executor,
@@ -345,22 +350,37 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
         if (left > 0) throw new BusinessRuleError(`Còn ${left} ô chưa có giá`);
 
         const resubmit = sheet.status === 'RETURNED';
-        const updated = found(
-          await repo.updatePriceSheet(trx, id, {
-            status: 'PENDING',
-            submittedBy: actorId,
-            submittedAt: new Date(),
-          }),
-          'bảng giá',
-          id,
-        );
+        await repo.updatePriceSheet(trx, id, {
+          status: 'PENDING',
+          submittedBy: actorId,
+          submittedAt: new Date(),
+        });
         await repo.insertHistory(trx, {
           priceSheetId: id,
           action: resubmit ? 'resubmitted' : 'submitted',
           actorId,
           cellCount: progress.filled,
         });
-        return updated;
+
+        // Nhà hàng: giá đã chốt với NCC nên gửi là duyệt luôn, hiệu lực lấy trọn giao HĐ x mùa.
+        if (!autoApprovesOnSubmit(sheet.serviceType as PriceSheetServiceType))
+          return found(await repo.findPriceSheet(trx, id), 'bảng giá', id);
+
+        const season = found(await repo.findSeasonRange(trx, sheet.seasonId), 'mùa', sheet.seasonId);
+        const { from, to } = effectiveRange(contract, season);
+        if (from > to) throw new BusinessRuleError('Hợp đồng và mùa không có khoảng hiệu lực giao nhau');
+        const approved = await applyApproval(
+          trx,
+          {
+            sheet,
+            actorId,
+            effectiveFrom: from,
+            effectiveTo: to,
+            note: 'Bảng giá nhà hàng được duyệt ngay khi gửi',
+          },
+          { priceSheets: repo, approvals: approvalsRepo },
+        );
+        return found(approved, 'bảng giá', id);
       }),
 
     createNewVersion: (actorId: number, id: number) =>
