@@ -1,4 +1,15 @@
 import { API_PREFIX, type AppModule } from '../module.js';
+import { IdParamSchema } from '../../docs/common.schemas.js';
+import { defineRoute } from '../../shared/http/route.js';
+import { Permission } from '../../shared/permissions.js';
+import { toursRepository } from './tours.repository.js';
+import { tourDaysRepository } from './tour-days.repository.js';
+import { createToursService } from './tours.service.js';
+import { createToursController } from './tours.controller.js';
+import * as S from './tours.schemas.js';
+import { tourQuotationRoutes } from './tour-quotation.routes.js';
+import { tourResourcesRepository } from './tour-resources.repository.js';
+import { ResourcesQuerySchema, ResourcesSchema } from './tour-resources.schemas.js';
 
 /**
  * Khung module (BE-CORE-18, Sprint 0): đã đăng ký sẵn trong modules/index.ts để PR tính năng
@@ -7,5 +18,73 @@ import { API_PREFIX, type AppModule } from '../module.js';
 export const toursModule: AppModule = {
   tag: { name: 'Tours', description: 'Tour, ngày tour, dịch vụ trong ngày (BE-TOUR)' },
   basePath: API_PREFIX,
-  routes: () => [],
+  routes: (ctx) => {
+    const c = createToursController(
+      createToursService({
+        db: ctx.db,
+        runInTx: ctx.runInTx,
+        repo: toursRepository,
+        dayRepo: tourDaysRepository,
+      }),
+    );
+    const read = [Permission.QuotationView, Permission.QuotationManage];
+    const write = [Permission.QuotationManage];
+    return [
+      defineRoute({
+        method: 'get',
+        path: '/tours/resources',
+        summary: 'Tài nguyên từ danh mục Nhà cung cấp để ghép chương trình ngày',
+        permissions: read,
+        request: { query: ResourcesQuerySchema },
+        response: { status: 200, schema: ResourcesSchema },
+        handler: ({ query }) => tourResourcesRepository.list(ctx.db, query.supplierId),
+      }),
+      ...tourQuotationRoutes(ctx),
+      defineRoute({
+        method: 'get',
+        path: '/tours',
+        summary: 'Tour mẫu của tôi (không gồm chương trình đã gắn báo giá)',
+        permissions: read,
+        request: { query: S.TourQuerySchema },
+        response: { status: 200, schema: S.TourPageSchema },
+        handler: c.list,
+      }),
+      defineRoute({
+        method: 'get',
+        path: '/tours/:id',
+        summary: 'Chi tiết tour mẫu của tôi',
+        permissions: read,
+        request: { params: IdParamSchema },
+        response: { status: 200, schema: S.TourDetailSchema },
+        handler: c.get,
+      }),
+      defineRoute({
+        method: 'post',
+        path: '/tours',
+        summary: 'Tạo tour mẫu cùng các ngày',
+        permissions: write,
+        request: { body: S.CreateTourSchema },
+        response: { status: 201, schema: S.TourDetailSchema },
+        handler: c.create,
+      }),
+      defineRoute({
+        method: 'patch',
+        path: '/tours/:id',
+        summary: 'Sửa tên và thời lượng tour mẫu',
+        permissions: write,
+        request: { params: IdParamSchema, body: S.UpdateTourSchema },
+        response: { status: 200, schema: S.TourDetailSchema },
+        handler: c.update,
+      }),
+      defineRoute({
+        method: 'put',
+        path: '/tours/:id/days/:dayNumber',
+        summary: 'Lưu nội dung ngày và thứ tự dịch vụ',
+        permissions: write,
+        request: { params: S.DayParamSchema, body: S.DayInputSchema },
+        response: { status: 200, schema: S.TourDetailSchema },
+        handler: c.saveDay,
+      }),
+    ];
+  },
 };

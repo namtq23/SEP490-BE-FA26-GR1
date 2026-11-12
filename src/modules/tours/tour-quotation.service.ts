@@ -1,0 +1,116 @@
+import { randomUUID } from 'node:crypto';
+import type { Executor } from '../../db/database.js';
+import type { TxRunner } from '../../db/transaction.js';
+import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
+import { toursRepository as tours } from './tours.repository.js';
+import { tourQuotationRepository as repo } from './tour-quotation.repository.js';
+import { cloneQuotationTour } from '../quotations/quotation-itinerary.repository.js';
+import { quotationsRepository as quotations } from '../quotations/quotations.repository.js';
+import { quotationItemsRepository as items } from '../quotations/quotation-items.repository.js';
+import { loadQuotationDetail } from '../quotations/quotation-detail.js';
+import { generateQuotationNumber } from '../quotations/quotations.service.js';
+import { resolveItemPricing } from '../quotations/quotation-pricing.js';
+import type { QuoteFromTour } from './tour-quotation.schemas.js';
+
+export function addTourDays(date: string, offset: number) {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + offset);
+  return d.toISOString().slice(0, 10);
+}
+export function createTourQuotationService(db: Executor, runInTx: TxRunner) {
+  return {
+    async list(actorId: number, id: number) {
+      if (!(await tours.find(db, actorId, id))) throw new NotFoundError('tour mẫu', id);
+      return repo.forTemplate(db, actorId, id);
+    },
+    create: (actorId: number, id: number, input: QuoteFromTour) =>
+      runInTx(actorId, async (trx) => {
+        await tours.lock(trx, id);
+        const template = await tours.find(trx, actorId, id);
+        if (!template) throw new NotFoundError('tour mẫu', id);
+        if (template.status === 'ARCHIVED') throw new BusinessRuleError('Tour đã lưu trữ.');
+        if (!(await repo.partner(trx, input.partnerAgentId)))
+          throw new BusinessRuleError('Đối tác không tồn tại.');
+        if (!(await repo.segment(trx, input.marketSegmentId)))
+          throw new BusinessRuleError('Phân khúc không còn sử dụng.');
+        const days = await tours.days(trx, id);
+        if (days.length !== template.durationDays) throw new BusinessRuleError('Tour chưa có đủ các ngày.');
+        const planned = days.flatMap((day) =>
+          day.items.map((item) => ({ ...item, dayNumber: day.dayNumber })),
+        );
+        if (planned.some((item) => !item.serviceCategory))
+          throw new BusinessRuleError('Cần phân loại tất cả dịch vụ của tour.');
+        if (planned.some((item) => item.description.length > 200))
+          throw new BusinessRuleError(
+            'Tên dịch vụ khi lập báo giá tối đa 200 ký tự. Rút gọn tên và đưa nội dung chi tiết vào lịch trình ngày.',
+          );
+        const configs = new Map(input.items.map((item) => [item.tourItemId, item]));
+        if (
+          configs.size !== input.items.length ||
+          configs.size !== planned.length ||
+          planned.some((item) => !configs.has(item.id))
+        )
+          throw new BusinessRuleError('Danh sách dịch vụ đã thay đổi. Tải lại tour và xác nhận số lượng.');
+        const cloned = await cloneQuotationTour(trx, id, actorId);
+        await repo.setGroupCode(trx, cloned.tourId, id, randomUUID().slice(0, 12));
+        const { items: _items, flightInfo, ...header } = input;
+        const qid = await quotations.insert(trx, {
+          ...header,
+          tourId: cloned.tourId,
+          createdBy: actorId,
+          endDate: addTourDays(input.startDate, template.durationDays - 1),
+          exchangeRateBaseCurrency: 'VND',
+          quotationNumber: generateQuotationNumber(new Date()),
+        });
+        let order = 0;
+        for (const plannedItem of planned) {
+          const config = configs.get(plannedItem.id)!;
+          const date = addTourDays(input.startDate, plannedItem.dayNumber - 1);
+          const priceId = config.servicePriceId ?? plannedItem.servicePriceId;
+          const price = priceId
+            ? await repo.price(trx, priceId, date, input.marketSegmentId, plannedItem.serviceCategory!)
+            : await repo.matchPrice(trx, plannedItem, date, input.marketSegmentId);
+          if (config.servicePriceId && !price)
+            throw new BusinessRuleError(
+              `Giá dịch vụ ngày ${plannedItem.dayNumber} không còn phù hợp. Chọn lại hoặc để chờ giá.`,
+            );
+          const currency = { ...input, exchangeRateBaseCurrency: 'VND' };
+          const priced = price && price.netPrice !== null && price.currencyCode && price.pricingUnit;
+          if (priced) await repo.linkPrice(trx, cloned.mapping.get(plannedItem.id)!, price);
+          const pricing = priced
+            ? resolveItemPricing({ ...config, supplierFocQuantity: config.supplierFocQuantity }, currency, {
+                netPrice: price.netPrice,
+                currencyCode: price.currencyCode!,
+                pricingUnit: price.pricingUnit!,
+              })
+            : {
+                unit: config.unit,
+                costQuantity: config.quantity - config.supplierFocQuantity,
+                saleQuantity: config.quantity,
+                sourceUnitPrice: null,
+                sourceCurrencyCode: null,
+                conversionRate: null,
+                costUnitPrice: 0,
+                unitPrice: 0,
+                currencyCode: input.currencyCode,
+              };
+          await items.insertItem(trx, {
+            ...pricing,
+            quotationId: qid,
+            tourItemId: cloned.mapping.get(plannedItem.id),
+            itemOrder: ++order,
+            name: plannedItem.description.slice(0, 200),
+            description: null,
+            quantity: config.quantity,
+            occurrenceCount: config.occurrenceCount,
+            supplierFocQuantity: config.supplierFocQuantity,
+            servicePriceId: priced ? price.id : null,
+            priceSource: priced ? 'REPOSITORY' : 'REQUESTED',
+            isApplied: !!priced,
+          });
+        }
+        if (flightInfo) await repo.flight(trx, qid, flightInfo);
+        return loadQuotationDetail(trx, { quotations, items }, qid);
+      }),
+  };
+}

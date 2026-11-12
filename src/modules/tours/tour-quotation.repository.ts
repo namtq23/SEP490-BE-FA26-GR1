@@ -1,0 +1,113 @@
+import type { Executor } from '../../db/database.js';
+export const tourQuotationRepository = {
+  async matchPrice(
+    db: Executor,
+    item: {
+      serviceCategory: string | null;
+      roomTypeId: number | null;
+      menuPackageId: number | null;
+      ticketTypeId: number | null;
+      vehicleRouteId: number | null;
+      vehicleTypeId: number | null;
+      visaServiceId: number | null;
+    },
+    date: string,
+    segmentId: number,
+  ) {
+    const keys = ['roomTypeId', 'menuPackageId', 'ticketTypeId', 'vehicleRouteId', 'visaServiceId'] as const;
+    if (!keys.some((key) => item[key] !== null) || !item.serviceCategory) return undefined;
+    let query = db
+      .selectFrom('vPriceRepository')
+      .selectAll()
+      .where('serviceCategory', '=', item.serviceCategory)
+      .where('validFrom', '<=', date)
+      .where('validTo', '>=', date)
+      .where((eb) => eb.or([eb('marketSegmentId', '=', segmentId), eb('marketSegmentId', 'is', null)]));
+    for (const key of keys) if (item[key] !== null) query = query.where(key, '=', item[key]);
+    if (item.serviceCategory === 'TRANSPORT')
+      query =
+        item.vehicleTypeId === null
+          ? query.where('vehicleTypeId', 'is', null)
+          : query.where('vehicleTypeId', '=', item.vehicleTypeId);
+    if (item.serviceCategory === 'ATTRACTION')
+      query = query.where('marketSegmentId', 'is', null).where('contractAddendumId', 'is', null);
+    const rows = await query.limit(2).execute();
+    // Multiple eligible prices require an explicit Seller choice; never guess a rate.
+    return rows.length === 1 ? rows[0] : undefined;
+  },
+  partner: (db: Executor, id: number) =>
+    db.selectFrom('partnerAgent').select('id').where('id', '=', id).executeTakeFirst(),
+  segment: (db: Executor, id: number) =>
+    db
+      .selectFrom('marketSegment')
+      .select('id')
+      .where('id', '=', id)
+      .where('disabled', '=', false)
+      .executeTakeFirst(),
+  price: (db: Executor, id: number, date: string, segmentId: number, category: string) =>
+    db
+      .selectFrom('vPriceRepository')
+      .selectAll()
+      .where('id', '=', id)
+      .where('serviceCategory', '=', category)
+      .where('validFrom', '<=', date)
+      .where('validTo', '>=', date)
+      .where((eb) => eb.or([eb('marketSegmentId', '=', segmentId), eb('marketSegmentId', 'is', null)]))
+      .executeTakeFirst(),
+  async setGroupCode(db: Executor, groupId: number, templateId: number, suffix: string) {
+    await db
+      .updateTable('tour')
+      .set({ code: `QG-${templateId}-${suffix}` })
+      .where('id', '=', groupId)
+      .execute();
+  },
+  async linkPrice(
+    db: Executor,
+    itemId: number,
+    price: {
+      id: number | null;
+      roomTypeId: number | null;
+      vehicleRouteId: number | null;
+      vehicleTypeId: number | null;
+      visaServiceId: number | null;
+      menuPackageId: number | null;
+      ticketTypeId: number | null;
+    },
+  ) {
+    await db
+      .updateTable('tourItem')
+      .set({
+        servicePriceId: price.id,
+        roomTypeId: price.roomTypeId,
+        vehicleRouteId: price.vehicleRouteId,
+        vehicleTypeId: price.vehicleTypeId,
+        visaServiceId: price.visaServiceId,
+        menuPackageId: price.menuPackageId,
+        ticketTypeId: price.ticketTypeId,
+      })
+      .where('id', '=', itemId)
+      .execute();
+  },
+  flight: (db: Executor, quotationId: number, content: string) =>
+    db
+      .insertInto('quotationTerm')
+      .values({
+        quotationId,
+        itemOrder: 1,
+        termType: 'GENERAL',
+        languageCode: 'vi',
+        content: `Lịch bay: ${content}`,
+      })
+      .execute(),
+  async forTemplate(db: Executor, actorId: number, templateId: number) {
+    return db
+      .selectFrom('quotation as q')
+      .innerJoin('tour as t', 't.id', 'q.tourId')
+      .select(['q.id', 'q.quotationNumber', 'q.versionNumber', 'q.status', 'q.startDate', 'q.createdAt'])
+      .where('q.createdBy', '=', actorId)
+      .where('q.deletedAt', 'is', null)
+      .where('t.code', 'like', `QG-${templateId}-%`)
+      .orderBy('q.id', 'desc')
+      .execute();
+  },
+};

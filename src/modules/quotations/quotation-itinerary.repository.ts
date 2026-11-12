@@ -26,7 +26,10 @@ export async function cloneQuotationTour(db: Executor, tourId: number, actorId: 
   const copy = await db
     .insertInto('tour')
     .values({
-      code: `QUO-V-${randomUUID().slice(0, 8)}`,
+      code: /^QG-\d+-/.test(tour.code)
+        ? `${/^QG-\d+-/.exec(tour.code)![0]}${randomUUID().slice(0, 12)}`
+        : `QUO-V-${randomUUID().slice(0, 8)}`,
+      tourRequestId: tour.tourRequestId,
       name: tour.name,
       durationDays: tour.durationDays,
       createdBy: actorId,

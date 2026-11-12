@@ -1,5 +1,6 @@
 import type { Executor } from '../../db/database.js';
-import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
+import { BusinessRuleError, ForbiddenError, NotFoundError } from '../../shared/errors/index.js';
+import { invalidPriceIds, programSourceId } from './quotation-program.js';
 import type { QuotationItemsRepository } from './quotation-items.repository.js';
 import type { QuotationsRepository } from './quotations.repository.js';
 import { quotationDisplayRepository } from './quotation-display.repository.js';
@@ -12,6 +13,10 @@ export interface QuotationRepos {
 type Header = NonNullable<Awaited<ReturnType<QuotationsRepository['findById']>>>;
 
 const EDITABLE_STATUSES = new Set(['DRAFT', 'READY']);
+export function assertProgramOwner(q: { tourCode?: string; createdBy?: number }, actorId: number) {
+  if (programSourceId(q.tourCode) !== null && q.createdBy !== actorId)
+    throw new ForbiddenError('Chỉ người tạo được sửa chương trình đoàn này.');
+}
 
 export async function requireQuotation(
   executor: Executor,
@@ -55,6 +60,11 @@ export async function loadQuotationDetail(executor: Executor, repos: QuotationRe
   ]);
   return {
     ...header,
+    sourceTourId: programSourceId(header.tourCode),
+    invalidPriceItemIds: invalidPriceIds(header.startDate, display),
+    unpricedItemIds: items
+      .filter((i) => i.priceSource === 'REQUESTED' && i.sourceUnitPrice === null && !i.isApplied)
+      .map((i) => i.id),
     itinerary,
     items: items.map((item) => ({
       ...item,
