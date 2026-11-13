@@ -41,7 +41,23 @@ describe('tour templates', () => {
     expect(tx.actors).toEqual([2]);
     expect(repo.create).toHaveBeenCalledWith(expect.anything(), 2, expect.objectContaining({ name: 'Tour' }));
   });
-  it('does not expose another owner or a quotation tour', async () => {
+  it('lets any seller read a shared template', async () => {
+    const { service, repo } = setup();
+    await service.get(1);
+    expect(repo.find).toHaveBeenCalledWith(expect.anything(), 1);
+  });
+  it('refuses edits from someone other than the creator', async () => {
+    const { service, dayRepo, repo } = setup();
+    await expect(service.saveDay(9, 1, 1, { title: '', description: null, items: [] })).rejects.toMatchObject(
+      { statusCode: 403 },
+    );
+    await expect(service.update(9, 1, { name: 'X', durationDays: 3 })).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    expect(dayRepo.save).not.toHaveBeenCalled();
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+  it('does not expose a quotation tour', async () => {
     const { service, repo, dayRepo } = setup();
     repo.find.mockResolvedValueOnce(undefined);
     await expect(service.saveDay(2, 1, 1, { title: '', description: null, items: [] })).rejects.toMatchObject(

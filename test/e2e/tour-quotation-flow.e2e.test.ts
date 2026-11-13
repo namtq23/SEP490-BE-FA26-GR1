@@ -225,10 +225,14 @@ describe('Tour → private group → quotation', () => {
         tourResourcesRepository.resolve(trx, { category: 'VISA', id: room.id }, 'ACCOMMODATION'),
       ).rejects.toThrow('không khớp');
     }));
-  it('rejects stale service selections, foreign owners and ineligible prices', async () =>
+  it('shares templates across sellers, keeps quotes private, rejects stale selections and ineligible prices', async () =>
     scenario(async (trx) => {
       const s = await setup(trx);
-      await expect(s.tours.create(1, s.tourId, s.input)).rejects.toMatchObject({ statusCode: 404 });
+      // Tour mẫu dùng chung: seller khác tạo được báo giá, nhưng báo giá đó chỉ người tạo thấy.
+      const foreign = await s.tours.create(1, s.tourId, s.input);
+      expect(foreign.sourceTourId).toBe(s.tourId);
+      expect((await s.tours.list(2, s.tourId)).map((q) => q.id)).not.toContain(foreign.id);
+      expect((await s.tours.list(1, s.tourId)).map((q) => q.id)).toContain(foreign.id);
       await expect(s.tours.create(2, s.tourId, { ...s.input, items: [] })).rejects.toThrow(
         'Danh sách dịch vụ',
       );

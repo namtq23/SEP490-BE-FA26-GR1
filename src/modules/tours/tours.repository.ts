@@ -1,19 +1,24 @@
 import { randomUUID } from 'node:crypto';
+import { sql } from 'kysely';
 import type { Executor } from '../../db/database.js';
 import { offsetOf } from '../../shared/http/pagination.js';
 import type { CreateTour, TourQuery, UpdateTour } from './tours.schemas.js';
 
-const ownTemplates = (db: Executor, actorId: number) =>
+/** Tour mẫu dùng chung cho mọi seller; loại các chương trình đã gắn báo giá (bản clone riêng của đoàn). */
+const templates = (db: Executor) =>
   db
     .selectFrom('tour as t')
-    .where('t.createdBy', '=', actorId)
     .where((eb) =>
       eb.not(eb.exists(eb.selectFrom('quotation as q').select('q.id').whereRef('q.tourId', '=', 't.id'))),
     );
 
+const creatorName = () =>
+  sql<string>`(SELECT concat_ws(' ', u.last_name, u.middle_name, u.first_name)
+    FROM bbk_travel.app_user u WHERE u.id = t.created_by)`.as('createdByName');
+
 export const toursRepository = {
-  async list(db: Executor, actorId: number, query: TourQuery) {
-    let base = ownTemplates(db, actorId);
+  async list(db: Executor, query: TourQuery) {
+    let base = templates(db);
     if (query.search)
       base = base.where((eb) =>
         eb.or([eb('t.name', 'ilike', `%${query.search}%`), eb('t.code', 'ilike', `%${query.search}%`)]),
@@ -22,6 +27,7 @@ export const toursRepository = {
     const [rows, count] = await Promise.all([
       base
         .selectAll('t')
+        .select(creatorName)
         .select((eb) =>
           eb
             .selectFrom('tourDay as d')
@@ -48,8 +54,8 @@ export const toursRepository = {
       total: Number(count.total),
     };
   },
-  find: (db: Executor, actorId: number, id: number) =>
-    ownTemplates(db, actorId).selectAll('t').where('t.id', '=', id).executeTakeFirst(),
+  find: (db: Executor, id: number) =>
+    templates(db).selectAll('t').select(creatorName).where('t.id', '=', id).executeTakeFirst(),
   lock: (db: Executor, id: number) =>
     db.selectFrom('tour').select('id').where('id', '=', id).forUpdate().executeTakeFirst(),
   async days(db: Executor, tourId: number) {

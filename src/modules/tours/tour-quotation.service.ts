@@ -20,13 +20,13 @@ export function addTourDays(date: string, offset: number) {
 export function createTourQuotationService(db: Executor, runInTx: TxRunner) {
   return {
     async list(actorId: number, id: number) {
-      if (!(await tours.find(db, actorId, id))) throw new NotFoundError('tour mẫu', id);
+      if (!(await tours.find(db, id))) throw new NotFoundError('tour mẫu', id);
       return repo.forTemplate(db, actorId, id);
     },
     create: (actorId: number, id: number, input: QuoteFromTour) =>
       runInTx(actorId, async (trx) => {
         await tours.lock(trx, id);
-        const template = await tours.find(trx, actorId, id);
+        const template = await tours.find(trx, id);
         if (!template) throw new NotFoundError('tour mẫu', id);
         if (template.status === 'ARCHIVED') throw new BusinessRuleError('Tour đã lưu trữ.');
         if (!(await repo.partner(trx, input.partnerAgentId)))

@@ -69,6 +69,7 @@ export const TourSchema = z.object({
   durationDays: z.number().int(),
   status: z.string(),
   createdBy: z.number().int(),
+  createdByName: z.string(),
   tourRequestId: z.number().nullable(),
 });
 export const TourDetailSchema = TourSchema.extend({ days: z.array(DaySchema) });

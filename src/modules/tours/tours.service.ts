@@ -1,6 +1,6 @@
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
-import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
+import { BusinessRuleError, ForbiddenError, NotFoundError } from '../../shared/errors/index.js';
 import { toPage } from '../../shared/http/pagination.js';
 import type { ToursRepository } from './tours.repository.js';
 import type { tourDaysRepository } from './tour-days.repository.js';
@@ -17,25 +17,26 @@ export function createToursService({
   repo: ToursRepository;
   dayRepo: typeof tourDaysRepository;
 }) {
-  async function get(actorId: number, id: number, executor = db) {
-    const tour = await repo.find(executor, actorId, id);
-    if (!tour) throw new NotFoundError('tour mẫu của bạn', id);
+  async function get(id: number, executor = db) {
+    const tour = await repo.find(executor, id);
+    if (!tour) throw new NotFoundError('tour mẫu', id);
     return { ...tour, days: await repo.days(executor, id) };
   }
   async function editable(actorId: number, id: number, executor: Executor) {
     await repo.lock(executor, id);
-    const tour = await get(actorId, id, executor);
+    const tour = await get(id, executor);
+    if (tour.createdBy !== actorId) throw new ForbiddenError('Chỉ người tạo được sửa tour mẫu này.');
     if (tour.status === 'ARCHIVED') throw new BusinessRuleError('Tour đã lưu trữ không thể sửa.');
     return tour;
   }
   return {
-    get,
-    async list(actorId: number, query: TourQuery) {
-      const { rows, total } = await repo.list(db, actorId, query);
+    get: (id: number) => get(id),
+    async list(query: TourQuery) {
+      const { rows, total } = await repo.list(db, query);
       return toPage(rows, total, query);
     },
     create: (actorId: number, input: CreateTour) =>
-      runInTx(actorId, async (trx) => get(actorId, await repo.create(trx, actorId, input), trx)),
+      runInTx(actorId, async (trx) => get(await repo.create(trx, actorId, input), trx)),
     update: (actorId: number, id: number, input: UpdateTour) =>
       runInTx(actorId, async (trx) => {
         const tour = await editable(actorId, id, trx);
@@ -52,14 +53,14 @@ export function createToursService({
         await repo.update(trx, id, input);
         if (input.durationDays > tour.durationDays)
           await repo.resize(trx, id, tour.durationDays, input.durationDays);
-        return get(actorId, id, trx);
+        return get(id, trx);
       }),
     saveDay: (actorId: number, id: number, dayNumber: number, input: DayInput) =>
       runInTx(actorId, async (trx) => {
         const tour = await editable(actorId, id, trx);
         if (dayNumber > tour.durationDays) throw new BusinessRuleError('Ngày nằm ngoài thời lượng tour.');
         await dayRepo.save(trx, id, dayNumber, input);
-        return get(actorId, id, trx);
+        return get(id, trx);
       }),
   };
 }

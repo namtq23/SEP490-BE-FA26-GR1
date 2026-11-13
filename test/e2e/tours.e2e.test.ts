@@ -57,18 +57,23 @@ describe('Tour 01–03: real DB templates', () => {
     const detail = await auth(api().get(`/api/v1/tours/${tourId}`)).expect(200);
     expect(detail.body.name).toBe(`Tour ${suffix}`);
   });
-  it('lists with pagination/search/duration and scopes to current owner', async () => {
+  it('lists shared templates with pagination/search/duration; only the creator edits', async () => {
     const r = await auth(api().get('/api/v1/tours'))
       .query({ search: suffix, durationDays: 2, page: 1, pageSize: 1 })
       .expect(200);
     expect(r.body.meta.total).toBe(1);
     expect(r.body.data[0].plannedDayCount).toBe(0);
-    await api().get(`/api/v1/tours/${tourId}`).set('authorization', `Bearer ${otherToken}`).expect(404);
-    await api()
-      .patch(`/api/v1/tours/${tourId}`)
-      .set('authorization', `Bearer ${otherToken}`)
+    expect(r.body.data[0].createdByName).toBeTruthy();
+    const other = (req: request.Test) => req.set('authorization', `Bearer ${otherToken}`);
+    const shared = await other(api().get('/api/v1/tours')).query({ search: suffix }).expect(200);
+    expect(shared.body.meta.total).toBe(1);
+    await other(api().get(`/api/v1/tours/${tourId}`)).expect(200);
+    await other(api().patch(`/api/v1/tours/${tourId}`))
       .send({ name: 'X', durationDays: 2 })
-      .expect(404);
+      .expect(403);
+    await other(api().put(`/api/v1/tours/${tourId}/days/1`))
+      .send({ title: 'X', description: null, items: [] })
+      .expect(403);
   });
   it('saves a day and manual service units without mock prices', async () => {
     const r = await auth(api().put(`/api/v1/tours/${tourId}/days/1`))
@@ -146,9 +151,9 @@ describe('Tour 01–03: real DB templates', () => {
           })
           .returning('id')
           .executeTakeFirstOrThrow();
-        const list = await toursRepository.list(trx, 2, { search: suffix, page: 1, pageSize: 20 });
+        const list = await toursRepository.list(trx, { search: suffix, page: 1, pageSize: 20 });
         expect(list.rows).toHaveLength(0);
-        expect(await toursRepository.find(trx, 2, tourId)).toBeUndefined();
+        expect(await toursRepository.find(trx, tourId)).toBeUndefined();
         throw rollback;
       }),
     ).rejects.toBe(rollback);

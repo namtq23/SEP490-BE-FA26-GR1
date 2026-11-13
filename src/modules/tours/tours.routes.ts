@@ -43,7 +43,7 @@ export const toursModule: AppModule = {
       defineRoute({
         method: 'get',
         path: '/tours',
-        summary: 'Tour mẫu của tôi (không gồm chương trình đã gắn báo giá)',
+        summary: 'Tour mẫu dùng chung (không gồm chương trình đã gắn báo giá)',
         permissions: read,
         request: { query: S.TourQuerySchema },
         response: { status: 200, schema: S.TourPageSchema },
@@ -52,7 +52,7 @@ export const toursModule: AppModule = {
       defineRoute({
         method: 'get',
         path: '/tours/:id',
-        summary: 'Chi tiết tour mẫu của tôi',
+        summary: 'Chi tiết tour mẫu (ai có quyền xem báo giá đều xem được)',
         permissions: read,
         request: { params: IdParamSchema },
         response: { status: 200, schema: S.TourDetailSchema },
@@ -70,7 +70,7 @@ export const toursModule: AppModule = {
       defineRoute({
         method: 'patch',
         path: '/tours/:id',
-        summary: 'Sửa tên và thời lượng tour mẫu',
+        summary: 'Sửa tên và thời lượng tour mẫu (chỉ người tạo)',
         permissions: write,
         request: { params: IdParamSchema, body: S.UpdateTourSchema },
         response: { status: 200, schema: S.TourDetailSchema },
@@ -79,7 +79,7 @@ export const toursModule: AppModule = {
       defineRoute({
         method: 'put',
         path: '/tours/:id/days/:dayNumber',
-        summary: 'Lưu nội dung ngày và thứ tự dịch vụ',
+        summary: 'Lưu nội dung ngày và thứ tự dịch vụ (chỉ người tạo)',
         permissions: write,
         request: { params: S.DayParamSchema, body: S.DayInputSchema },
         response: { status: 200, schema: S.TourDetailSchema },
