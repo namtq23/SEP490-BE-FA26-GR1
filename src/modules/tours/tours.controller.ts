@@ -15,6 +15,8 @@ export function createToursController(service: ReturnType<typeof createToursServ
       body,
     }: HandlerInput<typeof IdParamSchema, undefined, typeof S.DuplicateTourSchema>) =>
       service.duplicate(user.id, params.id, body),
+    remove: ({ user, params }: HandlerInput<typeof IdParamSchema, undefined, undefined>) =>
+      service.remove(user.id, params.id),
     update: ({
       user,
       params,

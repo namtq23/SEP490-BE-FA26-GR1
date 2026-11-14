@@ -129,6 +129,8 @@ describe('Tour → private group → quotation', () => {
       expect((await s.quotes.get(b.id)).itinerary[0]!.title).toBe('A');
       expect((await toursRepository.days(trx, s.tourId))[0]!.title).toBe('A');
       expect(await s.tours.list(2, s.tourId)).toHaveLength(2);
+      // Tour mẫu đã dùng tạo báo giá thì không được xoá (DELETE /tours/:id trả 409).
+      expect(await toursRepository.derivedQuotationCount(trx, s.tourId)).toBe(2);
     }));
   it('blocks sending pending prices, permits confirmed zero price and isolates revisions', async () =>
     scenario(async (trx) => {

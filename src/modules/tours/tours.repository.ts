@@ -177,6 +177,24 @@ export const toursRepository = {
     }
     return row.id;
   },
+  /** Số báo giá đã tạo từ tour mẫu này (chương trình clone mang mã QG-<templateId>-…). */
+  async derivedQuotationCount(db: Executor, templateId: number) {
+    const row = await db
+      .selectFrom('tour')
+      .select((eb) => eb.fn.countAll<number>().as('n'))
+      .where('code', 'like', `QG-${templateId}-%`)
+      .executeTakeFirstOrThrow();
+    return Number(row.n);
+  },
+  /** Xoá cứng tour mẫu: dịch vụ → ngày → tour (FK không cascade). Báo giá chỉ trỏ vào bản clone nên không bị ảnh hưởng. */
+  async remove(db: Executor, id: number) {
+    await db
+      .deleteFrom('tourItem')
+      .where('tourDayId', 'in', (eb) => eb.selectFrom('tourDay').select('id').where('tourId', '=', id))
+      .execute();
+    await db.deleteFrom('tourDay').where('tourId', '=', id).execute();
+    await db.deleteFrom('tour').where('id', '=', id).execute();
+  },
   update: (db: Executor, id: number, input: UpdateTour) =>
     db.updateTable('tour').set(input).where('id', '=', id).execute(),
   async resize(db: Executor, tourId: number, previous: number, next: number) {

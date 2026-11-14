@@ -101,6 +101,14 @@ describe('Tour 01–03: real DB templates', () => {
       expect(source.body.days[0].title).toBe('Hà Nội');
       expect(source.body.days[0].items).toHaveLength(1);
       await auth(api().post('/api/v1/tours/999999999/duplicate')).send({}).expect(404);
+      // Xoá bản sao: chỉ người tạo; xoá xong thì không còn đọc được.
+      await auth(api().delete(`/api/v1/tours/${copy.body.id}`)).expect(403);
+      await api()
+        .delete(`/api/v1/tours/${copy.body.id}`)
+        .set('authorization', `Bearer ${otherToken}`)
+        .expect(204);
+      await auth(api().get(`/api/v1/tours/${copy.body.id}`)).expect(404);
+      expect((await auth(api().get(`/api/v1/tours/${tourId}`)).expect(200)).body.days).toHaveLength(2);
     } finally {
       await withTransaction(ctx.database.db, 2, async (trx) => {
         const days = await trx

@@ -12,6 +12,8 @@ function setup() {
     days: vi.fn().mockResolvedValue([]),
     create: vi.fn().mockResolvedValue(1),
     duplicate: vi.fn().mockResolvedValue(7),
+    derivedQuotationCount: vi.fn().mockResolvedValue(0),
+    remove: vi.fn(),
     update: vi.fn(),
     resize: vi.fn(),
   } satisfies Record<keyof ToursRepository, unknown>;
@@ -82,6 +84,19 @@ describe('tour templates', () => {
   it('keeps a copy name within 255 characters', () => {
     expect(copyName('a'.repeat(255))).toHaveLength(255);
     expect(copyName('a'.repeat(255)).endsWith(' (bản sao)')).toBe(true);
+  });
+  it('lets the creator delete an unused template', async () => {
+    const { service, repo, tx } = setup();
+    await service.remove(2, 1);
+    expect(tx.actors).toEqual([2]);
+    expect(repo.remove).toHaveBeenCalledWith(expect.anything(), 1);
+  });
+  it("refuses deleting someone else's template or one already used for quotations", async () => {
+    const { service, repo } = setup();
+    await expect(service.remove(9, 1)).rejects.toMatchObject({ statusCode: 403 });
+    repo.derivedQuotationCount.mockResolvedValueOnce(2);
+    await expect(service.remove(2, 1)).rejects.toMatchObject({ statusCode: 409 });
+    expect(repo.remove).not.toHaveBeenCalled();
   });
   it('does not expose a quotation tour', async () => {
     const { service, repo, dayRepo } = setup();

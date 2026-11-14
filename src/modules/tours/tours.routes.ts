@@ -77,6 +77,15 @@ export const toursModule: AppModule = {
         handler: c.duplicate,
       }),
       defineRoute({
+        method: 'delete',
+        path: '/tours/:id',
+        summary: 'Xoá tour mẫu của mình (403 nếu không phải người tạo, 409 nếu đã dùng tạo báo giá)',
+        permissions: write,
+        request: { params: IdParamSchema },
+        response: { status: 204 },
+        handler: c.remove,
+      }),
+      defineRoute({
         method: 'patch',
         path: '/tours/:id',
         summary: 'Sửa tên và thời lượng tour mẫu (chỉ người tạo)',

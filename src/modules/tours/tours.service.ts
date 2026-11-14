@@ -1,6 +1,11 @@
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
-import { BusinessRuleError, ForbiddenError, NotFoundError } from '../../shared/errors/index.js';
+import {
+  BusinessRuleError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from '../../shared/errors/index.js';
 import { toPage } from '../../shared/http/pagination.js';
 import type { ToursRepository } from './tours.repository.js';
 import type { tourDaysRepository } from './tour-days.repository.js';
@@ -26,7 +31,7 @@ export function createToursService({
   async function editable(actorId: number, id: number, executor: Executor) {
     await repo.lock(executor, id);
     const tour = await get(id, executor);
-    if (tour.createdBy !== actorId) throw new ForbiddenError('Chỉ người tạo được sửa tour mẫu này.');
+    if (tour.createdBy !== actorId) throw new ForbiddenError('Chỉ người tạo được sửa hoặc xoá tour mẫu này.');
     if (tour.status === 'ARCHIVED') throw new BusinessRuleError('Tour đã lưu trữ không thể sửa.');
     return tour;
   }
@@ -45,6 +50,20 @@ export function createToursService({
         if (source.status === 'ARCHIVED') throw new BusinessRuleError('Tour đã lưu trữ không thể nhân bản.');
         const name = input.name?.trim() || copyName(source.name);
         return get(await repo.duplicate(trx, actorId, id, name), trx);
+      }),
+    /**
+     * Xoá tour mẫu (thường là bản sao nhân bản nhầm). Chỉ người tạo; tour đã dùng tạo báo giá thì
+     * không xoá để giữ liên kết "Tour gốc" trong báo giá.
+     */
+    remove: (actorId: number, id: number) =>
+      runInTx(actorId, async (trx) => {
+        await editable(actorId, id, trx);
+        const quotations = await repo.derivedQuotationCount(trx, id);
+        if (quotations > 0)
+          throw new ConflictError(`Tour đã được dùng tạo ${quotations} báo giá nên không xoá được.`, {
+            quotations,
+          });
+        await repo.remove(trx, id);
       }),
     update: (actorId: number, id: number, input: UpdateTour) =>
       runInTx(actorId, async (trx) => {
