@@ -68,6 +68,15 @@ export const toursModule: AppModule = {
         handler: c.create,
       }),
       defineRoute({
+        method: 'post',
+        path: '/tours/:id/duplicate',
+        summary: 'Nhân bản tour mẫu (vd Normal → Premium); bản sao thuộc người bấm',
+        permissions: write,
+        request: { params: IdParamSchema, body: S.DuplicateTourSchema },
+        response: { status: 201, schema: S.TourDetailSchema },
+        handler: c.duplicate,
+      }),
+      defineRoute({
         method: 'patch',
         path: '/tours/:id',
         summary: 'Sửa tên và thời lượng tour mẫu (chỉ người tạo)',

@@ -32,6 +32,9 @@ export const CreateTourSchema = z
     dayTitles: z.array(title).min(1).max(60),
   })
   .refine((v) => v.dayTitles.length === v.durationDays, 'Cần đủ tiêu đề cho từng ngày.');
+export const DuplicateTourSchema = z.strictObject({
+  name: z.string().trim().min(1).max(255).optional(),
+});
 export const UpdateTourSchema = z.strictObject({
   name: z.string().trim().min(1).max(255),
   durationDays: z.number().int().min(1).max(60),
@@ -79,5 +82,6 @@ export const TourPageSchema = paginatedSchema(
 );
 export type CreateTour = z.infer<typeof CreateTourSchema>;
 export type UpdateTour = z.infer<typeof UpdateTourSchema>;
+export type DuplicateTour = z.infer<typeof DuplicateTourSchema>;
 export type DayInput = z.infer<typeof DayInputSchema>;
 export type TourQuery = z.infer<typeof TourQuerySchema>;

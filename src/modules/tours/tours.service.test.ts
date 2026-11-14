@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeDb, fakeTxRunner } from '../../../test/helpers/fakes.js';
 import { createToursService } from './tours.service.js';
-import type { ToursRepository } from './tours.repository.js';
+import { copyName, type ToursRepository } from './tours.repository.js';
 import { CreateTourSchema, DayInputSchema } from './tours.schemas.js';
 
 function setup() {
@@ -11,6 +11,7 @@ function setup() {
     lock: vi.fn(),
     days: vi.fn().mockResolvedValue([]),
     create: vi.fn().mockResolvedValue(1),
+    duplicate: vi.fn().mockResolvedValue(7),
     update: vi.fn(),
     resize: vi.fn(),
   } satisfies Record<keyof ToursRepository, unknown>;
@@ -56,6 +57,31 @@ describe('tour templates', () => {
     });
     expect(dayRepo.save).not.toHaveBeenCalled();
     expect(repo.update).not.toHaveBeenCalled();
+  });
+  it('lets another seller duplicate a shared template into their own copy', async () => {
+    const { service, repo, tx } = setup();
+    repo.find.mockResolvedValueOnce({
+      id: 1,
+      createdBy: 2,
+      status: 'DRAFT',
+      durationDays: 3,
+      name: 'Huế Normal',
+    });
+    await service.duplicate(9, 1, {});
+    expect(tx.actors).toEqual([9]);
+    expect(repo.duplicate).toHaveBeenCalledWith(expect.anything(), 9, 1, 'Huế Normal (bản sao)');
+  });
+  it('uses a custom name and refuses archived templates', async () => {
+    const { service, repo } = setup();
+    repo.find.mockResolvedValueOnce({ id: 1, createdBy: 2, status: 'DRAFT', durationDays: 3, name: 'X' });
+    await service.duplicate(2, 1, { name: 'Huế Premium' });
+    expect(repo.duplicate).toHaveBeenLastCalledWith(expect.anything(), 2, 1, 'Huế Premium');
+    repo.find.mockResolvedValueOnce({ id: 1, createdBy: 2, status: 'ARCHIVED', durationDays: 3, name: 'X' });
+    await expect(service.duplicate(2, 1, {})).rejects.toMatchObject({ statusCode: 422 });
+  });
+  it('keeps a copy name within 255 characters', () => {
+    expect(copyName('a'.repeat(255))).toHaveLength(255);
+    expect(copyName('a'.repeat(255)).endsWith(' (bản sao)')).toBe(true);
   });
   it('does not expose a quotation tour', async () => {
     const { service, repo, dayRepo } = setup();

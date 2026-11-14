@@ -4,7 +4,8 @@ import { BusinessRuleError, ForbiddenError, NotFoundError } from '../../shared/e
 import { toPage } from '../../shared/http/pagination.js';
 import type { ToursRepository } from './tours.repository.js';
 import type { tourDaysRepository } from './tour-days.repository.js';
-import type { CreateTour, UpdateTour, DayInput, TourQuery } from './tours.schemas.js';
+import type { CreateTour, UpdateTour, DayInput, TourQuery, DuplicateTour } from './tours.schemas.js';
+import { copyName } from './tours.repository.js';
 
 export function createToursService({
   db,
@@ -37,6 +38,14 @@ export function createToursService({
     },
     create: (actorId: number, input: CreateTour) =>
       runInTx(actorId, async (trx) => get(await repo.create(trx, actorId, input), trx)),
+    /** Seller nào xem được tour mẫu cũng nhân bản được; bản sao thuộc về người bấm và sửa độc lập. */
+    duplicate: (actorId: number, id: number, input: DuplicateTour) =>
+      runInTx(actorId, async (trx) => {
+        const source = await get(id, trx);
+        if (source.status === 'ARCHIVED') throw new BusinessRuleError('Tour đã lưu trữ không thể nhân bản.');
+        const name = input.name?.trim() || copyName(source.name);
+        return get(await repo.duplicate(trx, actorId, id, name), trx);
+      }),
     update: (actorId: number, id: number, input: UpdateTour) =>
       runInTx(actorId, async (trx) => {
         const tour = await editable(actorId, id, trx);

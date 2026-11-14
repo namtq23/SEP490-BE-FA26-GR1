@@ -75,6 +75,56 @@ describe('Tour 01–03: real DB templates', () => {
       .send({ title: 'X', description: null, items: [] })
       .expect(403);
   });
+  it('duplicates a shared template with days and services; the copy belongs to the caller', async () => {
+    await auth(api().put(`/api/v1/tours/${tourId}/days/1`))
+      .send({ title: 'Hà Nội', description: 'Gốc', items: [input('Phở sáng')] })
+      .expect(200);
+    const copy = await api()
+      .post(`/api/v1/tours/${tourId}/duplicate`)
+      .set('authorization', `Bearer ${otherToken}`)
+      .send({})
+      .expect(201);
+    try {
+      expect(copy.body.id).not.toBe(tourId);
+      expect(copy.body.name).toBe(`Tour ${suffix} (bản sao)`);
+      expect(copy.body.createdByName).toBeTruthy();
+      expect(copy.body.days.map((d: { title: string }) => d.title)).toEqual(['Hà Nội', 'Hạ Long']);
+      const item = copy.body.days[0].items[0];
+      expect(item.description).toBe('Phở sáng');
+      // Bản sao sửa độc lập: đổi bản sao không đụng bản gốc.
+      await api()
+        .put(`/api/v1/tours/${copy.body.id}/days/1`)
+        .set('authorization', `Bearer ${otherToken}`)
+        .send({ title: 'Premium', description: null, items: [] })
+        .expect(200);
+      const source = await auth(api().get(`/api/v1/tours/${tourId}`)).expect(200);
+      expect(source.body.days[0].title).toBe('Hà Nội');
+      expect(source.body.days[0].items).toHaveLength(1);
+      await auth(api().post('/api/v1/tours/999999999/duplicate')).send({}).expect(404);
+    } finally {
+      await withTransaction(ctx.database.db, 2, async (trx) => {
+        const days = await trx
+          .selectFrom('tourDay')
+          .select('id')
+          .where('tourId', '=', copy.body.id)
+          .execute();
+        if (days.length)
+          await trx
+            .deleteFrom('tourItem')
+            .where(
+              'tourDayId',
+              'in',
+              days.map((d) => d.id),
+            )
+            .execute();
+        await trx.deleteFrom('tourDay').where('tourId', '=', copy.body.id).execute();
+        await trx.deleteFrom('tour').where('id', '=', copy.body.id).execute();
+      });
+    }
+    await auth(api().put(`/api/v1/tours/${tourId}/days/1`))
+      .send({ title: 'Hà Nội', description: null, items: [] })
+      .expect(200);
+  });
   it('saves a day and manual service units without mock prices', async () => {
     const r = await auth(api().put(`/api/v1/tours/${tourId}/days/1`))
       .send({ title: 'Hà Nội', description: 'Đi Hạ Long', items: [input('Nhà hàng A'), input('Nhà hàng B')] })

@@ -4,6 +4,12 @@ import type { Executor } from '../../db/database.js';
 import { offsetOf } from '../../shared/http/pagination.js';
 import type { CreateTour, TourQuery, UpdateTour } from './tours.schemas.js';
 
+/** Tên mặc định của bản sao, cắt cho vừa giới hạn 255 ký tự của cột tour.name. */
+export const copyName = (name: string) => {
+  const suffix = ' (bản sao)';
+  return name.slice(0, 255 - suffix.length) + suffix;
+};
+
 /** Tour mẫu dùng chung cho mọi seller; loại các chương trình đã gắn báo giá (bản clone riêng của đoàn). */
 const templates = (db: Executor) =>
   db
@@ -99,6 +105,76 @@ export const toursRepository = {
         })),
       )
       .execute();
+    return row.id;
+  },
+  /** Sao chép tour mẫu + ngày + dịch vụ (kể cả liên kết NCC); người bấm thành người tạo bản sao. */
+  async duplicate(db: Executor, actorId: number, sourceId: number, name: string) {
+    const source = await db
+      .selectFrom('tour')
+      .select(['durationDays'])
+      .where('id', '=', sourceId)
+      .executeTakeFirstOrThrow();
+    const row = await db
+      .insertInto('tour')
+      .values({
+        code: `T-${randomUUID().slice(0, 18)}`,
+        name,
+        durationDays: source.durationDays,
+        createdBy: actorId,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const days = await db
+      .selectFrom('tourDay')
+      .selectAll()
+      .where('tourId', '=', sourceId)
+      .orderBy('dayNumber')
+      .execute();
+    for (const day of days) {
+      const copy = await db
+        .insertInto('tourDay')
+        .values({ tourId: row.id, dayNumber: day.dayNumber, title: day.title, description: day.description })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await db
+        .insertInto('tourItem')
+        .columns([
+          'tourDayId',
+          'itemOrder',
+          'description',
+          'serviceCategory',
+          'quantity',
+          'unit',
+          'roomTypeId',
+          'vehicleRouteId',
+          'vehicleTypeId',
+          'visaServiceId',
+          'menuPackageId',
+          'ticketTypeId',
+          'servicePriceId',
+        ])
+        .expression((eb) =>
+          eb
+            .selectFrom('tourItem as i')
+            .select((s) => [
+              s.val(copy.id).as('tourDayId'),
+              'i.itemOrder',
+              'i.description',
+              'i.serviceCategory',
+              'i.quantity',
+              'i.unit',
+              'i.roomTypeId',
+              'i.vehicleRouteId',
+              'i.vehicleTypeId',
+              'i.visaServiceId',
+              'i.menuPackageId',
+              'i.ticketTypeId',
+              'i.servicePriceId',
+            ])
+            .where('i.tourDayId', '=', day.id),
+        )
+        .execute();
+    }
     return row.id;
   },
   update: (db: Executor, id: number, input: UpdateTour) =>
