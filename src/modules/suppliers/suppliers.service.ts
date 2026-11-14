@@ -62,6 +62,33 @@ export function createSuppliersService(deps: SuppliersServiceDeps) {
     ]);
   }
 
+  /**
+   * Tỉnh/thành phải thuộc quốc gia của NCC. Khi sửa mà đổi quốc gia nhưng không gửi tỉnh mới thì
+   * bỏ tỉnh cũ (không còn hợp lệ) thay vì để DB báo lỗi khoá ngoại.
+   */
+  async function resolveArea(
+    executor: Executor,
+    countryId: number | null | undefined,
+    areaId: number | null | undefined,
+    current?: { countryId: number | null; administrativeAreaId: number | null },
+  ) {
+    const country = countryId ?? current?.countryId ?? null;
+    if (areaId === undefined) {
+      const kept = current?.administrativeAreaId ?? null;
+      if (kept === null || country === null) return undefined;
+      return (await repo.areaInCountry(executor, kept, country)) ? undefined : null;
+    }
+    if (areaId === null) return null;
+    if (country !== null && (await repo.areaInCountry(executor, areaId, country))) return areaId;
+    throw new BusinessRuleError('Tỉnh/thành không thuộc khu vực (quốc gia) đã chọn', [
+      {
+        location: 'body',
+        path: 'administrativeAreaId',
+        message: 'Tỉnh/thành không thuộc quốc gia đã chọn — chọn lại tỉnh/thành',
+      },
+    ]);
+  }
+
   async function setStatus(actorId: number, id: number, status: 'ACTIVE' | 'INACTIVE') {
     return runInTx(actorId, async (trx) => {
       const row = await repo.update(trx, id, { status });
@@ -90,7 +117,16 @@ export function createSuppliersService(deps: SuppliersServiceDeps) {
         await assertCodeFree(trx, input.code);
         await assertCountry(trx, input.countryId);
         await assertVehicleRegion(trx, input.vehicleRegionId);
-        const supplier = (await repo.findById(trx, (await repo.insert(trx, input)).id))!;
+        const administrativeAreaId = await resolveArea(trx, input.countryId, input.administrativeAreaId);
+        const supplier = (await repo.findById(
+          trx,
+          (
+            await repo.insert(trx, {
+              ...input,
+              ...(administrativeAreaId != null && { administrativeAreaId }),
+            })
+          ).id,
+        ))!;
         const rows = await repo.insertContacts(
           trx,
           contacts.map((c) => ({ ...c, supplierId: supplier.id })),
@@ -104,7 +140,16 @@ export function createSuppliersService(deps: SuppliersServiceDeps) {
         await assertCodeFree(trx, input.code, id);
         await assertCountry(trx, input.countryId);
         await assertVehicleRegion(trx, input.vehicleRegionId);
-        if (!(await repo.update(trx, id, input))) throw new NotFoundError('nhà cung cấp', id);
+        const current = await repo.findById(trx, id);
+        if (!current) throw new NotFoundError('nhà cung cấp', id);
+        const administrativeAreaId = await resolveArea(
+          trx,
+          input.countryId,
+          input.administrativeAreaId,
+          current,
+        );
+        if (!(await repo.update(trx, id, { ...input, administrativeAreaId })))
+          throw new NotFoundError('nhà cung cấp', id);
         return (await repo.findById(trx, id))!;
       }),
 

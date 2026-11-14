@@ -551,6 +551,7 @@ export interface StarTier {
 
 export interface Supplier {
   address: string | null;
+  administrativeAreaId: number | null;
   chineseName: string | null;
   code: string;
   countryId: number | null;
