@@ -10,7 +10,8 @@ import { quotationItemsRepository as items } from '../quotations/quotation-items
 import { loadQuotationDetail } from '../quotations/quotation-detail.js';
 import { generateQuotationNumber } from '../quotations/quotations.service.js';
 import { resolveItemPricing } from '../quotations/quotation-pricing.js';
-import type { QuoteFromTour } from './tour-quotation.schemas.js';
+import type { PricePreviewQuery, QuoteFromTour } from './tour-quotation.schemas.js';
+import { classifyPreview } from './tour-price-preview.js';
 
 export function addTourDays(date: string, offset: number) {
   const d = new Date(`${date}T00:00:00Z`);
@@ -22,6 +23,37 @@ export function createTourQuotationService(db: Executor, runInTx: TxRunner) {
     async list(actorId: number, id: number) {
       if (!(await tours.find(db, id))) throw new NotFoundError('tour mẫu', id);
       return repo.forTemplate(db, actorId, id);
+    },
+    /**
+     * Xem trước trạng thái giá từng dịch vụ trước khi tạo báo giá — chỉ đọc, không ghi DB.
+     * Dùng cùng điều kiện khớp giá với `create` (tài nguyên NCC, ngày, phân khúc, loại xe).
+     */
+    async preview(id: number, query: PricePreviewQuery) {
+      const template = await tours.find(db, id);
+      if (!template) throw new NotFoundError('tour mẫu', id);
+      if (!(await repo.segment(db, query.marketSegmentId)))
+        throw new BusinessRuleError('Phân khúc không còn sử dụng.');
+      const days = await tours.days(db, id);
+      const result = [];
+      for (const day of days)
+        for (const item of day.items) {
+          const date = addTourDays(query.startDate, day.dayNumber - 1);
+          const linked = [
+            item.roomTypeId,
+            item.menuPackageId,
+            item.ticketTypeId,
+            item.vehicleRouteId,
+            item.visaServiceId,
+          ].some((v) => v !== null);
+          const rows = linked ? await repo.eligiblePrices(db, item, date, query.marketSegmentId) : [];
+          result.push({
+            tourItemId: item.id,
+            dayNumber: day.dayNumber,
+            date,
+            ...classifyPreview(linked, rows),
+          });
+        }
+      return result;
     },
     create: (actorId: number, id: number, input: QuoteFromTour) =>
       runInTx(actorId, async (trx) => {

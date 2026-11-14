@@ -100,6 +100,12 @@ describe('Tour → private group → quotation', () => {
     return { tourId, tours, quotes, edit, input, itemId: item.id };
   }
   it('validates endpoint input and authentication', async () => {
+    await request(ctx.app).get('/api/v1/tours/1/price-preview').expect(401);
+    await request(ctx.app)
+      .get('/api/v1/tours/1/price-preview')
+      .set('authorization', `Bearer ${token}`)
+      .query({ startDate: 'x' })
+      .expect(400);
     await request(ctx.app).post('/api/v1/tours/1/quotations').send({}).expect(401);
     await request(ctx.app)
       .post('/api/v1/tours/1/quotations')
@@ -203,6 +209,45 @@ describe('Tour → private group → quotation', () => {
         })
         .returning('id')
         .executeTakeFirstOrThrow();
+      // Xem trước khớp đúng kết quả tạo báo giá: dòng KS có giá, bữa trưa chưa liên kết NCC.
+      const preview = await s.tours.preview(s.tourId, {
+        startDate: s.input.startDate,
+        marketSegmentId: s.input.marketSegmentId,
+      });
+      expect(preview.find((p) => p.tourItemId === source.id)).toMatchObject({
+        status: 'PRICED',
+        dayNumber: 2,
+        date: '2027-02-02',
+        price: { id: price.id, netPrice: 100, currencyCode: 'USD', pricingUnit: 'ROOM' },
+      });
+      expect(preview.find((p) => p.tourItemId === s.itemId)!.status).toBe('NO_LINK');
+      // Ngoài hiệu lực giá → không có giá.
+      const outside = await s.tours.preview(s.tourId, {
+        startDate: '2027-04-01',
+        marketSegmentId: s.input.marketSegmentId,
+      });
+      expect(outside.find((p) => p.tourItemId === source.id)!.status).toBe('NO_PRICE');
+      // Thêm giá thứ hai cùng hiệu lực → nhiều giá, không tự chọn.
+      const second = await trx
+        .insertInto('servicePrice')
+        .values({
+          roomTypeId: room.id,
+          unitPrice: 120,
+          currencyCode: 'USD',
+          // DB cấm trùng hệt (cùng đơn vị + khoảng ngày) — khác đơn vị vẫn là 2 giá cùng khớp phòng.
+          pricingUnit: 'PERSON',
+          validFrom: '2027-02-01',
+          validTo: '2027-02-28',
+          updatedBy: 2,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const ambiguous = await s.tours.preview(s.tourId, {
+        startDate: s.input.startDate,
+        marketSegmentId: s.input.marketSegmentId,
+      });
+      expect(ambiguous.find((p) => p.tourItemId === source.id)!.status).toBe('MULTIPLE');
+      await trx.deleteFrom('servicePrice').where('id', '=', second.id).execute();
       const q = await s.tours.create(2, s.tourId, {
         ...s.input,
         items: [
