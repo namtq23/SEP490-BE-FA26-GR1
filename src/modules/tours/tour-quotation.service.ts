@@ -110,7 +110,9 @@ export function createTourQuotationService(db: Executor, runInTx: TxRunner) {
           const priced = price && price.netPrice !== null && price.currencyCode && price.pricingUnit;
           if (priced) await repo.linkPrice(trx, cloned.mapping.get(plannedItem.id)!, price);
           const pricing = priced
-            ? resolveItemPricing({ ...config, supplierFocQuantity: config.supplierFocQuantity }, currency, {
+            ? // Dòng đã khớp giá tính theo đơn vị của giá (vd PERSON, PACKAGE), không theo nhãn đơn vị
+              // của tour mẫu (PAX, TRIP) — send_quotation từ chối nếu hai đơn vị khác nhau.
+              resolveItemPricing({ ...config, unit: price.pricingUnit! }, currency, {
                 netPrice: price.netPrice,
                 currencyCode: price.currencyCode!,
                 pricingUnit: price.pricingUnit!,

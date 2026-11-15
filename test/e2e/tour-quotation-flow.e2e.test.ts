@@ -255,7 +255,8 @@ describe('Tour → private group → quotation', () => {
           {
             tourItemId: source.id,
             quantity: 10,
-            unit: 'ROOM',
+            // Nhãn đơn vị của tour khác mã đơn vị của giá → dòng đã khớp giá phải lấy đơn vị của giá.
+            unit: 'phòng',
             occurrenceCount: 1,
             supplierFocQuantity: 0,
             servicePriceId: null,
@@ -263,6 +264,7 @@ describe('Tour → private group → quotation', () => {
         ],
       });
       const hotelLine = q.items.find((item) => item.serviceCategory === 'ACCOMMODATION')!;
+      expect(hotelLine.unit).toBe('ROOM');
       expect(hotelLine.servicePriceId).toBe(price.id);
       expect(hotelLine.costUnitPrice).toBe(100);
       expect(hotelLine.supplierId).toBe(supplier.id);
