@@ -134,6 +134,15 @@ export const toursModule: AppModule = {
         handler: c.insertDay,
       }),
       defineRoute({
+        method: 'delete',
+        path: '/tours/:id/days/:dayNumber',
+        summary: 'Xoá một ngày (kèm dịch vụ của ngày đó); các ngày sau dồn lên (chỉ người tạo)',
+        permissions: write,
+        request: { params: S.DayParamSchema },
+        response: { status: 200, schema: S.TourDetailSchema },
+        handler: c.removeDay,
+      }),
+      defineRoute({
         method: 'put',
         path: '/tours/:id/days/:dayNumber',
         summary: 'Lưu nội dung ngày và thứ tự dịch vụ (chỉ người tạo)',

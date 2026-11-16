@@ -44,6 +44,8 @@ export function createToursController(service: ReturnType<typeof createToursServ
       body,
     }: HandlerInput<typeof IdParamSchema, undefined, typeof S.InsertDaySchema>) =>
       service.insertDay(user.id, params.id, body),
+    removeDay: ({ user, params }: HandlerInput<typeof S.DayParamSchema, undefined, undefined>) =>
+      service.removeDay(user.id, params.id, params.dayNumber),
     saveDay: ({
       user,
       params,

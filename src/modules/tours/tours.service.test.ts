@@ -20,7 +20,7 @@ function setup() {
     copyCodes: vi.fn().mockResolvedValue([]),
     setStatus: vi.fn(),
   } satisfies Record<keyof ToursRepository, unknown>;
-  const dayRepo = { save: vi.fn(), reorder: vi.fn() };
+  const dayRepo = { save: vi.fn(), reorder: vi.fn(), clear: vi.fn() };
   const tx = fakeTxRunner();
   const service = createToursService({ db: fakeDb, runInTx: tx.runInTx, repo, dayRepo });
   return { repo, dayRepo, tx, service };

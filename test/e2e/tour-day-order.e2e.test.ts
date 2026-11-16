@@ -79,6 +79,27 @@ describe('Tour day order', () => {
       ['D2', 'mô tả 2', ['B-1', 'B-2']],
     ]);
   });
+  it('deletes a middle day with its services and shifts later days up', async () => {
+    const r = await as(sale)(request(ctx.app).delete(`/api/v1/tours/${tourId}/days/3`)).expect(200);
+    expect(r.body.durationDays).toBe(5);
+    expect(summary(r.body)).toEqual([
+      ['D1', null, []],
+      [null, null, []],
+      ['D3', 'mô tả 3', ['C-1']],
+      ['D4', null, []],
+      ['D2', 'mô tả 2', ['B-1', 'B-2']],
+    ]);
+    // Dịch vụ của ngày bị xoá không còn trong DB.
+    const left = await ctx.database.db
+      .selectFrom('tourItem as i')
+      .innerJoin('tourDay as d', 'd.id', 'i.tourDayId')
+      .select('i.description')
+      .where('d.tourId', '=', tourId)
+      .execute();
+    expect(left.map((i) => i.description).sort()).toEqual(['B-1', 'B-2', 'C-1']);
+    const last = await as(sale)(request(ctx.app).delete(`/api/v1/tours/${tourId}/days/5`)).expect(200);
+    expect(summary(last.body).map((d) => d[0])).toEqual(['D1', null, 'D3', 'D4']);
+  });
   it('rejects bad orders and non-owners', async () => {
     const url = `/api/v1/tours/${tourId}/days/order`;
     await as(sale)(request(ctx.app).put(url))

@@ -19,7 +19,7 @@ import type {
   DayOrder,
   InsertDay,
 } from './tours.schemas.js';
-import { insertionOrder, isDayPermutation } from './tour-day-order.js';
+import { insertionOrder, isDayPermutation, removalOrder } from './tour-day-order.js';
 import { copyName, nextCopyNumber, rootCode } from './tour-code.js';
 
 export function createToursService({
@@ -139,6 +139,19 @@ export function createToursService({
         await repo.update(trx, id, { name: tour.name, durationDays: days + 1 });
         await repo.resize(trx, id, days, days + 1);
         await dayRepo.reorder(trx, id, insertionOrder(days, at));
+        return get(actorId, id, trx);
+      }),
+    /** Xoá một ngày bất kỳ (kể cả dịch vụ của ngày đó); các ngày sau dồn lên một. */
+    removeDay: (actorId: number, id: number, dayNumber: number) =>
+      runInTx(actorId, async (trx) => {
+        const tour = await editable(actorId, id, trx);
+        const days = tour.durationDays;
+        if (days <= 1) throw new BusinessRuleError('Tour phải còn ít nhất 1 ngày.');
+        if (dayNumber > days) throw new BusinessRuleError('Ngày nằm ngoài thời lượng tour.');
+        if (dayNumber < days) await dayRepo.reorder(trx, id, removalOrder(days, dayNumber));
+        await dayRepo.clear(trx, id, days);
+        await repo.resize(trx, id, days, days - 1);
+        await repo.update(trx, id, { name: tour.name, durationDays: days - 1 });
         return get(actorId, id, trx);
       }),
     saveDay: (actorId: number, id: number, dayNumber: number, input: DayInput) =>

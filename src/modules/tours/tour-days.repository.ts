@@ -132,4 +132,20 @@ export const tourDaysRepository = {
         )
         .execute();
   },
+  /** Xoá trắng một ngày (dịch vụ, tiêu đề, nội dung) trước khi bỏ ngày đó khỏi tour. */
+  async clear(db: Executor, tourId: number, dayNumber: number) {
+    const day = await db
+      .selectFrom('tourDay')
+      .select('id')
+      .where('tourId', '=', tourId)
+      .where('dayNumber', '=', dayNumber)
+      .executeTakeFirst();
+    if (!day) return;
+    await db.deleteFrom('tourItem').where('tourDayId', '=', day.id).execute();
+    await db
+      .updateTable('tourDay')
+      .set({ title: null, description: null })
+      .where('id', '=', day.id)
+      .execute();
+  },
 };

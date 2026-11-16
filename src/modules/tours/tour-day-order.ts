@@ -17,3 +17,9 @@ export function insertionOrder(days: number, at: number) {
   const after = Array.from({ length: days - at + 1 }, (_, i) => at + i);
   return [...before, days + 1, ...after];
 }
+
+/** Thứ tự để xoá ngày `n`: đẩy ngày đó xuống cuối, các ngày sau dồn lên một (rồi bỏ ngày cuối). */
+export function removalOrder(days: number, n: number) {
+  const rest = Array.from({ length: days }, (_, i) => i + 1).filter((d) => d !== n);
+  return [...rest, n];
+}
