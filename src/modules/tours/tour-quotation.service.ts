@@ -11,6 +11,7 @@ import { loadQuotationDetail } from '../quotations/quotation-detail.js';
 import { generateQuotationNumber } from '../quotations/quotations.service.js';
 import { resolveItemPricing } from '../quotations/quotation-pricing.js';
 import type { QuoteFromTour } from './tour-quotation.schemas.js';
+import { tourQuoteUnitsMatch } from './tour-quotation-unit.js';
 
 export function addTourDays(date: string, offset: number) {
   const d = new Date(`${date}T00:00:00Z`);
@@ -75,10 +76,19 @@ export function createTourQuotationService(db: Executor, runInTx: TxRunner) {
               `Giá dịch vụ ngày ${plannedItem.dayNumber} không còn phù hợp. Chọn lại hoặc để chờ giá.`,
             );
           const currency = { ...input, exchangeRateBaseCurrency: 'VND' };
-          const priced = price && price.netPrice !== null && price.currencyCode && price.pricingUnit;
+          const priced =
+            price &&
+            price.netPrice !== null &&
+            price.currencyCode &&
+            price.pricingUnit &&
+            tourQuoteUnitsMatch(config.unit, price.pricingUnit, plannedItem.serviceCategory);
+          if (config.servicePriceId && !priced)
+            throw new BusinessRuleError(
+              `Đơn vị tính của giá dịch vụ ngày ${plannedItem.dayNumber} không phù hợp.`,
+            );
           if (priced) await repo.linkPrice(trx, cloned.mapping.get(plannedItem.id)!, price);
           const pricing = priced
-            ? resolveItemPricing({ ...config, supplierFocQuantity: config.supplierFocQuantity }, currency, {
+            ? resolveItemPricing({ ...config, unit: price.pricingUnit! }, currency, {
                 netPrice: price.netPrice,
                 currencyCode: price.currencyCode!,
                 pricingUnit: price.pricingUnit!,
