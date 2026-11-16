@@ -268,7 +268,7 @@ describe('Tour → private group → quotation', () => {
             tourItemId: source.id,
             quantity: 10,
             // Nhãn đơn vị của tour khác mã đơn vị của giá → dòng đã khớp giá phải lấy đơn vị của giá.
-            unit: 'phòng',
+            unit: 'Phòng',
             occurrenceCount: 1,
             supplierFocQuantity: 0,
             servicePriceId: null,
@@ -276,12 +276,30 @@ describe('Tour → private group → quotation', () => {
         ],
       });
       const hotelLine = q.items.find((item) => item.serviceCategory === 'ACCOMMODATION')!;
-      expect(hotelLine.unit).toBe('ROOM');
       expect(hotelLine.servicePriceId).toBe(price.id);
       expect(hotelLine.costUnitPrice).toBe(100);
+      expect(hotelLine.unit).toBe('ROOM');
       expect(hotelLine.supplierId).toBe(supplier.id);
       expect(hotelLine.isApplied).toBe(true);
       expect(q.unpricedItemIds).not.toContain(hotelLine.id);
+      const incompatible = await s.tours.create(2, s.tourId, {
+        ...s.input,
+        items: [
+          ...s.input.items,
+          {
+            tourItemId: source.id,
+            quantity: 10,
+            unit: 'Bàn',
+            occurrenceCount: 1,
+            supplierFocQuantity: 0,
+            servicePriceId: null,
+          },
+        ],
+      });
+      const pending = incompatible.items.find((item) => item.serviceCategory === 'ACCOMMODATION')!;
+      expect(incompatible.unpricedItemIds).toContain(pending.id);
+      expect(pending.servicePriceId).toBeNull();
+      expect(pending.unit).toBe('Bàn');
       await expect(
         tourResourcesRepository.resolve(trx, { category: 'VISA', id: room.id }, 'ACCOMMODATION'),
       ).rejects.toThrow('không khớp');

@@ -13,6 +13,7 @@ import { resolveItemPricing } from '../quotations/quotation-pricing.js';
 import type { PricePreviewQuery, QuoteFromTour } from './tour-quotation.schemas.js';
 import { classifyPreview } from './tour-price-preview.js';
 import { quotationDraftsRepository as drafts } from './quotation-drafts.repository.js';
+import { tourQuoteUnitsMatch } from './tour-quotation-unit.js';
 
 export function addTourDays(date: string, offset: number) {
   const d = new Date(`${date}T00:00:00Z`);
@@ -108,11 +109,20 @@ export function createTourQuotationService(db: Executor, runInTx: TxRunner) {
               `Giá dịch vụ ngày ${plannedItem.dayNumber} không còn phù hợp. Chọn lại hoặc để chờ giá.`,
             );
           const currency = { ...input, exchangeRateBaseCurrency: 'VND' };
-          const priced = price && price.netPrice !== null && price.currencyCode && price.pricingUnit;
+          const priced =
+            price &&
+            price.netPrice !== null &&
+            price.currencyCode &&
+            price.pricingUnit &&
+            tourQuoteUnitsMatch(config.unit, price.pricingUnit, plannedItem.serviceCategory);
+          if (config.servicePriceId && !priced)
+            throw new BusinessRuleError(
+              `Đơn vị tính của giá dịch vụ ngày ${plannedItem.dayNumber} không phù hợp.`,
+            );
           if (priced) await repo.linkPrice(trx, cloned.mapping.get(plannedItem.id)!, price);
           const pricing = priced
-            ? // Dòng đã khớp giá tính theo đơn vị của giá (vd PERSON, PACKAGE), không theo nhãn đơn vị
-              // của tour mẫu (PAX, TRIP) — send_quotation từ chối nếu hai đơn vị khác nhau.
+            ? // Dòng đã khớp giá tính theo đơn vị của giá (vd PERSON), không theo nhãn đơn vị của tour
+              // mẫu (PAX) — send_quotation từ chối nếu hai đơn vị khác nhau.
               resolveItemPricing({ ...config, unit: price.pricingUnit! }, currency, {
                 netPrice: price.netPrice,
                 currencyCode: price.currencyCode!,
