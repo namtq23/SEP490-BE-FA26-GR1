@@ -99,8 +99,8 @@ export function createToursService({
         return get(actorId, id, trx);
       }),
     /**
-     * Nháp ↔ Hoàn tất. Hoàn tất thì mọi seller thấy và tạo báo giá được, nên mỗi ngày phải có tiêu
-     * đề và ít nhất một dịch vụ.
+     * Tour riêng (DRAFT) ↔ dùng chung (ACTIVE). Chia sẻ thì mọi seller thấy và tạo báo giá được, nên
+     * mỗi ngày phải có tiêu đề và ít nhất một dịch vụ. Tour riêng vẫn tạo báo giá được (chủ tour).
      */
     setStatus: (actorId: number, id: number, { status }: TourStatus) =>
       runInTx(actorId, async (trx) => {
@@ -111,7 +111,7 @@ export function createToursService({
             .map((d) => d.dayNumber);
           if (missing.length)
             throw new BusinessRuleError(
-              `Chưa hoàn tất được: ngày ${missing.join(', ')} còn thiếu tiêu đề hoặc dịch vụ.`,
+              `Chưa chia sẻ được: ngày ${missing.join(', ')} còn thiếu tiêu đề hoặc dịch vụ.`,
               { days: missing },
             );
         }
