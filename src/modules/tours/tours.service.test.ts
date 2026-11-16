@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeDb, fakeTxRunner } from '../../../test/helpers/fakes.js';
 import { createToursService } from './tours.service.js';
-import { copyName, type ToursRepository } from './tours.repository.js';
-import { CreateTourSchema, DayInputSchema } from './tours.schemas.js';
+import type { ToursRepository } from './tours.repository.js';
+import { CreateTourSchema, DayInputSchema, TourQuerySchema } from './tours.schemas.js';
 
 function setup() {
   const repo = {
@@ -16,6 +16,9 @@ function setup() {
     remove: vi.fn(),
     update: vi.fn(),
     resize: vi.fn(),
+    creators: vi.fn().mockResolvedValue([]),
+    copyCodes: vi.fn().mockResolvedValue([]),
+    setStatus: vi.fn(),
   } satisfies Record<keyof ToursRepository, unknown>;
   const dayRepo = { save: vi.fn() };
   const tx = fakeTxRunner();
@@ -23,6 +26,28 @@ function setup() {
   return { repo, dayRepo, tx, service };
 }
 describe('tour templates', () => {
+  it('resolves createdBy=me to the caller and passes duration range to the repository', async () => {
+    const { repo, service } = setup();
+    repo.list.mockResolvedValue({ rows: [], total: 0 });
+    await service.list(5, { page: 1, pageSize: 20, createdBy: 'me', minDays: 3, maxDays: 4 });
+    expect(repo.list).toHaveBeenCalledWith(expect.anything(), 5, {
+      page: 1,
+      pageSize: 20,
+      minDays: 3,
+      maxDays: 4,
+      createdById: 5,
+    });
+    await service.list(5, { page: 1, pageSize: 20, createdBy: '9' });
+    expect(repo.list).toHaveBeenLastCalledWith(expect.anything(), 5, {
+      page: 1,
+      pageSize: 20,
+      createdById: 9,
+    });
+  });
+  it('validates the createdBy filter', () => {
+    expect(TourQuerySchema.safeParse({ createdBy: 'abc' }).success).toBe(false);
+    expect(TourQuerySchema.safeParse({ createdBy: 'me', minDays: '3' }).success).toBe(true);
+  });
   it('does not accept unsupported header fields or incomplete day lists', () => {
     expect(CreateTourSchema.safeParse({ name: 'Tour', durationDays: 2, dayTitles: ['A'] }).success).toBe(
       false,
@@ -46,8 +71,8 @@ describe('tour templates', () => {
   });
   it('lets any seller read a shared template', async () => {
     const { service, repo } = setup();
-    await service.get(1);
-    expect(repo.find).toHaveBeenCalledWith(expect.anything(), 1);
+    await service.get(9, 1);
+    expect(repo.find).toHaveBeenCalledWith(expect.anything(), 1, 9);
   });
   it('refuses edits from someone other than the creator', async () => {
     const { service, dayRepo, repo } = setup();
@@ -64,26 +89,50 @@ describe('tour templates', () => {
     const { service, repo, tx } = setup();
     repo.find.mockResolvedValueOnce({
       id: 1,
+      code: 'TM-0001-BS1',
       createdBy: 2,
-      status: 'DRAFT',
+      status: 'ACTIVE',
       durationDays: 3,
-      name: 'Huế Normal',
+      name: 'Huế Normal – Bản sao 1',
     });
+    repo.copyCodes.mockResolvedValueOnce(['TM-0001-BS1', 'TM-0001-BS2']);
     await service.duplicate(9, 1, {});
     expect(tx.actors).toEqual([9]);
-    expect(repo.duplicate).toHaveBeenCalledWith(expect.anything(), 9, 1, 'Huế Normal (bản sao)');
+    // Nhân bản từ bản sao: đánh số tiếp theo tour gốc TM-0001, tên bỏ đuôi bản sao cũ.
+    expect(repo.copyCodes).toHaveBeenCalledWith(expect.anything(), 'TM-0001');
+    expect(repo.duplicate).toHaveBeenCalledWith(expect.anything(), 9, 1, {
+      name: 'Huế Normal – Bản sao 3',
+      code: 'TM-0001-BS3',
+    });
   });
   it('uses a custom name and refuses archived templates', async () => {
     const { service, repo } = setup();
-    repo.find.mockResolvedValueOnce({ id: 1, createdBy: 2, status: 'DRAFT', durationDays: 3, name: 'X' });
+    repo.find.mockResolvedValueOnce({ id: 1, code: 'TM-0001', createdBy: 2, status: 'DRAFT', name: 'X' });
     await service.duplicate(2, 1, { name: 'Huế Premium' });
-    expect(repo.duplicate).toHaveBeenLastCalledWith(expect.anything(), 2, 1, 'Huế Premium');
-    repo.find.mockResolvedValueOnce({ id: 1, createdBy: 2, status: 'ARCHIVED', durationDays: 3, name: 'X' });
+    expect(repo.duplicate).toHaveBeenLastCalledWith(expect.anything(), 2, 1, {
+      name: 'Huế Premium',
+      code: 'TM-0001-BS1',
+    });
+    repo.find.mockResolvedValueOnce({ id: 1, code: 'TM-0001', createdBy: 2, status: 'ARCHIVED', name: 'X' });
     await expect(service.duplicate(2, 1, {})).rejects.toMatchObject({ statusCode: 422 });
   });
-  it('keeps a copy name within 255 characters', () => {
-    expect(copyName('a'.repeat(255))).toHaveLength(255);
-    expect(copyName('a'.repeat(255)).endsWith(' (bản sao)')).toBe(true);
+  it('completes a template only when every day has a title and a service', async () => {
+    const { service, repo } = setup();
+    repo.find.mockResolvedValue({ id: 1, code: 'TM-0001', createdBy: 2, status: 'DRAFT', name: 'X' });
+    repo.days.mockResolvedValueOnce([
+      { dayNumber: 1, title: 'Huế', items: [{ id: 1 }] },
+      { dayNumber: 2, title: '', items: [{ id: 2 }] },
+      { dayNumber: 3, title: 'Hội An', items: [] },
+    ]);
+    await expect(service.setStatus(2, 1, { status: 'ACTIVE' })).rejects.toMatchObject({
+      statusCode: 422,
+      details: { days: [2, 3] },
+    });
+    expect(repo.setStatus).not.toHaveBeenCalled();
+    repo.days.mockResolvedValueOnce([{ dayNumber: 1, title: 'Huế', items: [{ id: 1 }] }]);
+    await service.setStatus(2, 1, { status: 'ACTIVE' });
+    expect(repo.setStatus).toHaveBeenCalledWith(expect.anything(), 1, 'ACTIVE');
+    await expect(service.setStatus(9, 1, { status: 'DRAFT' })).rejects.toMatchObject({ statusCode: 403 });
   });
   it('lets the creator delete an unused template', async () => {
     const { service, repo, tx } = setup();

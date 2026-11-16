@@ -428,7 +428,9 @@ CREATE TABLE bbk_travel.tour (
  code VARCHAR(50) NOT NULL UNIQUE,
  name VARCHAR(255) NOT NULL,
  duration_days INTEGER NOT NULL CHECK (duration_days > 0),
- status VARCHAR(30) NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT','ACTIVE','ARCHIVED'))
+ status VARCHAR(30) NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT','ACTIVE','ARCHIVED')),
+ description TEXT, -- mô tả tour mẫu (0019_tour_ux)
+ CONSTRAINT tour_description_length CHECK (description IS NULL OR char_length(description) <= 2000)
 );
 
 CREATE TABLE bbk_travel.tour_day (

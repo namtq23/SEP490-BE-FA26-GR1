@@ -25,9 +25,16 @@ export const DayInputSchema = z.strictObject({
       'Một dịch vụ không thể xuất hiện hai lần.',
     ),
 });
+const description = z
+  .string()
+  .trim()
+  .max(2000)
+  .transform((v) => v || null)
+  .nullable();
 export const CreateTourSchema = z
   .strictObject({
     name: z.string().trim().min(1).max(255),
+    description: description.optional(),
     durationDays: z.number().int().min(1).max(60),
     dayTitles: z.array(title).min(1).max(60),
   })
@@ -37,11 +44,30 @@ export const DuplicateTourSchema = z.strictObject({
 });
 export const UpdateTourSchema = z.strictObject({
   name: z.string().trim().min(1).max(255),
+  description: description.optional(),
   durationDays: z.number().int().min(1).max(60),
 });
+/** Nháp = chỉ người tạo thấy; Hoàn tất = dùng chung cho mọi seller. */
+export const TourStatusSchema = z.strictObject({ status: z.enum(['DRAFT', 'ACTIVE']) });
+const days = z.coerce.number().int().min(1).max(60);
 export const TourQuerySchema = PaginationQuerySchema.extend({
   search: z.string().trim().max(255).optional(),
-  durationDays: z.coerce.number().int().min(1).max(60).optional(),
+  durationDays: days.optional(),
+  /** Khoảng thời lượng (ngày), dùng cho nhóm lọc 1–2 / 3–4 / 5–7 / trên 7 ngày. */
+  minDays: days.optional(),
+  maxDays: days.optional(),
+  /** DRAFT = nháp của chính người gọi (nháp người khác không bao giờ hiện); ACTIVE = Hoàn tất. */
+  status: z.enum(['DRAFT', 'ACTIVE']).optional(),
+  /** `me` = tour của người gọi, hoặc id người tạo. */
+  createdBy: z
+    .string()
+    .regex(/^(me|[1-9]\d*)$/, 'createdBy là "me" hoặc id người dùng')
+    .optional(),
+});
+export const TourCreatorSchema = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  tourCount: z.number().int(),
 });
 export const DayParamSchema = z.object({
   id: z.coerce.number().int().positive(),
@@ -69,6 +95,7 @@ export const TourSchema = z.object({
   id: z.number().int(),
   code: z.string(),
   name: z.string(),
+  description: z.string().nullable(),
   durationDays: z.number().int(),
   status: z.string(),
   createdBy: z.number().int(),
@@ -83,5 +110,7 @@ export const TourPageSchema = paginatedSchema(
 export type CreateTour = z.infer<typeof CreateTourSchema>;
 export type UpdateTour = z.infer<typeof UpdateTourSchema>;
 export type DuplicateTour = z.infer<typeof DuplicateTourSchema>;
+export type TourStatus = z.infer<typeof TourStatusSchema>;
 export type DayInput = z.infer<typeof DayInputSchema>;
 export type TourQuery = z.infer<typeof TourQuerySchema>;
+export type TourListQuery = Omit<TourQuery, 'createdBy'> & { createdById?: number };

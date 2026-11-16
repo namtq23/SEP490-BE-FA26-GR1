@@ -12,6 +12,7 @@ import { generateQuotationNumber } from '../quotations/quotations.service.js';
 import { resolveItemPricing } from '../quotations/quotation-pricing.js';
 import type { PricePreviewQuery, QuoteFromTour } from './tour-quotation.schemas.js';
 import { classifyPreview } from './tour-price-preview.js';
+import { quotationDraftsRepository as drafts } from './quotation-drafts.repository.js';
 
 export function addTourDays(date: string, offset: number) {
   const d = new Date(`${date}T00:00:00Z`);
@@ -21,15 +22,15 @@ export function addTourDays(date: string, offset: number) {
 export function createTourQuotationService(db: Executor, runInTx: TxRunner) {
   return {
     async list(actorId: number, id: number) {
-      if (!(await tours.find(db, id))) throw new NotFoundError('tour mẫu', id);
+      if (!(await tours.find(db, id, actorId))) throw new NotFoundError('tour mẫu', id);
       return repo.forTemplate(db, actorId, id);
     },
     /**
      * Xem trước trạng thái giá từng dịch vụ trước khi tạo báo giá — chỉ đọc, không ghi DB.
      * Dùng cùng điều kiện khớp giá với `create` (tài nguyên NCC, ngày, phân khúc, loại xe).
      */
-    async preview(id: number, query: PricePreviewQuery) {
-      const template = await tours.find(db, id);
+    async preview(actorId: number, id: number, query: PricePreviewQuery) {
+      const template = await tours.find(db, id, actorId);
       if (!template) throw new NotFoundError('tour mẫu', id);
       if (!(await repo.segment(db, query.marketSegmentId)))
         throw new BusinessRuleError('Phân khúc không còn sử dụng.');
@@ -58,7 +59,7 @@ export function createTourQuotationService(db: Executor, runInTx: TxRunner) {
     create: (actorId: number, id: number, input: QuoteFromTour) =>
       runInTx(actorId, async (trx) => {
         await tours.lock(trx, id);
-        const template = await tours.find(trx, id);
+        const template = await tours.find(trx, id, actorId);
         if (!template) throw new NotFoundError('tour mẫu', id);
         if (template.status === 'ARCHIVED') throw new BusinessRuleError('Tour đã lưu trữ.');
         if (!(await repo.partner(trx, input.partnerAgentId)))
@@ -144,6 +145,8 @@ export function createTourQuotationService(db: Executor, runInTx: TxRunner) {
           });
         }
         if (flightInfo) await repo.flight(trx, qid, flightInfo);
+        // Đã thành báo giá thật → bỏ nháp form của người tạo cho tour này.
+        await drafts.remove(trx, actorId, id);
         return loadQuotationDetail(trx, { quotations, items }, qid);
       }),
   };

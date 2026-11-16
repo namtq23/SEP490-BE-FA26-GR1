@@ -1,5 +1,6 @@
 import { API_PREFIX, type AppModule } from '../module.js';
 import { IdParamSchema } from '../../docs/common.schemas.js';
+import { z } from '../../docs/zod.js';
 import { defineRoute } from '../../shared/http/route.js';
 import { Permission } from '../../shared/permissions.js';
 import { toursRepository } from './tours.repository.js';
@@ -8,6 +9,7 @@ import { createToursService } from './tours.service.js';
 import { createToursController } from './tours.controller.js';
 import * as S from './tours.schemas.js';
 import { tourQuotationRoutes } from './tour-quotation.routes.js';
+import { quotationDraftRoutes } from './quotation-drafts.routes.js';
 import { tourResourcesRepository } from './tour-resources.repository.js';
 import { ResourcesQuerySchema, ResourcesSchema } from './tour-resources.schemas.js';
 
@@ -39,7 +41,16 @@ export const toursModule: AppModule = {
         response: { status: 200, schema: ResourcesSchema },
         handler: ({ query }) => tourResourcesRepository.list(ctx.db, query.supplierId),
       }),
+      defineRoute({
+        method: 'get',
+        path: '/tours/creators',
+        summary: 'Người đã tạo tour mẫu (cho bộ lọc Người tạo)',
+        permissions: read,
+        response: { status: 200, schema: z.array(S.TourCreatorSchema) },
+        handler: c.creators,
+      }),
       ...tourQuotationRoutes(ctx),
+      ...quotationDraftRoutes(ctx),
       defineRoute({
         method: 'get',
         path: '/tours',
@@ -93,6 +104,16 @@ export const toursModule: AppModule = {
         request: { params: IdParamSchema, body: S.UpdateTourSchema },
         response: { status: 200, schema: S.TourDetailSchema },
         handler: c.update,
+      }),
+      defineRoute({
+        method: 'patch',
+        path: '/tours/:id/status',
+        summary:
+          'Chuyển tour mẫu Nháp ↔ Hoàn tất (chỉ người tạo; Hoàn tất cần đủ tiêu đề + dịch vụ mỗi ngày)',
+        permissions: write,
+        request: { params: IdParamSchema, body: S.TourStatusSchema },
+        response: { status: 200, schema: S.TourDetailSchema },
+        handler: c.setStatus,
       }),
       defineRoute({
         method: 'put',

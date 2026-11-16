@@ -30,7 +30,7 @@ export function tourQuotationRoutes(ctx: AppContext) {
       permissions: [Permission.QuotationView, Permission.QuotationManage],
       request: { params: IdParamSchema, query: PricePreviewQuerySchema },
       response: { status: 200, schema: PricePreviewSchema },
-      handler: ({ params, query }) => s.preview(params.id, query),
+      handler: ({ user, params, query }) => s.preview(user.id, params.id, query),
     }),
     defineRoute({
       method: 'get',

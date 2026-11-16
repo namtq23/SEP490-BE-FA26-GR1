@@ -370,6 +370,15 @@ export interface Quotation {
   versionNumber: Generated<number>;
 }
 
+export interface QuotationDraft {
+  createdAt: Generated<Timestamp>;
+  createdBy: number;
+  id: Generated<number>;
+  payload: Json;
+  tourId: number;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface QuotationItem {
   conversionRate: Numeric | null;
   /**
@@ -585,6 +594,7 @@ export interface TicketType {
 export interface Tour {
   code: string;
   createdBy: number;
+  description: string | null;
   durationDays: number;
   id: Generated<number>;
   name: string;
@@ -826,6 +836,7 @@ export interface DB {
   pricingRuleApplication: PricingRuleApplication;
   pricingRuleCondition: PricingRuleCondition;
   quotation: Quotation;
+  quotationDraft: QuotationDraft;
   quotationItem: QuotationItem;
   quotationOption: QuotationOption;
   quotationOptionItem: QuotationOptionItem;

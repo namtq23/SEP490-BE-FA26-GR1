@@ -5,8 +5,11 @@ import type { createToursService } from './tours.service.js';
 
 export function createToursController(service: ReturnType<typeof createToursService>) {
   return {
-    list: ({ query }: HandlerInput<undefined, typeof S.TourQuerySchema, undefined>) => service.list(query),
-    get: ({ params }: HandlerInput<typeof IdParamSchema, undefined, undefined>) => service.get(params.id),
+    list: ({ user, query }: HandlerInput<undefined, typeof S.TourQuerySchema, undefined>) =>
+      service.list(user.id, query),
+    creators: ({ user }: HandlerInput<undefined, undefined, undefined>) => service.creators(user.id),
+    get: ({ user, params }: HandlerInput<typeof IdParamSchema, undefined, undefined>) =>
+      service.get(user.id, params.id),
     create: ({ user, body }: HandlerInput<undefined, undefined, typeof S.CreateTourSchema>) =>
       service.create(user.id, body),
     duplicate: ({
@@ -23,6 +26,12 @@ export function createToursController(service: ReturnType<typeof createToursServ
       body,
     }: HandlerInput<typeof IdParamSchema, undefined, typeof S.UpdateTourSchema>) =>
       service.update(user.id, params.id, body),
+    setStatus: ({
+      user,
+      params,
+      body,
+    }: HandlerInput<typeof IdParamSchema, undefined, typeof S.TourStatusSchema>) =>
+      service.setStatus(user.id, params.id, body),
     saveDay: ({
       user,
       params,
