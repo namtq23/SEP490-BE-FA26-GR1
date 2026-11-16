@@ -16,7 +16,10 @@ import type {
   TourQuery,
   DuplicateTour,
   TourStatus,
+  DayOrder,
+  InsertDay,
 } from './tours.schemas.js';
+import { insertionOrder, isDayPermutation } from './tour-day-order.js';
 import { copyName, nextCopyNumber, rootCode } from './tour-code.js';
 
 export function createToursService({
@@ -113,6 +116,29 @@ export function createToursService({
             );
         }
         await repo.setStatus(trx, id, status);
+        return get(actorId, id, trx);
+      }),
+    /** Đổi thứ tự ngày: nội dung từng ngày giữ nguyên, chỉ đổi vị trí. */
+    reorderDays: (actorId: number, id: number, { order }: DayOrder) =>
+      runInTx(actorId, async (trx) => {
+        const tour = await editable(actorId, id, trx);
+        if (!isDayPermutation(order, tour.durationDays))
+          throw new BusinessRuleError(
+            `Thứ tự ngày phải gồm đủ ngày 1–${tour.durationDays}, mỗi ngày một lần.`,
+          );
+        await dayRepo.reorder(trx, id, order);
+        return get(actorId, id, trx);
+      }),
+    /** Chèn một ngày trống vào giữa tour; các ngày từ vị trí đó lùi xuống một, nội dung giữ nguyên. */
+    insertDay: (actorId: number, id: number, { at }: InsertDay) =>
+      runInTx(actorId, async (trx) => {
+        const tour = await editable(actorId, id, trx);
+        const days = tour.durationDays;
+        if (days >= 60) throw new BusinessRuleError('Tour tối đa 60 ngày.');
+        if (at > days + 1) throw new BusinessRuleError(`Chỉ chèn được vào vị trí 1–${days + 1}.`);
+        await repo.update(trx, id, { name: tour.name, durationDays: days + 1 });
+        await repo.resize(trx, id, days, days + 1);
+        await dayRepo.reorder(trx, id, insertionOrder(days, at));
         return get(actorId, id, trx);
       }),
     saveDay: (actorId: number, id: number, dayNumber: number, input: DayInput) =>

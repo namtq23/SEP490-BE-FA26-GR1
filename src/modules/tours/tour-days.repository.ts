@@ -73,4 +73,63 @@ export const tourDaysRepository = {
           .execute();
     }
   },
+  /**
+   * Sắp lại nội dung các ngày theo `order` (order[i] = số ngày cũ đứng ở vị trí i+1). Dòng tour_day
+   * giữ nguyên số ngày (DB không cho đánh số lại ngày đã có dịch vụ); chỉ tiêu đề, nội dung và dịch
+   * vụ được chuyển sang ngày mới. Dịch vụ đổi `tour_day_id` trong cùng tour — trigger cho phép.
+   */
+  async reorder(db: Executor, tourId: number, order: number[]) {
+    const days = await db
+      .selectFrom('tourDay')
+      .select(['id', 'dayNumber', 'title', 'description'])
+      .where('tourId', '=', tourId)
+      .orderBy('dayNumber')
+      .execute();
+    const byNumber = new Map(days.map((d) => [d.dayNumber, d]));
+    const items = days.length
+      ? await db
+          .selectFrom('tourItem')
+          .select(['id', 'tourDayId'])
+          .where(
+            'tourDayId',
+            'in',
+            days.map((d) => d.id),
+          )
+          .execute()
+      : [];
+    const itemsOf = (dayId: number) => items.filter((i) => i.tourDayId === dayId).map((i) => i.id);
+    // Khoá (tour_day_id, item_order) là duy nhất: tạm cộng OFFSET × số ngày gốc để hai nhóm dịch vụ
+    // nằm chung một ngày trong lúc chuyển cũng không trùng thứ tự, xong thì lấy phần dư.
+    const OFFSET = 100_000;
+    for (const d of days)
+      if (itemsOf(d.id).length)
+        await db
+          .updateTable('tourItem')
+          .set((eb) => ({ itemOrder: eb('itemOrder', '+', OFFSET * d.dayNumber) }))
+          .where('tourDayId', '=', d.id)
+          .execute();
+    for (const [index, source] of order.entries()) {
+      const target = byNumber.get(index + 1)!;
+      const from = byNumber.get(source)!;
+      if (source === target.dayNumber) continue;
+      await db
+        .updateTable('tourDay')
+        .set({ title: from.title, description: from.description })
+        .where('id', '=', target.id)
+        .execute();
+      const moving = itemsOf(from.id);
+      if (moving.length)
+        await db.updateTable('tourItem').set({ tourDayId: target.id }).where('id', 'in', moving).execute();
+    }
+    if (items.length)
+      await db
+        .updateTable('tourItem')
+        .set((eb) => ({ itemOrder: eb('itemOrder', '%', OFFSET) }))
+        .where(
+          'id',
+          'in',
+          items.map((i) => i.id),
+        )
+        .execute();
+  },
 };

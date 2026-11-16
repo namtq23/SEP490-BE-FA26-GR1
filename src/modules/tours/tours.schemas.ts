@@ -47,6 +47,12 @@ export const UpdateTourSchema = z.strictObject({
   description: description.optional(),
   durationDays: z.number().int().min(1).max(60),
 });
+/** Thứ tự ngày mới: order[i] = số ngày cũ đứng ở vị trí i+1 (vd đổi ngày 2 ↔ 5: [1,5,3,4,2]). */
+export const DayOrderSchema = z.strictObject({
+  order: z.array(z.number().int().min(1).max(60)).min(1).max(60),
+});
+/** Chèn một ngày trống vào vị trí `at` (1 = đầu tour, số ngày + 1 = cuối tour). */
+export const InsertDaySchema = z.strictObject({ at: z.number().int().min(1).max(60) });
 /** Nháp = chỉ người tạo thấy; Hoàn tất = dùng chung cho mọi seller. */
 export const TourStatusSchema = z.strictObject({ status: z.enum(['DRAFT', 'ACTIVE']) });
 const days = z.coerce.number().int().min(1).max(60);
@@ -111,6 +117,8 @@ export type CreateTour = z.infer<typeof CreateTourSchema>;
 export type UpdateTour = z.infer<typeof UpdateTourSchema>;
 export type DuplicateTour = z.infer<typeof DuplicateTourSchema>;
 export type TourStatus = z.infer<typeof TourStatusSchema>;
+export type DayOrder = z.infer<typeof DayOrderSchema>;
+export type InsertDay = z.infer<typeof InsertDaySchema>;
 export type DayInput = z.infer<typeof DayInputSchema>;
 export type TourQuery = z.infer<typeof TourQuerySchema>;
 export type TourListQuery = Omit<TourQuery, 'createdBy'> & { createdById?: number };

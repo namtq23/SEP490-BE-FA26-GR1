@@ -89,6 +89,15 @@ export const quotationsModule: AppModule = {
         handler: c.confirm,
       }),
       defineRoute({
+        method: 'delete',
+        path: '/quotations/:id',
+        summary: 'Xoá báo giá nháp (DRAFT/READY chưa gửi; xoá mềm; chỉ người tạo)',
+        permissions: canWrite,
+        request: byId,
+        response: { status: 204 },
+        handler: c.remove,
+      }),
+      defineRoute({
         method: 'post',
         path: '/quotations/:id/cancel',
         summary: 'Huỷ báo giá đã gửi (cancel_quotation)',

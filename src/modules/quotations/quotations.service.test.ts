@@ -99,6 +99,20 @@ describe('quotations.service', () => {
     expect(quotations.update).not.toHaveBeenCalled();
   });
 
+  it('soft-deletes the creator draft only', async () => {
+    const { service, quotations, tx } = setup({ ...header, createdBy: 2 });
+    await service.remove(2, 10);
+    expect(tx.actors).toEqual([2]);
+    expect(quotations.update).toHaveBeenCalledWith(expect.anything(), 10, {
+      deletedAt: new Date('2026-10-12T00:00:00Z'),
+    });
+    await expect(service.remove(9, 10)).rejects.toMatchObject({ statusCode: 403 });
+  });
+  it('refuses to delete a sent quotation', async () => {
+    const { service, quotations } = setup({ ...header, createdBy: 2, status: 'SENT', sentAt: new Date() });
+    await expect(service.remove(2, 10)).rejects.toMatchObject({ statusCode: 422 });
+    expect(quotations.update).not.toHaveBeenCalled();
+  });
   it('returns 404 for soft-deleted quotations', async () => {
     const { service } = setup({ ...header, deletedAt: new Date() });
     await expect(service.get(10)).rejects.toThrow(NotFoundError);

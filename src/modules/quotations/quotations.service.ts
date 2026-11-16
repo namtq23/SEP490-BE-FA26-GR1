@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
-import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
+import { BusinessRuleError, ForbiddenError, NotFoundError } from '../../shared/errors/index.js';
 import { toPage } from '../../shared/http/pagination.js';
 import {
   loadQuotationDetail,
@@ -99,6 +99,17 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
       }),
     confirm: (actorId: number, id: number) =>
       lifecycle(actorId, id, (trx) => deps.quotations.confirm(trx, id)),
+    /**
+     * Xoá báo giá nháp (xoá mềm qua deleted_at — guard_quotation chỉ cho bản DRAFT/READY chưa gửi,
+     * chưa có dự toán). Chỉ người tạo; bản đã gửi thì dùng Huỷ / Lưu trữ.
+     */
+    remove: (actorId: number, id: number) =>
+      runInTx(actorId, async (trx) => {
+        const q = await requireEditableQuotation(trx, repos, id);
+        if (q.createdBy !== actorId) throw new ForbiddenError('Chỉ người tạo được xoá báo giá nháp này.');
+        await deps.quotations.update(trx, id, { deletedAt: now() });
+      }),
+
     cancel: (actorId: number, id: number, reason: string) =>
       lifecycle(actorId, id, (trx) => deps.quotations.cancel(trx, id, reason)),
 

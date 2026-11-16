@@ -140,6 +140,16 @@ describe('Tour → private group → quotation', () => {
       // Tour mẫu đã dùng tạo báo giá thì không được xoá (DELETE /tours/:id trả 409).
       expect(await toursRepository.derivedQuotationCount(trx, s.tourId)).toBe(2);
     }));
+  it('deletes an unsent draft quotation (soft) and stops counting it against the template', async () =>
+    scenario(async (trx) => {
+      const s = await setup(trx);
+      const q = await s.tours.create(2, s.tourId, s.input);
+      expect(await toursRepository.derivedQuotationCount(trx, s.tourId)).toBe(1);
+      await expect(s.quotes.remove(1, q.id)).rejects.toMatchObject({ statusCode: 403 });
+      await s.quotes.remove(2, q.id);
+      await expect(s.quotes.get(q.id)).rejects.toMatchObject({ statusCode: 404 });
+      expect(await toursRepository.derivedQuotationCount(trx, s.tourId)).toBe(0);
+    }));
   it('blocks sending pending prices, permits confirmed zero price and isolates revisions', async () =>
     scenario(async (trx) => {
       const s = await setup(trx);

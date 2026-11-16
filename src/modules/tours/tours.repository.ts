@@ -215,12 +215,14 @@ export const toursRepository = {
     }
     return row.id;
   },
-  /** Số báo giá đã tạo từ tour mẫu này (chương trình clone mang mã QG-<templateId>-…). */
+  /** Số báo giá còn hiệu lực đã tạo từ tour mẫu này (chương trình clone mang mã QG-<templateId>-…; bỏ báo giá nháp đã xoá). */
   async derivedQuotationCount(db: Executor, templateId: number) {
     const row = await db
-      .selectFrom('tour')
+      .selectFrom('tour as t')
+      .innerJoin('quotation as q', 'q.tourId', 't.id')
       .select((eb) => eb.fn.countAll<number>().as('n'))
-      .where('code', 'like', `QG-${templateId}-%`)
+      .where('t.code', 'like', `QG-${templateId}-%`)
+      .where('q.deletedAt', 'is', null)
       .executeTakeFirstOrThrow();
     return Number(row.n);
   },
