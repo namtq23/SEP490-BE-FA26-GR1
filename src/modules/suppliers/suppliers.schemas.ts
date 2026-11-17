@@ -28,6 +28,10 @@ export const SupplierSchema = z
       .optional()
       .openapi({ description: 'Vùng miền (NCC vận chuyển); có thể chưa chọn' }),
     vehicleRegionName: z.string().nullable().optional().openapi({ example: 'Miền Bắc' }),
+    administrativeAreaId: z.number().int().nullable().optional().openapi({
+      description: 'Tỉnh/thành (0018) — để lọc NCC theo khu vực khi ghép tour; có thể chưa chọn',
+    }),
+    administrativeAreaName: z.string().nullable().optional().openapi({ example: 'Huế' }),
   })
   .openapi('Supplier');
 
@@ -52,6 +56,12 @@ export const SupplierListQuerySchema = PaginationQuerySchema.extend({
   serviceCategory: ServiceCategorySchema.optional(),
   status: SupplierStatusSchema.optional(),
   countryId: z.coerce.number().int().positive().optional().openapi({ description: 'Lọc theo khu vực' }),
+  areaId: z.coerce
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .openapi({ description: 'Lọc theo tỉnh/thành (administrativeAreaId)' }),
   search: z.string().trim().min(1).optional().openapi({ description: 'Tìm theo mã, tên, tên tiếng Trung' }),
 });
 export type SupplierListQuery = z.output<typeof SupplierListQuerySchema>;
@@ -115,6 +125,9 @@ const SupplierFieldsSchema = z.object({
     .positive()
     .nullish()
     .openapi({ description: 'Vùng miền cho NCC vận chuyển — GET /catalog/vehicle-regions' }),
+  administrativeAreaId: z.number().int().positive().nullish().openapi({
+    description: 'Tỉnh/thành thuộc countryId — GET /catalog/administrative-areas?countryId=…; null = bỏ chọn',
+  }),
 });
 
 export const CreateSupplierBodySchema = SupplierFieldsSchema.extend({

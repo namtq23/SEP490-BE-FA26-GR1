@@ -29,3 +29,26 @@ export const QuoteFromTourSchema = z.strictObject({
     .max(6000),
 });
 export type QuoteFromTour = z.infer<typeof QuoteFromTourSchema>;
+
+export const PricePreviewQuerySchema = z.object({
+  startDate: isoDate(),
+  marketSegmentId: z.coerce.number().int().positive(),
+});
+export type PricePreviewQuery = z.infer<typeof PricePreviewQuerySchema>;
+export const PricePreviewSchema = z.array(
+  z.object({
+    tourItemId: z.number().int(),
+    dayNumber: z.number().int(),
+    date: z.string(),
+    status: z.enum(['PRICED', 'NO_LINK', 'NO_PRICE', 'MULTIPLE', 'INCOMPLETE']),
+    price: z
+      .object({
+        id: z.number().int(),
+        netPrice: z.number(),
+        currencyCode: z.string(),
+        pricingUnit: z.string(),
+        supplierName: z.string().nullable(),
+      })
+      .nullable(),
+  }),
+);

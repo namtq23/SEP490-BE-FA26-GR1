@@ -22,6 +22,7 @@ export function createQuotationsController(s: QuotationsService, items: Quotatio
 
     send: ({ user, params }: ById) => s.send(user.id, params.id),
     confirm: ({ user, params }: ById) => s.confirm(user.id, params.id),
+    remove: ({ user, params }: ById<undefined>) => s.remove(user.id, params.id),
     cancel: ({ user, params, body }: ById<typeof S.CancelQuotationBodySchema>) =>
       s.cancel(user.id, params.id, body.reason),
     createVersion: ({ user, params, body }: ById<typeof S.CreateVersionBodySchema>) =>

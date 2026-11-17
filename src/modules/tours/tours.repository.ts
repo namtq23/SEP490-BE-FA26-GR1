@@ -1,27 +1,45 @@
 import { randomUUID } from 'node:crypto';
+import { sql } from 'kysely';
+import { tourCode } from './tour-code.js';
 import type { Executor } from '../../db/database.js';
 import { offsetOf } from '../../shared/http/pagination.js';
-import type { CreateTour, TourQuery, UpdateTour } from './tours.schemas.js';
+import type { CreateTour, TourListQuery, UpdateTour } from './tours.schemas.js';
 
-const ownTemplates = (db: Executor, actorId: number) =>
+/**
+ * Tour mẫu người xem thấy được: tour Hoàn tất của mọi seller + tour Nháp của chính mình; loại các
+ * chương trình đã gắn báo giá (bản clone riêng của đoàn).
+ */
+const templates = (db: Executor, viewerId: number) =>
   db
     .selectFrom('tour as t')
-    .where('t.createdBy', '=', actorId)
     .where((eb) =>
       eb.not(eb.exists(eb.selectFrom('quotation as q').select('q.id').whereRef('q.tourId', '=', 't.id'))),
-    );
+    )
+    .where((eb) => eb.or([eb('t.status', '<>', 'DRAFT'), eb('t.createdBy', '=', viewerId)]));
+
+/** Mã tạm khi chèn (cần id mới sinh được mã TM-xxxx). */
+const pendingCode = () => `TMP-${randomUUID().slice(0, 18)}`;
+
+const creatorName = () =>
+  sql<string>`(SELECT concat_ws(' ', u.last_name, u.middle_name, u.first_name)
+    FROM bbk_travel.app_user u WHERE u.id = t.created_by)`.as('createdByName');
 
 export const toursRepository = {
-  async list(db: Executor, actorId: number, query: TourQuery) {
-    let base = ownTemplates(db, actorId);
+  async list(db: Executor, viewerId: number, query: TourListQuery) {
+    let base = templates(db, viewerId);
     if (query.search)
       base = base.where((eb) =>
         eb.or([eb('t.name', 'ilike', `%${query.search}%`), eb('t.code', 'ilike', `%${query.search}%`)]),
       );
     if (query.durationDays) base = base.where('t.durationDays', '=', query.durationDays);
+    if (query.minDays) base = base.where('t.durationDays', '>=', query.minDays);
+    if (query.maxDays) base = base.where('t.durationDays', '<=', query.maxDays);
+    if (query.createdById) base = base.where('t.createdBy', '=', query.createdById);
+    if (query.status) base = base.where('t.status', '=', query.status);
     const [rows, count] = await Promise.all([
       base
         .selectAll('t')
+        .select(creatorName)
         .select((eb) =>
           eb
             .selectFrom('tourDay as d')
@@ -48,8 +66,29 @@ export const toursRepository = {
       total: Number(count.total),
     };
   },
-  find: (db: Executor, actorId: number, id: number) =>
-    ownTemplates(db, actorId).selectAll('t').where('t.id', '=', id).executeTakeFirst(),
+  /** Người đã tạo tour mẫu (cho bộ lọc "Người tạo"), kèm số tour. */
+  async creators(db: Executor, viewerId: number) {
+    const rows = await templates(db, viewerId)
+      .innerJoin('appUser as u', 'u.id', 't.createdBy')
+      .select((eb) => [
+        'u.id as id',
+        sql<string>`concat_ws(' ', u.last_name, u.middle_name, u.first_name)`.as('name'),
+        eb.fn.countAll<number>().as('tourCount'),
+      ])
+      .groupBy(['u.id', 'u.lastName', 'u.middleName', 'u.firstName'])
+      .orderBy('name')
+      .execute();
+    return rows.map((r) => ({ ...r, tourCount: Number(r.tourCount) }));
+  },
+  find: (db: Executor, id: number, viewerId: number) =>
+    templates(db, viewerId).selectAll('t').select(creatorName).where('t.id', '=', id).executeTakeFirst(),
+  /** Mã các bản sao đã có của một tour gốc (kể cả bản Nháp của người khác) để đánh số BS tiếp theo. */
+  copyCodes: async (db: Executor, root: string) =>
+    (await db.selectFrom('tour').select('code').where('code', 'like', `${root}-BS%`).execute()).map(
+      (r) => r.code,
+    ),
+  setStatus: (db: Executor, id: number, status: 'DRAFT' | 'ACTIVE') =>
+    db.updateTable('tour').set({ status }).where('id', '=', id).execute(),
   lock: (db: Executor, id: number) =>
     db.selectFrom('tour').select('id').where('id', '=', id).forUpdate().executeTakeFirst(),
   async days(db: Executor, tourId: number) {
@@ -76,13 +115,19 @@ export const toursRepository = {
     const row = await db
       .insertInto('tour')
       .values({
-        code: `T-${randomUUID().slice(0, 18)}`,
+        code: pendingCode(),
         name: input.name,
+        description: input.description ?? null,
         durationDays: input.durationDays,
         createdBy: actorId,
       })
       .returning('id')
       .executeTakeFirstOrThrow();
+    await db
+      .updateTable('tour')
+      .set({ code: tourCode(row.id) })
+      .where('id', '=', row.id)
+      .execute();
     await db
       .insertInto('tourDay')
       .values(
@@ -94,6 +139,101 @@ export const toursRepository = {
       )
       .execute();
     return row.id;
+  },
+  /**
+   * Sao chép tour mẫu + ngày + dịch vụ (kể cả liên kết NCC); người bấm thành người tạo bản sao.
+   * Bản sao ở trạng thái Nháp để người tạo sửa tên / mô tả / dịch vụ trước khi Hoàn tất.
+   */
+  async duplicate(db: Executor, actorId: number, sourceId: number, copy: { name: string; code: string }) {
+    const source = await db
+      .selectFrom('tour')
+      .select(['durationDays', 'description'])
+      .where('id', '=', sourceId)
+      .executeTakeFirstOrThrow();
+    const row = await db
+      .insertInto('tour')
+      .values({
+        code: copy.code,
+        name: copy.name,
+        description: source.description,
+        durationDays: source.durationDays,
+        createdBy: actorId,
+        status: 'DRAFT',
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const days = await db
+      .selectFrom('tourDay')
+      .selectAll()
+      .where('tourId', '=', sourceId)
+      .orderBy('dayNumber')
+      .execute();
+    for (const day of days) {
+      const copy = await db
+        .insertInto('tourDay')
+        .values({ tourId: row.id, dayNumber: day.dayNumber, title: day.title, description: day.description })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await db
+        .insertInto('tourItem')
+        .columns([
+          'tourDayId',
+          'itemOrder',
+          'description',
+          'serviceCategory',
+          'quantity',
+          'unit',
+          'roomTypeId',
+          'vehicleRouteId',
+          'vehicleTypeId',
+          'visaServiceId',
+          'menuPackageId',
+          'ticketTypeId',
+          'servicePriceId',
+        ])
+        .expression((eb) =>
+          eb
+            .selectFrom('tourItem as i')
+            .select((s) => [
+              s.val(copy.id).as('tourDayId'),
+              'i.itemOrder',
+              'i.description',
+              'i.serviceCategory',
+              'i.quantity',
+              'i.unit',
+              'i.roomTypeId',
+              'i.vehicleRouteId',
+              'i.vehicleTypeId',
+              'i.visaServiceId',
+              'i.menuPackageId',
+              'i.ticketTypeId',
+              'i.servicePriceId',
+            ])
+            .where('i.tourDayId', '=', day.id),
+        )
+        .execute();
+    }
+    return row.id;
+  },
+  /** Số báo giá còn hiệu lực đã tạo từ tour mẫu này (chương trình clone mang mã QG-<templateId>-…; bỏ báo giá nháp đã xoá). */
+  async derivedQuotationCount(db: Executor, templateId: number) {
+    const row = await db
+      .selectFrom('tour as t')
+      .innerJoin('quotation as q', 'q.tourId', 't.id')
+      .select((eb) => eb.fn.countAll<number>().as('n'))
+      .where('t.code', 'like', `QG-${templateId}-%`)
+      .where('q.deletedAt', 'is', null)
+      .executeTakeFirstOrThrow();
+    return Number(row.n);
+  },
+  /** Xoá cứng tour mẫu: dịch vụ → ngày → tour (FK không cascade). Báo giá chỉ trỏ vào bản clone nên không bị ảnh hưởng. */
+  async remove(db: Executor, id: number) {
+    await db
+      .deleteFrom('tourItem')
+      .where('tourDayId', 'in', (eb) => eb.selectFrom('tourDay').select('id').where('tourId', '=', id))
+      .execute();
+    await db.deleteFrom('tourDay').where('tourId', '=', id).execute();
+    await db.deleteFrom('tour').where('id', '=', id).execute();
   },
   update: (db: Executor, id: number, input: UpdateTour) =>
     db.updateTable('tour').set(input).where('id', '=', id).execute(),

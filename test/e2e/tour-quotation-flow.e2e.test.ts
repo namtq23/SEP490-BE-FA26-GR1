@@ -55,6 +55,8 @@ describe('Tour → private group → quotation', () => {
       durationDays: 2,
       dayTitles: ['A', 'B'],
     });
+    // Tour Hoàn tất mới dùng chung được cho seller khác.
+    await toursRepository.setStatus(trx, tourId, 'ACTIVE');
     const days = await toursRepository.days(trx, tourId);
     const item = await trx
       .insertInto('tourItem')
@@ -100,6 +102,12 @@ describe('Tour → private group → quotation', () => {
     return { tourId, tours, quotes, edit, input, itemId: item.id };
   }
   it('validates endpoint input and authentication', async () => {
+    await request(ctx.app).get('/api/v1/tours/1/price-preview').expect(401);
+    await request(ctx.app)
+      .get('/api/v1/tours/1/price-preview')
+      .set('authorization', `Bearer ${token}`)
+      .query({ startDate: 'x' })
+      .expect(400);
     await request(ctx.app).post('/api/v1/tours/1/quotations').send({}).expect(401);
     await request(ctx.app)
       .post('/api/v1/tours/1/quotations')
@@ -129,6 +137,18 @@ describe('Tour → private group → quotation', () => {
       expect((await s.quotes.get(b.id)).itinerary[0]!.title).toBe('A');
       expect((await toursRepository.days(trx, s.tourId))[0]!.title).toBe('A');
       expect(await s.tours.list(2, s.tourId)).toHaveLength(2);
+      // Tour mẫu đã dùng tạo báo giá thì không được xoá (DELETE /tours/:id trả 409).
+      expect(await toursRepository.derivedQuotationCount(trx, s.tourId)).toBe(2);
+    }));
+  it('deletes an unsent draft quotation (soft) and stops counting it against the template', async () =>
+    scenario(async (trx) => {
+      const s = await setup(trx);
+      const q = await s.tours.create(2, s.tourId, s.input);
+      expect(await toursRepository.derivedQuotationCount(trx, s.tourId)).toBe(1);
+      await expect(s.quotes.remove(1, q.id)).rejects.toMatchObject({ statusCode: 403 });
+      await s.quotes.remove(2, q.id);
+      await expect(s.quotes.get(q.id)).rejects.toMatchObject({ statusCode: 404 });
+      expect(await toursRepository.derivedQuotationCount(trx, s.tourId)).toBe(0);
     }));
   it('blocks sending pending prices, permits confirmed zero price and isolates revisions', async () =>
     scenario(async (trx) => {
@@ -201,6 +221,45 @@ describe('Tour → private group → quotation', () => {
         })
         .returning('id')
         .executeTakeFirstOrThrow();
+      // Xem trước khớp đúng kết quả tạo báo giá: dòng KS có giá, bữa trưa chưa liên kết NCC.
+      const preview = await s.tours.preview(2, s.tourId, {
+        startDate: s.input.startDate,
+        marketSegmentId: s.input.marketSegmentId,
+      });
+      expect(preview.find((p) => p.tourItemId === source.id)).toMatchObject({
+        status: 'PRICED',
+        dayNumber: 2,
+        date: '2027-02-02',
+        price: { id: price.id, netPrice: 100, currencyCode: 'USD', pricingUnit: 'ROOM' },
+      });
+      expect(preview.find((p) => p.tourItemId === s.itemId)!.status).toBe('NO_LINK');
+      // Ngoài hiệu lực giá → không có giá.
+      const outside = await s.tours.preview(2, s.tourId, {
+        startDate: '2027-04-01',
+        marketSegmentId: s.input.marketSegmentId,
+      });
+      expect(outside.find((p) => p.tourItemId === source.id)!.status).toBe('NO_PRICE');
+      // Thêm giá thứ hai cùng hiệu lực → nhiều giá, không tự chọn.
+      const second = await trx
+        .insertInto('servicePrice')
+        .values({
+          roomTypeId: room.id,
+          unitPrice: 120,
+          currencyCode: 'USD',
+          // DB cấm trùng hệt (cùng đơn vị + khoảng ngày) — khác đơn vị vẫn là 2 giá cùng khớp phòng.
+          pricingUnit: 'PERSON',
+          validFrom: '2027-02-01',
+          validTo: '2027-02-28',
+          updatedBy: 2,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const ambiguous = await s.tours.preview(2, s.tourId, {
+        startDate: s.input.startDate,
+        marketSegmentId: s.input.marketSegmentId,
+      });
+      expect(ambiguous.find((p) => p.tourItemId === source.id)!.status).toBe('MULTIPLE');
+      await trx.deleteFrom('servicePrice').where('id', '=', second.id).execute();
       const q = await s.tours.create(2, s.tourId, {
         ...s.input,
         items: [
@@ -208,6 +267,7 @@ describe('Tour → private group → quotation', () => {
           {
             tourItemId: source.id,
             quantity: 10,
+            // Nhãn đơn vị của tour khác mã đơn vị của giá → dòng đã khớp giá phải lấy đơn vị của giá.
             unit: 'Phòng',
             occurrenceCount: 1,
             supplierFocQuantity: 0,
@@ -244,10 +304,24 @@ describe('Tour → private group → quotation', () => {
         tourResourcesRepository.resolve(trx, { category: 'VISA', id: room.id }, 'ACCOMMODATION'),
       ).rejects.toThrow('không khớp');
     }));
-  it('rejects stale service selections, foreign owners and ineligible prices', async () =>
+  it('shares templates across sellers, keeps quotes private, rejects stale selections and ineligible prices', async () =>
     scenario(async (trx) => {
       const s = await setup(trx);
+      // Tour mẫu dùng chung: seller khác tạo được báo giá, nhưng báo giá đó chỉ người tạo thấy.
+      const foreign = await s.tours.create(1, s.tourId, s.input);
+      expect(foreign.sourceTourId).toBe(s.tourId);
+      expect((await s.tours.list(2, s.tourId)).map((q) => q.id)).not.toContain(foreign.id);
+      expect((await s.tours.list(1, s.tourId)).map((q) => q.id)).toContain(foreign.id);
+      // Tour trở lại Nháp: seller khác không còn thấy, cũng không tạo báo giá được.
+      await toursRepository.setStatus(trx, s.tourId, 'DRAFT');
       await expect(s.tours.create(1, s.tourId, s.input)).rejects.toMatchObject({ statusCode: 404 });
+      await expect(
+        s.tours.preview(1, s.tourId, {
+          startDate: s.input.startDate,
+          marketSegmentId: s.input.marketSegmentId,
+        }),
+      ).rejects.toMatchObject({ statusCode: 404 });
+      await toursRepository.setStatus(trx, s.tourId, 'ACTIVE');
       await expect(s.tours.create(2, s.tourId, { ...s.input, items: [] })).rejects.toThrow(
         'Danh sách dịch vụ',
       );

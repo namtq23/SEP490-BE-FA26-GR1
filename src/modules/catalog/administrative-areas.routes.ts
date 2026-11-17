@@ -55,7 +55,7 @@ export function administrativeAreaRoutes(ctx: Pick<AppContext, 'db' | 'runInTx'>
     defineRoute({
       method: 'delete',
       path: `${P}/:id`,
-      summary: 'Xoá khu vực chưa được dùng (409 nếu đã có miễn visa, địa chỉ hoặc khu vực con)',
+      summary: 'Xoá khu vực chưa được dùng (409 nếu đã có miễn visa, địa chỉ, NCC hoặc khu vực con)',
       permissions: canWrite,
       request: { params: IdParamSchema },
       response: { status: 204 },

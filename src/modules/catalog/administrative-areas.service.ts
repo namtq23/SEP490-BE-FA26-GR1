@@ -86,7 +86,7 @@ export function createAdministrativeAreasService({ db, runInTx, repo }: Administ
         if (!(await repo.find(trx, id))) throw new NotFoundError('khu vực', id);
         const usage = await repo.usage(trx, id);
         if (Object.values(usage).some((v) => v > 0))
-          throw new ConflictError('Khu vực đang được dùng (miễn visa, địa chỉ hoặc khu vực con), không xoá được', usage);
+          throw new ConflictError('Khu vực đang được dùng (miễn visa, địa chỉ, nhà cung cấp hoặc khu vực con), không xoá được', usage);
         await repo.remove(trx, id);
       }),
   };

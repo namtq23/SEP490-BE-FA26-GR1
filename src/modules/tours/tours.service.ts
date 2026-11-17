@@ -1,10 +1,26 @@
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
-import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
+import {
+  BusinessRuleError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from '../../shared/errors/index.js';
 import { toPage } from '../../shared/http/pagination.js';
 import type { ToursRepository } from './tours.repository.js';
 import type { tourDaysRepository } from './tour-days.repository.js';
-import type { CreateTour, UpdateTour, DayInput, TourQuery } from './tours.schemas.js';
+import type {
+  CreateTour,
+  UpdateTour,
+  DayInput,
+  TourQuery,
+  DuplicateTour,
+  TourStatus,
+  DayOrder,
+  InsertDay,
+} from './tours.schemas.js';
+import { insertionOrder, isDayPermutation, removalOrder } from './tour-day-order.js';
+import { copyName, nextCopyNumber, rootCode } from './tour-code.js';
 
 export function createToursService({
   db,
@@ -17,25 +33,53 @@ export function createToursService({
   repo: ToursRepository;
   dayRepo: typeof tourDaysRepository;
 }) {
-  async function get(actorId: number, id: number, executor = db) {
-    const tour = await repo.find(executor, actorId, id);
-    if (!tour) throw new NotFoundError('tour mẫu của bạn', id);
+  /** Tour Nháp của người khác coi như không tồn tại (404), giống tour không có. */
+  async function get(viewerId: number, id: number, executor = db) {
+    const tour = await repo.find(executor, id, viewerId);
+    if (!tour) throw new NotFoundError('tour mẫu', id);
     return { ...tour, days: await repo.days(executor, id) };
   }
   async function editable(actorId: number, id: number, executor: Executor) {
     await repo.lock(executor, id);
     const tour = await get(actorId, id, executor);
+    if (tour.createdBy !== actorId) throw new ForbiddenError('Chỉ người tạo được sửa hoặc xoá tour mẫu này.');
     if (tour.status === 'ARCHIVED') throw new BusinessRuleError('Tour đã lưu trữ không thể sửa.');
     return tour;
   }
   return {
-    get,
-    async list(actorId: number, query: TourQuery) {
-      const { rows, total } = await repo.list(db, actorId, query);
+    get: (actorId: number, id: number) => get(actorId, id),
+    creators: (actorId: number) => repo.creators(db, actorId),
+    async list(actorId: number, { createdBy, ...query }: TourQuery) {
+      const createdById = createdBy === 'me' ? actorId : createdBy ? Number(createdBy) : undefined;
+      const { rows, total } = await repo.list(db, actorId, { ...query, createdById });
       return toPage(rows, total, query);
     },
     create: (actorId: number, input: CreateTour) =>
       runInTx(actorId, async (trx) => get(actorId, await repo.create(trx, actorId, input), trx)),
+    /** Seller nào xem được tour mẫu cũng nhân bản được; bản sao thuộc về người bấm và sửa độc lập. */
+    duplicate: (actorId: number, id: number, input: DuplicateTour) =>
+      runInTx(actorId, async (trx) => {
+        const source = await get(actorId, id, trx);
+        if (source.status === 'ARCHIVED') throw new BusinessRuleError('Tour đã lưu trữ không thể nhân bản.');
+        const root = rootCode(source.code);
+        const n = nextCopyNumber(root, await repo.copyCodes(trx, root));
+        const name = input.name?.trim() || copyName(source.name, n);
+        return get(actorId, await repo.duplicate(trx, actorId, id, { name, code: `${root}-BS${n}` }), trx);
+      }),
+    /**
+     * Xoá tour mẫu (thường là bản sao nhân bản nhầm). Chỉ người tạo; tour đã dùng tạo báo giá thì
+     * không xoá để giữ liên kết "Tour gốc" trong báo giá.
+     */
+    remove: (actorId: number, id: number) =>
+      runInTx(actorId, async (trx) => {
+        await editable(actorId, id, trx);
+        const quotations = await repo.derivedQuotationCount(trx, id);
+        if (quotations > 0)
+          throw new ConflictError(`Tour đã được dùng tạo ${quotations} báo giá nên không xoá được.`, {
+            quotations,
+          });
+        await repo.remove(trx, id);
+      }),
     update: (actorId: number, id: number, input: UpdateTour) =>
       runInTx(actorId, async (trx) => {
         const tour = await editable(actorId, id, trx);
@@ -52,6 +96,62 @@ export function createToursService({
         await repo.update(trx, id, input);
         if (input.durationDays > tour.durationDays)
           await repo.resize(trx, id, tour.durationDays, input.durationDays);
+        return get(actorId, id, trx);
+      }),
+    /**
+     * Tour riêng (DRAFT) ↔ dùng chung (ACTIVE). Chia sẻ thì mọi seller thấy và tạo báo giá được, nên
+     * mỗi ngày phải có tiêu đề và ít nhất một dịch vụ. Tour riêng vẫn tạo báo giá được (chủ tour).
+     */
+    setStatus: (actorId: number, id: number, { status }: TourStatus) =>
+      runInTx(actorId, async (trx) => {
+        const tour = await editable(actorId, id, trx);
+        if (status === 'ACTIVE') {
+          const missing = tour.days
+            .filter((d) => !d.title?.trim() || !d.items.length)
+            .map((d) => d.dayNumber);
+          if (missing.length)
+            throw new BusinessRuleError(
+              `Chưa chia sẻ được: ngày ${missing.join(', ')} còn thiếu tiêu đề hoặc dịch vụ.`,
+              { days: missing },
+            );
+        }
+        await repo.setStatus(trx, id, status);
+        return get(actorId, id, trx);
+      }),
+    /** Đổi thứ tự ngày: nội dung từng ngày giữ nguyên, chỉ đổi vị trí. */
+    reorderDays: (actorId: number, id: number, { order }: DayOrder) =>
+      runInTx(actorId, async (trx) => {
+        const tour = await editable(actorId, id, trx);
+        if (!isDayPermutation(order, tour.durationDays))
+          throw new BusinessRuleError(
+            `Thứ tự ngày phải gồm đủ ngày 1–${tour.durationDays}, mỗi ngày một lần.`,
+          );
+        await dayRepo.reorder(trx, id, order);
+        return get(actorId, id, trx);
+      }),
+    /** Chèn một ngày trống vào giữa tour; các ngày từ vị trí đó lùi xuống một, nội dung giữ nguyên. */
+    insertDay: (actorId: number, id: number, { at }: InsertDay) =>
+      runInTx(actorId, async (trx) => {
+        const tour = await editable(actorId, id, trx);
+        const days = tour.durationDays;
+        if (days >= 60) throw new BusinessRuleError('Tour tối đa 60 ngày.');
+        if (at > days + 1) throw new BusinessRuleError(`Chỉ chèn được vào vị trí 1–${days + 1}.`);
+        await repo.update(trx, id, { name: tour.name, durationDays: days + 1 });
+        await repo.resize(trx, id, days, days + 1);
+        await dayRepo.reorder(trx, id, insertionOrder(days, at));
+        return get(actorId, id, trx);
+      }),
+    /** Xoá một ngày bất kỳ (kể cả dịch vụ của ngày đó); các ngày sau dồn lên một. */
+    removeDay: (actorId: number, id: number, dayNumber: number) =>
+      runInTx(actorId, async (trx) => {
+        const tour = await editable(actorId, id, trx);
+        const days = tour.durationDays;
+        if (days <= 1) throw new BusinessRuleError('Tour phải còn ít nhất 1 ngày.');
+        if (dayNumber > days) throw new BusinessRuleError('Ngày nằm ngoài thời lượng tour.');
+        if (dayNumber < days) await dayRepo.reorder(trx, id, removalOrder(days, dayNumber));
+        await dayRepo.clear(trx, id, days);
+        await repo.resize(trx, id, days, days - 1);
+        await repo.update(trx, id, { name: tour.name, durationDays: days - 1 });
         return get(actorId, id, trx);
       }),
     saveDay: (actorId: number, id: number, dayNumber: number, input: DayInput) =>

@@ -9,10 +9,12 @@ export const suppliersRepository = {
     let base = db
       .selectFrom('supplier')
       .leftJoin('country', 'country.id', 'supplier.countryId')
-      .leftJoin('vehicleRegion', 'vehicleRegion.id', 'supplier.vehicleRegionId');
+      .leftJoin('vehicleRegion', 'vehicleRegion.id', 'supplier.vehicleRegionId')
+      .leftJoin('administrativeArea as area', 'area.id', 'supplier.administrativeAreaId');
     if (q.serviceCategory) base = base.where('supplier.serviceCategory', '=', q.serviceCategory);
     if (q.status) base = base.where('supplier.status', '=', q.status);
     if (q.countryId) base = base.where('supplier.countryId', '=', q.countryId);
+    if (q.areaId) base = base.where('supplier.administrativeAreaId', '=', q.areaId);
     if (q.search) {
       const term = `%${q.search}%`;
       base = base.where((eb) =>
@@ -30,6 +32,7 @@ export const suppliersRepository = {
           'country.code as countryCode',
           'country.name as countryName',
           'vehicleRegion.name as vehicleRegionName',
+          'area.name as administrativeAreaName',
         ])
         .orderBy('supplier.name')
         .orderBy('supplier.id')
@@ -47,17 +50,28 @@ export const suppliersRepository = {
       .selectFrom('supplier')
       .leftJoin('country', 'country.id', 'supplier.countryId')
       .leftJoin('vehicleRegion', 'vehicleRegion.id', 'supplier.vehicleRegionId')
+      .leftJoin('administrativeArea as area', 'area.id', 'supplier.administrativeAreaId')
       .selectAll('supplier')
       .select([
         'country.code as countryCode',
         'country.name as countryName',
         'vehicleRegion.name as vehicleRegionName',
+        'area.name as administrativeAreaName',
       ])
       .where('supplier.id', '=', id)
       .executeTakeFirst(),
 
   countryExists: async (db: Executor, id: number) =>
     !!(await db.selectFrom('country').select('id').where('id', '=', id).executeTakeFirst()),
+
+  /** Tỉnh/thành có tồn tại và thuộc đúng quốc gia của NCC (khớp khoá ngoại phức hợp 0018). */
+  areaInCountry: async (db: Executor, areaId: number, countryId: number) =>
+    !!(await db
+      .selectFrom('administrativeArea')
+      .select('id')
+      .where('id', '=', areaId)
+      .where('countryId', '=', countryId)
+      .executeTakeFirst()),
 
   vehicleRegionExists: async (db: Executor, id: number) =>
     !!(await db.selectFrom('vehicleRegion').select('id').where('id', '=', id).executeTakeFirst()),

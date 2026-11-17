@@ -4,7 +4,11 @@ import { z } from '../../docs/zod.js';
 import { defineRoute } from '../../shared/http/route.js';
 import { Permission } from '../../shared/permissions.js';
 import { QuotationDetailSchema } from '../quotations/quotations.schemas.js';
-import { QuoteFromTourSchema } from './tour-quotation.schemas.js';
+import {
+  PricePreviewQuerySchema,
+  PricePreviewSchema,
+  QuoteFromTourSchema,
+} from './tour-quotation.schemas.js';
 import { createTourQuotationService } from './tour-quotation.service.js';
 
 export function tourQuotationRoutes(ctx: AppContext) {
@@ -18,6 +22,15 @@ export function tourQuotationRoutes(ctx: AppContext) {
       request: { params: IdParamSchema, body: QuoteFromTourSchema },
       response: { status: 201, schema: QuotationDetailSchema },
       handler: ({ user, params, body }) => s.create(user.id, params.id, body),
+    }),
+    defineRoute({
+      method: 'get',
+      path: '/tours/:id/price-preview',
+      summary: 'Xem trước dịch vụ nào tự có giá / chờ giá trước khi tạo báo giá (không ghi DB)',
+      permissions: [Permission.QuotationView, Permission.QuotationManage],
+      request: { params: IdParamSchema, query: PricePreviewQuerySchema },
+      response: { status: 200, schema: PricePreviewSchema },
+      handler: ({ user, params, query }) => s.preview(user.id, params.id, query),
     }),
     defineRoute({
       method: 'get',

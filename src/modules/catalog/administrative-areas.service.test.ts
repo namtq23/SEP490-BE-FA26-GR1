@@ -13,7 +13,7 @@ function setup(overrides: Partial<Record<keyof AdministrativeAreasRepository, un
     findByCode: vi.fn().mockResolvedValue(undefined),
     countryExists: vi.fn().mockResolvedValue(true),
     insert: vi.fn().mockResolvedValue({ id: 5 }),
-    usage: vi.fn().mockResolvedValue({ exemptions: 0, addresses: 0, children: 0 }),
+    usage: vi.fn().mockResolvedValue({ exemptions: 0, addresses: 0, children: 0, suppliers: 0 }),
     remove: vi.fn(),
     rename: vi.fn(),
     ...overrides,
@@ -52,7 +52,7 @@ describe('administrative-areas.service', () => {
   });
 
   it('409 khi xoá khu vực đang dùng; xoá được khi chưa dùng', async () => {
-    const used = setup({ usage: vi.fn().mockResolvedValue({ exemptions: 1, addresses: 0, children: 0 }) });
+    const used = setup({ usage: vi.fn().mockResolvedValue({ exemptions: 0, addresses: 0, children: 0, suppliers: 1 }) });
     await expect(used.service.remove(1, 5)).rejects.toMatchObject({ statusCode: 409 });
     expect(used.repo.remove).not.toHaveBeenCalled();
     const free = setup();

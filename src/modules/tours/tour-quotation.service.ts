@@ -10,7 +10,9 @@ import { quotationItemsRepository as items } from '../quotations/quotation-items
 import { loadQuotationDetail } from '../quotations/quotation-detail.js';
 import { generateQuotationNumber } from '../quotations/quotations.service.js';
 import { resolveItemPricing } from '../quotations/quotation-pricing.js';
-import type { QuoteFromTour } from './tour-quotation.schemas.js';
+import type { PricePreviewQuery, QuoteFromTour } from './tour-quotation.schemas.js';
+import { classifyPreview } from './tour-price-preview.js';
+import { quotationDraftsRepository as drafts } from './quotation-drafts.repository.js';
 import { tourQuoteUnitsMatch } from './tour-quotation-unit.js';
 
 export function addTourDays(date: string, offset: number) {
@@ -21,13 +23,44 @@ export function addTourDays(date: string, offset: number) {
 export function createTourQuotationService(db: Executor, runInTx: TxRunner) {
   return {
     async list(actorId: number, id: number) {
-      if (!(await tours.find(db, actorId, id))) throw new NotFoundError('tour mẫu', id);
+      if (!(await tours.find(db, id, actorId))) throw new NotFoundError('tour mẫu', id);
       return repo.forTemplate(db, actorId, id);
+    },
+    /**
+     * Xem trước trạng thái giá từng dịch vụ trước khi tạo báo giá — chỉ đọc, không ghi DB.
+     * Dùng cùng điều kiện khớp giá với `create` (tài nguyên NCC, ngày, phân khúc, loại xe).
+     */
+    async preview(actorId: number, id: number, query: PricePreviewQuery) {
+      const template = await tours.find(db, id, actorId);
+      if (!template) throw new NotFoundError('tour mẫu', id);
+      if (!(await repo.segment(db, query.marketSegmentId)))
+        throw new BusinessRuleError('Phân khúc không còn sử dụng.');
+      const days = await tours.days(db, id);
+      const result = [];
+      for (const day of days)
+        for (const item of day.items) {
+          const date = addTourDays(query.startDate, day.dayNumber - 1);
+          const linked = [
+            item.roomTypeId,
+            item.menuPackageId,
+            item.ticketTypeId,
+            item.vehicleRouteId,
+            item.visaServiceId,
+          ].some((v) => v !== null);
+          const rows = linked ? await repo.eligiblePrices(db, item, date, query.marketSegmentId) : [];
+          result.push({
+            tourItemId: item.id,
+            dayNumber: day.dayNumber,
+            date,
+            ...classifyPreview(linked, rows),
+          });
+        }
+      return result;
     },
     create: (actorId: number, id: number, input: QuoteFromTour) =>
       runInTx(actorId, async (trx) => {
         await tours.lock(trx, id);
-        const template = await tours.find(trx, actorId, id);
+        const template = await tours.find(trx, id, actorId);
         if (!template) throw new NotFoundError('tour mẫu', id);
         if (template.status === 'ARCHIVED') throw new BusinessRuleError('Tour đã lưu trữ.');
         if (!(await repo.partner(trx, input.partnerAgentId)))
@@ -88,7 +121,9 @@ export function createTourQuotationService(db: Executor, runInTx: TxRunner) {
             );
           if (priced) await repo.linkPrice(trx, cloned.mapping.get(plannedItem.id)!, price);
           const pricing = priced
-            ? resolveItemPricing({ ...config, unit: price.pricingUnit! }, currency, {
+            ? // Dòng đã khớp giá tính theo đơn vị của giá (vd PERSON), không theo nhãn đơn vị của tour
+              // mẫu (PAX) — send_quotation từ chối nếu hai đơn vị khác nhau.
+              resolveItemPricing({ ...config, unit: price.pricingUnit! }, currency, {
                 netPrice: price.netPrice,
                 currencyCode: price.currencyCode!,
                 pricingUnit: price.pricingUnit!,
@@ -120,6 +155,8 @@ export function createTourQuotationService(db: Executor, runInTx: TxRunner) {
           });
         }
         if (flightInfo) await repo.flight(trx, qid, flightInfo);
+        // Đã thành báo giá thật → bỏ nháp form của người tạo cho tour này.
+        await drafts.remove(trx, actorId, id);
         return loadQuotationDetail(trx, { quotations, items }, qid);
       }),
   };

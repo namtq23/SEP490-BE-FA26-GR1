@@ -12,6 +12,7 @@ function setup(overrides: Partial<Record<keyof SuppliersRepository, unknown>> = 
     findIdByCode: vi.fn().mockResolvedValue(undefined),
     countryExists: vi.fn().mockResolvedValue(true),
     vehicleRegionExists: vi.fn().mockResolvedValue(true),
+    areaInCountry: vi.fn().mockResolvedValue(true),
     list: vi.fn().mockResolvedValue({ rows: [supplier], total: 41 }),
     listContacts: vi.fn().mockResolvedValue([]),
     update: vi.fn().mockResolvedValue({ ...supplier, status: 'INACTIVE' }),
@@ -246,6 +247,58 @@ describe('suppliers.service', () => {
       name: 'Hoa',
       isPrimary: true,
       supplierId: 3,
+    });
+  });
+  describe('tỉnh/thành (0018)', () => {
+    const body = {
+      code: 'NCC-KS-HUE',
+      name: 'KS Huế',
+      serviceCategory: 'ACCOMMODATION' as const,
+      countryId: 1,
+    };
+
+    it('stores a province that belongs to the supplier country', async () => {
+      const { service, repo } = setup();
+      await service.create(9, { ...body, administrativeAreaId: 40 });
+      expect(repo.areaInCountry).toHaveBeenCalledWith(expect.anything(), 40, 1);
+      expect(repo.insert).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ administrativeAreaId: 40 }),
+      );
+    });
+
+    it('rejects a province from another country on the administrativeAreaId field', async () => {
+      const { service, repo } = setup({ areaInCountry: vi.fn().mockResolvedValue(false) });
+      await expect(service.create(9, { ...body, administrativeAreaId: 40 })).rejects.toMatchObject({
+        statusCode: 422,
+        details: [expect.objectContaining({ path: 'administrativeAreaId' })],
+      });
+      expect(repo.insert).not.toHaveBeenCalled();
+    });
+
+    it('clears a province that no longer fits when only the country changes', async () => {
+      const { service, repo } = setup({
+        findById: vi.fn().mockResolvedValue({ ...supplier, countryId: 1, administrativeAreaId: 40 }),
+        areaInCountry: vi.fn().mockResolvedValue(false),
+      });
+      await service.update(9, 3, { countryId: 3 });
+      expect(repo.update).toHaveBeenCalledWith(expect.anything(), 3, {
+        countryId: 3,
+        administrativeAreaId: null,
+      });
+    });
+
+    it('keeps the current province on unrelated edits and allows clearing it', async () => {
+      const { service, repo } = setup({
+        findById: vi.fn().mockResolvedValue({ ...supplier, countryId: 1, administrativeAreaId: 40 }),
+      });
+      await service.update(9, 3, { name: 'KS Huế mới' });
+      expect(repo.update).toHaveBeenLastCalledWith(expect.anything(), 3, {
+        name: 'KS Huế mới',
+        administrativeAreaId: undefined,
+      });
+      await service.update(9, 3, { administrativeAreaId: null });
+      expect(repo.update).toHaveBeenLastCalledWith(expect.anything(), 3, { administrativeAreaId: null });
     });
   });
 });

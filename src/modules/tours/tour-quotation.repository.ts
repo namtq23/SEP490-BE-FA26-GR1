@@ -1,21 +1,22 @@
 import type { Executor } from '../../db/database.js';
+/** Các cột liên kết NCC của một dịch vụ tour dùng để khớp giá. */
+export interface PricedItem {
+  serviceCategory: string | null;
+  roomTypeId: number | null;
+  menuPackageId: number | null;
+  ticketTypeId: number | null;
+  vehicleRouteId: number | null;
+  vehicleTypeId: number | null;
+  visaServiceId: number | null;
+}
 export const tourQuotationRepository = {
-  async matchPrice(
-    db: Executor,
-    item: {
-      serviceCategory: string | null;
-      roomTypeId: number | null;
-      menuPackageId: number | null;
-      ticketTypeId: number | null;
-      vehicleRouteId: number | null;
-      vehicleTypeId: number | null;
-      visaServiceId: number | null;
-    },
-    date: string,
-    segmentId: number,
-  ) {
+  /**
+   * Tối đa 2 giá còn hiệu lực khớp tài nguyên NCC của dịch vụ (đủ để phân biệt 0 / 1 / nhiều).
+   * Dịch vụ chưa liên kết NCC → [].
+   */
+  async eligiblePrices(db: Executor, item: PricedItem, date: string, segmentId: number) {
     const keys = ['roomTypeId', 'menuPackageId', 'ticketTypeId', 'vehicleRouteId', 'visaServiceId'] as const;
-    if (!keys.some((key) => item[key] !== null) || !item.serviceCategory) return undefined;
+    if (!keys.some((key) => item[key] !== null) || !item.serviceCategory) return [];
     let query = db
       .selectFrom('vPriceRepository')
       .selectAll()
@@ -31,7 +32,10 @@ export const tourQuotationRepository = {
           : query.where('vehicleTypeId', '=', item.vehicleTypeId);
     if (item.serviceCategory === 'ATTRACTION')
       query = query.where('marketSegmentId', 'is', null).where('contractAddendumId', 'is', null);
-    const rows = await query.limit(2).execute();
+    return query.limit(2).execute();
+  },
+  async matchPrice(db: Executor, item: PricedItem, date: string, segmentId: number) {
+    const rows = await tourQuotationRepository.eligiblePrices(db, item, date, segmentId);
     // Multiple eligible prices require an explicit Seller choice; never guess a rate.
     return rows.length === 1 ? rows[0] : undefined;
   },

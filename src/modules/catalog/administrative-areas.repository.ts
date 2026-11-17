@@ -32,19 +32,20 @@ export const administrativeAreasRepository = {
   insert: (db: Executor, v: Insertable<DB['administrativeArea']>) =>
     db.insertInto('administrativeArea').values(v).returning('id').executeTakeFirstOrThrow(),
   async usage(db: Executor, id: number) {
-    const count = (table: 'visaExemption' | 'address' | 'administrativeArea', column: string) =>
+    const count = (table: 'visaExemption' | 'address' | 'administrativeArea' | 'supplier', column: string) =>
       db
         .selectFrom(table)
         .select((eb) => eb.fn.countAll<number>().as('n'))
         .where(column as never, '=', id as never)
         .executeTakeFirstOrThrow()
         .then((r) => Number(r.n));
-    const [exemptions, addresses, children] = await Promise.all([
+    const [exemptions, addresses, children, suppliers] = await Promise.all([
       count('visaExemption', 'administrativeAreaId'),
       count('address', 'administrativeAreaId'),
       count('administrativeArea', 'parentId'),
+      count('supplier', 'administrativeAreaId'),
     ]);
-    return { exemptions, addresses, children };
+    return { exemptions, addresses, children, suppliers };
   },
   async rename(db: Executor, id: number, name: string) {
     await db.updateTable('administrativeArea').set({ name }).where('id', '=', id).execute();
