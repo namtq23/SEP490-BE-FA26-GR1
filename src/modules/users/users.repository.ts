@@ -62,6 +62,19 @@ export const usersRepository = {
       .execute();
   },
 
+  /** Vai trò (trong `roleIds`) có quyền `permissionCode`. */
+  async rolesWithPermission(db: Executor, roleIds: number[], permissionCode: string): Promise<number[]> {
+    if (roleIds.length === 0) return [];
+    const rows = await db
+      .selectFrom('rolePermission as rp')
+      .innerJoin('permission as p', 'p.id', 'rp.permissionId')
+      .select('rp.roleId')
+      .where('rp.roleId', 'in', roleIds)
+      .where('p.code', '=', permissionCode)
+      .execute();
+    return rows.map((r) => r.roleId);
+  },
+
   listDepartments(db: Executor, userIds: number[]) {
     if (userIds.length === 0) return Promise.resolve([]);
     return db
@@ -81,10 +94,7 @@ export const usersRepository = {
   /** Mã NV mới dạng NV### (lớn nhất hiện có + 1), dùng khi tạo user không truyền employeeCode. */
   async nextEmployeeCode(db: Executor): Promise<string> {
     const rows = await db.selectFrom('appUser').select('employeeCode').execute();
-    const max = rows.reduce(
-      (acc, r) => Math.max(acc, Number(r.employeeCode.replace(/\D/g, '') || 0)),
-      0,
-    );
+    const max = rows.reduce((acc, r) => Math.max(acc, Number(r.employeeCode.replace(/\D/g, '') || 0)), 0);
     return `NV${String(max + 1).padStart(3, '0')}`;
   },
 

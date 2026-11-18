@@ -26,6 +26,7 @@ function setup(overrides: Partial<Record<keyof UsersRepository, unknown>> = {}) 
     delete: vi.fn().mockResolvedValue(true),
     replaceRoles: vi.fn(),
     replaceDepartments: vi.fn(),
+    rolesWithPermission: vi.fn().mockResolvedValue([]),
     ...overrides,
   } as unknown as UsersRepository;
   const tx = fakeTxRunner();
@@ -104,5 +105,34 @@ describe('users.service', () => {
     await service.remove(1, 5);
     expect(repo.delete).toHaveBeenCalledWith(expect.anything(), 5);
     expect(tx.actors).toEqual([1]);
+  });
+
+  it('refuses to change the roles of another admin', async () => {
+    const { service, repo } = setup({
+      listRoles: vi.fn().mockResolvedValue([{ userId: 5, id: 5, code: 'QUAN_TRI', name: 'Quản trị' }]),
+    });
+    await expect(service.setRoles(1, 5, [4])).rejects.toThrow(BusinessRuleError);
+    expect(repo.replaceRoles).not.toHaveBeenCalled();
+  });
+
+  it('changes roles of a non-admin user', async () => {
+    const { service, repo } = setup();
+    await service.setRoles(1, 5, [4, 4]);
+    expect(repo.replaceRoles).toHaveBeenCalledWith(expect.anything(), 5, [4]);
+  });
+
+  it('refuses to grant an admin role to another user', async () => {
+    const { service, repo } = setup({ rolesWithPermission: vi.fn().mockResolvedValue([5]) });
+    await expect(service.setRoles(1, 5, [4, 5])).rejects.toThrow(BusinessRuleError);
+    expect(repo.rolesWithPermission).toHaveBeenCalledWith(expect.anything(), [5], 'user.admin');
+    expect(repo.replaceRoles).not.toHaveBeenCalled();
+  });
+
+  it('refuses to create a user with an admin role', async () => {
+    const { service, repo } = setup({ rolesWithPermission: vi.fn().mockResolvedValue([5]) });
+    await expect(
+      service.create(1, { firstName: 'A', lastName: 'B', email: 'a@b.c', roleIds: [5], departmentIds: [] }),
+    ).rejects.toThrow(BusinessRuleError);
+    expect(repo.insert).not.toHaveBeenCalled();
   });
 });
