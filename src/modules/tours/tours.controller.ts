@@ -1,5 +1,6 @@
 import type { IdParamSchema } from '../../docs/common.schemas.js';
 import type { HandlerInput } from '../../shared/http/route.js';
+import { Permission } from '../../shared/permissions.js';
 import type * as S from './tours.schemas.js';
 import type { createToursService } from './tours.service.js';
 
@@ -31,7 +32,7 @@ export function createToursController(service: ReturnType<typeof createToursServ
       params,
       body,
     }: HandlerInput<typeof IdParamSchema, undefined, typeof S.TourStatusSchema>) =>
-      service.setStatus(user.id, params.id, body),
+      service.setStatus(user.id, params.id, body, user.permissions.has(Permission.UserAdmin)),
     reorderDays: ({
       user,
       params,
