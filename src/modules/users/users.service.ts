@@ -152,6 +152,11 @@ export function createUsersService(deps: UsersServiceDeps) {
     async remove(actorId: number, id: number) {
       if (actorId === id) throw new BusinessRuleError('Không thể xoá tài khoản của chính mình');
       return runInTx(actorId, async (trx) => {
+        // Nhật ký (audit_log) trỏ tới người đã thao tác và không được sửa/xoá → báo rõ thay vì lỗi khoá ngoại 409.
+        if (await repo.hasActivity(trx, id))
+          throw new BusinessRuleError(
+            'Người dùng này đã có lịch sử thao tác nên không xoá vĩnh viễn được. Hãy chuyển sang Ngưng hoạt động.',
+          );
         if (!(await repo.delete(trx, id))) throw new NotFoundError('người dùng', id);
       });
     },

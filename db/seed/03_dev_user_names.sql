@@ -11,6 +11,7 @@ SET last_name = n.last_name, middle_name = n.middle_name, first_name = n.first_n
 FROM (VALUES
   ('QT-ADMIN', 'Đỗ',     'Minh',  'Quân'),
   ('SALE-01',  'Trần',   'Thu',   'Hà'),
+  ('SALE-02',  'Lý',     'Gia',   'Bảo'),
   ('TQ-01',    'Nguyễn', 'Văn',   'Tuấn'),
   ('QL-LT',    'Lê',     NULL,    'Minh'),
   ('QL-XV',    'Vũ',     'Quốc',  'Hùng'),

@@ -22,7 +22,7 @@ describe('Tour 01–03: real DB templates', () => {
   beforeAll(async () => {
     ctx = createE2EContext();
     token = await login(ctx.app, 'SALE-01');
-    otherToken = await login(ctx.app, 'QT-ADMIN');
+    otherToken = await login(ctx.app, 'SALE-02');
   });
   afterAll(async () => {
     if (ctx && tourId)

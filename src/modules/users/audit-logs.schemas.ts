@@ -1,15 +1,15 @@
 import { isoDate } from '../../docs/common.schemas.js';
 import { z } from '../../docs/zod.js';
+import { PaginationQuerySchema, paginatedSchema } from '../../shared/http/pagination.js';
 import { AUDIT_AREAS } from './audit-logs.mapper.js';
 
 export const AuditAreaSchema = z.enum(AUDIT_AREAS).openapi('AuditArea');
 
-export const AuditLogQuerySchema = z.object({
+export const AuditLogQuerySchema = PaginationQuerySchema.extend({
   area: AuditAreaSchema.optional(),
   actorId: z.coerce.number().int().positive().optional(),
   from: isoDate().optional(),
   to: isoDate().optional(),
-  limit: z.coerce.number().int().min(1).max(500).default(200),
 });
 export type AuditLogQuery = z.output<typeof AuditLogQuerySchema>;
 
@@ -28,4 +28,4 @@ export const AuditEntrySchema = z
     ),
   })
   .openapi('AuditEntry');
-export const AuditEntriesSchema = z.array(AuditEntrySchema).openapi('AuditEntries');
+export const AuditPageSchema = paginatedSchema(AuditEntrySchema, 'AuditPage');

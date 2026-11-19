@@ -21,6 +21,7 @@ const ENTITIES: Record<string, { area: AuditArea; label: string }> = {
   user_department: { area: 'users', label: 'bộ phận của người dùng' },
   role: { area: 'permissions', label: 'vai trò' },
   role_permission: { area: 'permissions', label: 'quyền của vai trò' },
+  user_permission: { area: 'permissions', label: 'quyền riêng của người dùng' },
   permission: { area: 'permissions', label: 'quyền' },
   season: { area: 'catalog', label: 'mùa' },
   market_segment: { area: 'catalog', label: 'phân khúc thị trường' },
@@ -92,6 +93,57 @@ const FIELD_LABELS: Record<string, string> = {
   note: 'Ghi chú',
   description: 'Mô tả',
   contractNumber: 'Số HĐ',
+  effect: 'Loại',
+};
+
+/** Tên tra theo id cho các bảng nối (vai trò, quyền, người, bộ phận) — trống thì hiện `#id`. */
+export interface AuditNames {
+  roles: Map<number, string>;
+  permissions: Map<number, string>;
+  users: Map<number, string>;
+  departments: Map<number, string>;
+}
+export const NO_NAMES: AuditNames = {
+  roles: new Map(),
+  permissions: new Map(),
+  users: new Map(),
+  departments: new Map(),
+};
+
+/** Id cần tra tên trong JSON của dòng nhật ký (sau khi đổi sang camelCase). */
+export function referencedIds(rows: AuditRow[]) {
+  const ids = {
+    roles: new Set<number>(),
+    permissions: new Set<number>(),
+    users: new Set<number>(),
+    departments: new Set<number>(),
+  };
+  for (const row of rows) {
+    if (!JOIN_TARGETS[row.entityName]) continue;
+    const d = { ...normalize(row.oldData), ...normalize(row.newData) };
+    if (typeof d.roleId === 'number') ids.roles.add(d.roleId);
+    if (typeof d.permissionId === 'number') ids.permissions.add(d.permissionId);
+    if (typeof d.userId === 'number') ids.users.add(d.userId);
+    if (typeof d.departmentId === 'number') ids.departments.add(d.departmentId);
+  }
+  return {
+    roles: [...ids.roles],
+    permissions: [...ids.permissions],
+    users: [...ids.users],
+    departments: [...ids.departments],
+  };
+}
+
+const nameOf = (map: Map<number, string>, id: unknown) =>
+  (typeof id === 'number' && map.get(id)) || `#${text(id)}`;
+
+/** Đối tượng đọc được cho bảng nối, vd "Sale · quotation.manage", "Trần Thu Hà · vai trò Sale". */
+const JOIN_TARGETS: Record<string, (d: Record<string, unknown>, n: AuditNames) => string> = {
+  role_permission: (d, n) => `${nameOf(n.roles, d.roleId)} · ${nameOf(n.permissions, d.permissionId)}`,
+  user_role: (d, n) => `${nameOf(n.users, d.userId)} · vai trò ${nameOf(n.roles, d.roleId)}`,
+  user_department: (d, n) => `${nameOf(n.users, d.userId)} · ${nameOf(n.departments, d.departmentId)}`,
+  user_permission: (d, n) =>
+    `${nameOf(n.users, d.userId)} · ${d.effect === 'REVOKE' ? 'bớt' : 'cho thêm'} ${nameOf(n.permissions, d.permissionId)}`,
 };
 const TARGET_KEYS = ['name', 'contractNumber', 'addendumNumber', 'code', 'employeeCode', 'email', 'title'];
 
@@ -137,7 +189,7 @@ export interface AuditEntry {
   changes: { field: string; before?: string; after?: string }[];
 }
 
-export function toAuditEntry(row: AuditRow): AuditEntry {
+export function toAuditEntry(row: AuditRow, names: AuditNames = NO_NAMES): AuditEntry {
   const meta = ENTITIES[row.entityName] ?? { area: 'system' as const, label: row.entityName };
   const before = normalize(row.oldData);
   const after = normalize(row.newData);
@@ -150,7 +202,8 @@ export function toAuditEntry(row: AuditRow): AuditEntry {
     row.entityName === 'app_user' && fullName
       ? `${fullName}${both.employeeCode ? ` (${text(both.employeeCode)})` : ''}`
       : undefined;
-  const target = person ?? (key ? text(both[key]) : `#${row.recordId}`);
+  const join = JOIN_TARGETS[row.entityName];
+  const target = join ? join(both, names) : (person ?? (key ? text(both[key]) : `#${row.recordId}`));
 
   const changed =
     row.action === 'UPDATE'

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { entitiesOf, toAuditEntry, type AuditRow } from './audit-logs.mapper.js';
+import { entitiesOf, referencedIds, toAuditEntry, type AuditRow } from './audit-logs.mapper.js';
 
 const row = (patch: Partial<AuditRow>): AuditRow => ({
   id: 1,
@@ -64,6 +64,53 @@ describe('nhật ký Quản trị — diễn giải audit_log', () => {
       action: 'xoá reference_no',
       target: '#9',
     });
+  });
+
+  it('bảng nối hiện tên thật thay vì #id; quyền riêng thuộc khu vực Vai trò & quyền', () => {
+    const names = {
+      roles: new Map([[4, 'Sale']]),
+      permissions: new Map([[15, 'rule.view']]),
+      users: new Map([[9, 'Trần Thu Hà']]),
+      departments: new Map([[2, 'Lưu trú']]),
+    };
+    expect(
+      toAuditEntry(
+        row({ entityName: 'role_permission', action: 'INSERT', newData: { role_id: 4, permission_id: 15 } }),
+        names,
+      ),
+    ).toMatchObject({ area: 'permissions', target: 'Sale · rule.view' });
+    expect(
+      toAuditEntry(
+        row({ entityName: 'user_role', action: 'DELETE', oldData: { user_id: 9, role_id: 4 } }),
+        names,
+      ).target,
+    ).toBe('Trần Thu Hà · vai trò Sale');
+    expect(
+      toAuditEntry(
+        row({
+          entityName: 'user_permission',
+          action: 'INSERT',
+          newData: { user_id: 9, permission_id: 15, effect: 'REVOKE' },
+        }),
+        names,
+      ),
+    ).toMatchObject({
+      area: 'permissions',
+      action: 'tạo quyền riêng của người dùng',
+      target: 'Trần Thu Hà · bớt rule.view',
+    });
+    // Thiếu tên → vẫn có id để lần theo.
+    expect(
+      toAuditEntry(
+        row({ entityName: 'user_department', action: 'INSERT', newData: { user_id: 1, department_id: 3 } }),
+      ).target,
+    ).toBe('#1 · #3');
+    expect(
+      referencedIds([
+        row({ entityName: 'role_permission', newData: { role_id: 4, permission_id: 15 } }),
+        row({ entityName: 'season', newData: { id: 3 } }),
+      ]),
+    ).toEqual({ roles: [4], permissions: [15], users: [], departments: [] });
   });
 
   it('lọc theo khu vực: danh sách bảng; system = mọi bảng không thuộc khu vực nào', () => {

@@ -112,6 +112,17 @@ export const usersRepository = {
   },
 
   /** Xoá vĩnh viễn. Trả false nếu không tồn tại. */
+  /** Người này đã từng thao tác (có dòng nhật ký mang user_id của họ) — nhật ký là bản chốt, không xoá được. */
+  async hasActivity(db: Executor, id: number): Promise<boolean> {
+    const row = await db
+      .selectFrom('auditLog')
+      .select('id')
+      .where('userId', '=', id)
+      .limit(1)
+      .executeTakeFirst();
+    return row !== undefined;
+  },
+
   async delete(db: Executor, id: number): Promise<boolean> {
     const res = await db.deleteFrom('appUser').where('id', '=', id).executeTakeFirst();
     return res.numDeletedRows > 0n;

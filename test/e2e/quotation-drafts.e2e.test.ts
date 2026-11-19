@@ -15,7 +15,7 @@ describe('Quotation form drafts (0019)', () => {
   beforeAll(async () => {
     ctx = createE2EContext();
     sale = await login(ctx.app, 'SALE-01');
-    other = await login(ctx.app, 'QT-ADMIN');
+    other = await login(ctx.app, 'SALE-02');
     const tour = await as(sale)(request(ctx.app).post('/api/v1/tours'))
       .send({ name: `Draft ${suffix}`, durationDays: 1, dayTitles: ['A'] })
       .expect(201);

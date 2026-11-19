@@ -5,7 +5,8 @@ import { addDays, createE2EContext, login, uniqueSuffix, type E2EContext } from 
 
 /**
  * Luồng chính: admin tạo nhân viên giá → nhân viên giá nhập NCC/KS/hạng phòng/HĐ/giá →
- * kho giá → Sale (admin có vai trò SALE) lập báo giá → gửi → xác nhận → phiên bản → dự toán.
+ * kho giá → Sale (SALE-02) lập báo giá → gửi → xác nhận → phiên bản → dự toán.
+ * Quản trị chỉ làm phần quản trị (tạo người dùng, phân khúc, khoá tài khoản) — không lập báo giá.
  * Chạy với DB của docker compose: `docker compose up -d db && npm run test:e2e`.
  */
 describe('E2E: price repository → quotation lifecycle', () => {
@@ -14,13 +15,17 @@ describe('E2E: price repository → quotation lifecycle', () => {
   const s: Record<string, number> = {};
   let adminToken = '';
   let staffToken = '';
+  let saleToken = '';
   const asAdmin = (r: request.Test) => r.set('authorization', `Bearer ${adminToken}`);
   const asStaff = (r: request.Test) => r.set('authorization', `Bearer ${staffToken}`);
+  const asSale = (r: request.Test) => r.set('authorization', `Bearer ${saleToken}`);
   const api = () => request(ctx.app);
 
   beforeAll(async () => {
     ctx = createE2EContext();
     adminToken = await login(ctx.app, 'admin@bbk.local');
+    saleToken = await login(ctx.app, 'SALE-02');
+    s.saleId = (await asSale(request(ctx.app).get('/api/v1/auth/me')).expect(200)).body.id;
   });
 
   afterAll(async () => {
@@ -38,8 +43,10 @@ describe('E2E: price repository → quotation lifecycle', () => {
   it('logs in the dev admin and returns roles + permissions on /auth/me', async () => {
     const res = await asAdmin(api().get('/api/v1/auth/me')).expect(200);
     expect(res.body.employeeCode).toBe('QT-ADMIN');
-    expect(res.body.roles.map((r: { code: string }) => r.code)).toEqual(['QUAN_TRI', 'SALE']);
-    expect(res.body.permissions).toEqual(expect.arrayContaining(['user.admin', 'quotation.manage']));
+    // Quản trị không kiêm Sale (issue #16): có user.admin, không có quyền báo giá.
+    expect(res.body.roles.map((r: { code: string }) => r.code)).toEqual(['QUAN_TRI']);
+    expect(res.body.permissions).toEqual(expect.arrayContaining(['user.admin']));
+    expect(res.body.permissions).not.toContain('quotation.manage');
     s.adminId = res.body.id;
   });
 
@@ -141,7 +148,7 @@ describe('E2E: price repository → quotation lifecycle', () => {
   });
 
   it('the price repository returns the new price for the segment and date', async () => {
-    const res = await asAdmin(api().get('/api/v1/prices/repository'))
+    const res = await asSale(api().get('/api/v1/prices/repository'))
       .query({
         serviceCategory: 'ACCOMMODATION',
         marketSegmentId: s.segmentId,
@@ -155,14 +162,14 @@ describe('E2E: price repository → quotation lifecycle', () => {
       netPrice: 90,
       serviceName: 'Biển Xanh Resort – Deluxe Twin',
     });
-    const outside = await asAdmin(api().get('/api/v1/prices/repository'))
+    const outside = await asSale(api().get('/api/v1/prices/repository'))
       .query({ supplierId: s.supplierId, date: addDays(200) })
       .expect(200);
     expect(outside.body.data).toHaveLength(0);
   });
 
   it('inserts tour/partner fixtures via SQL (no module yet)', async () => {
-    await withTransaction(ctx.database.db, s.adminId!, async (trx) => {
+    await withTransaction(ctx.database.db, s.saleId!, async (trx) => {
       const partner = await trx
         .insertInto('partnerAgent')
         .values({ code: `PA-${sfx}`, name: 'Happy Travel TW', country: 'Taiwan' })
@@ -170,7 +177,7 @@ describe('E2E: price repository → quotation lifecycle', () => {
         .executeTakeFirstOrThrow();
       const tour = await trx
         .insertInto('tour')
-        .values({ code: `T-${sfx}`, name: 'Đà Nẵng 3N2Đ', durationDays: 3, createdBy: s.adminId! })
+        .values({ code: `T-${sfx}`, name: 'Đà Nẵng 3N2Đ', durationDays: 3, createdBy: s.saleId! })
         .returning('id')
         .executeTakeFirstOrThrow();
       const day1 = await trx
@@ -196,7 +203,7 @@ describe('E2E: price repository → quotation lifecycle', () => {
   });
 
   it('sale creates a quotation, adds an item from the repository and sees totals', async () => {
-    const q = await asAdmin(api().post('/api/v1/quotations'))
+    const q = await asSale(api().post('/api/v1/quotations'))
       .send({
         tourId: s.tourId,
         partnerAgentId: s.partnerId,
@@ -213,9 +220,9 @@ describe('E2E: price repository → quotation lifecycle', () => {
       })
       .expect(201);
     s.quotationId = q.body.id;
-    expect(q.body).toMatchObject({ status: 'DRAFT', versionNumber: 1, createdBy: s.adminId });
+    expect(q.body).toMatchObject({ status: 'DRAFT', versionNumber: 1, createdBy: s.saleId });
 
-    const withItem = await asAdmin(api().post(`/api/v1/quotations/${s.quotationId}/items`))
+    const withItem = await asSale(api().post(`/api/v1/quotations/${s.quotationId}/items`))
       .send({ tourItemId: s.tourItemId, servicePriceId: s.priceId, name: 'Biển Xanh – đêm 1', quantity: 10 })
       .expect(201);
     expect(withItem.body.items[0]).toMatchObject({
@@ -232,7 +239,7 @@ describe('E2E: price repository → quotation lifecycle', () => {
       { dayNumber: 1, title: 'Đón khách', totalCostAmount: 900, totalAmount: 1080 },
     ]);
 
-    await asAdmin(api().put(`/api/v1/quotations/${s.quotationId}/pax-tiers`))
+    await asSale(api().put(`/api/v1/quotations/${s.quotationId}/pax-tiers`))
       .send({
         tiers: [
           { minPayingGuests: 15, maxPayingGuests: 19 },
@@ -240,36 +247,36 @@ describe('E2E: price repository → quotation lifecycle', () => {
         ],
       })
       .expect(200);
-    await asAdmin(api().put(`/api/v1/quotations/${s.quotationId}/terms`))
+    await asSale(api().put(`/api/v1/quotations/${s.quotationId}/terms`))
       .send({ terms: [{ termType: 'INCLUSION', content: '2 đêm khách sạn' }] })
       .expect(200);
   });
 
   it('sends (snapshot frozen, no cost) then confirms; sent quotations are locked', async () => {
-    const sent = await asAdmin(api().post(`/api/v1/quotations/${s.quotationId}/send`)).expect(200);
+    const sent = await asSale(api().post(`/api/v1/quotations/${s.quotationId}/send`)).expect(200);
     expect(sent.body.status).toBe('SENT');
-    const snap = await asAdmin(api().get(`/api/v1/quotations/${s.quotationId}/snapshot`)).expect(200);
+    const snap = await asSale(api().get(`/api/v1/quotations/${s.quotationId}/snapshot`)).expect(200);
     expect(snap.body.final).toBe(true);
     expect(snap.body.snapshot.total).toBe(1080);
     expect(JSON.stringify(snap.body.snapshot)).not.toMatch(/cost/i);
 
-    const edit = await asAdmin(api().patch(`/api/v1/quotations/${s.quotationId}`))
+    const edit = await asSale(api().patch(`/api/v1/quotations/${s.quotationId}`))
       .send({ payingGuestCount: 25 })
       .expect(422);
     expect(edit.body.code).toBe('BUSINESS_RULE');
 
-    const confirmed = await asAdmin(api().post(`/api/v1/quotations/${s.quotationId}/confirm`)).expect(200);
+    const confirmed = await asSale(api().post(`/api/v1/quotations/${s.quotationId}/confirm`)).expect(200);
     expect(confirmed.body.status).toBe('CONFIRMED');
     expect(confirmed.body.confirmedAt).toBeTruthy();
 
-    const cancel = await asAdmin(api().post(`/api/v1/quotations/${s.quotationId}/cancel`))
+    const cancel = await asSale(api().post(`/api/v1/quotations/${s.quotationId}/cancel`))
       .send({ reason: 'test' })
       .expect(422);
     expect(cancel.body.message).toMatch(/Chuyển trạng thái không hợp lệ/);
   });
 
   it('creates version 2 with copied items, then options + cost estimate lock it', async () => {
-    const v2 = await asAdmin(api().post(`/api/v1/quotations/${s.quotationId}/versions`))
+    const v2 = await asSale(api().post(`/api/v1/quotations/${s.quotationId}/versions`))
       .send({})
       .expect(201);
     s.v2Id = v2.body.id;
@@ -279,8 +286,8 @@ describe('E2E: price repository → quotation lifecycle', () => {
     expect(v2.body.terms).toHaveLength(1);
 
     const itemId = v2.body.items[0].id;
-    const before = await asAdmin(api().get(`/api/v1/quotations/${s.quotationId}`)).expect(200);
-    const changedDay = await asAdmin(api().put(`/api/v1/quotations/${s.v2Id}/itinerary/day`)).send({
+    const before = await asSale(api().get(`/api/v1/quotations/${s.quotationId}`)).expect(200);
+    const changedDay = await asSale(api().put(`/api/v1/quotations/${s.v2Id}/itinerary/day`)).send({
       dayNumber: 1,
       title: 'Lịch trình bản sửa',
       description: 'Ghi chú bản sửa',
@@ -288,9 +295,9 @@ describe('E2E: price repository → quotation lifecycle', () => {
     expect(changedDay.status, JSON.stringify(changedDay.body)).toBe(200);
     expect(changedDay.body.itinerary[0].title).toBe('Lịch trình bản sửa');
     expect(changedDay.body.tourId).not.toBe(before.body.tourId);
-    const unchanged = await asAdmin(api().get(`/api/v1/quotations/${s.quotationId}`)).expect(200);
+    const unchanged = await asSale(api().get(`/api/v1/quotations/${s.quotationId}`)).expect(200);
     expect(unchanged.body.itinerary).toEqual(before.body.itinerary);
-    const opt = await asAdmin(api().post(`/api/v1/quotations/${s.v2Id}/options`))
+    const opt = await asSale(api().post(`/api/v1/quotations/${s.v2Id}/options`))
       .send({ code: 'A', name: 'Phương án 4★', isSelected: true, itemIds: [itemId] })
       .expect(201);
     expect(opt.body.options[0]).toMatchObject({
@@ -300,11 +307,11 @@ describe('E2E: price repository → quotation lifecycle', () => {
       itemIds: [itemId],
     });
 
-    const withB = await asAdmin(api().post(`/api/v1/quotations/${s.v2Id}/options`))
+    const withB = await asSale(api().post(`/api/v1/quotations/${s.v2Id}/options`))
       .send({ code: 'B', name: 'Phương án thay thế', itemIds: [itemId] })
       .expect(201);
     const optionIds = withB.body.options.map((o: { id: number }) => o.id);
-    const added = await asAdmin(api().post(`/api/v1/quotations/${s.v2Id}/items`))
+    const added = await asSale(api().post(`/api/v1/quotations/${s.v2Id}/items`))
       .send({
         name: 'Dịch vụ xoá thử',
         dayNumber: 1,
@@ -318,20 +325,20 @@ describe('E2E: price repository → quotation lifecycle', () => {
       })
       .expect(201);
     const temporaryId = added.body.items.find((i: { name: string }) => i.name === 'Dịch vụ xoá thử').id;
-    const moved = await asAdmin(api().patch(`/api/v1/quotations/${s.v2Id}/items/${temporaryId}`))
+    const moved = await asSale(api().patch(`/api/v1/quotations/${s.v2Id}/items/${temporaryId}`))
       .send({ dayNumber: 2 })
       .expect(200);
     expect(moved.body.items.find((i: { id: number }) => i.id === temporaryId)).toMatchObject({
       dayNumber: 2,
       serviceCategory: 'VISA',
     });
-    const removed = await asAdmin(api().delete(`/api/v1/quotations/${s.v2Id}/items/${temporaryId}`)).expect(
+    const removed = await asSale(api().delete(`/api/v1/quotations/${s.v2Id}/items/${temporaryId}`)).expect(
       200,
     );
     expect(removed.body.items).toHaveLength(1);
     expect(removed.body.totalAmount).toBe(1080);
     for (const option of removed.body.options) expect(option.itemIds).toEqual([itemId]);
-    const repositoryLine = await asAdmin(api().post(`/api/v1/quotations/${s.v2Id}/items`))
+    const repositoryLine = await asSale(api().post(`/api/v1/quotations/${s.v2Id}/items`))
       .send({
         dayNumber: 1,
         serviceCategory: 'ACCOMMODATION',
@@ -350,32 +357,32 @@ describe('E2E: price repository → quotation lifecycle', () => {
       supplierId: s.supplierId,
       costUnitPrice: 90,
     });
-    await asAdmin(api().delete(`/api/v1/quotations/${s.v2Id}/items/${rateLine.id}`)).expect(200);
+    await asSale(api().delete(`/api/v1/quotations/${s.v2Id}/items/${rateLine.id}`)).expect(200);
     // A foreign quotation id must not remove memberships from the actual owner's quotation.
-    await asAdmin(api().delete(`/api/v1/quotations/${s.quotationId}/items/${itemId}`)).expect(422);
-    const intact = await asAdmin(api().get(`/api/v1/quotations/${s.v2Id}`)).expect(200);
+    await asSale(api().delete(`/api/v1/quotations/${s.quotationId}/items/${itemId}`)).expect(422);
+    const intact = await asSale(api().get(`/api/v1/quotations/${s.v2Id}`)).expect(200);
     for (const option of intact.body.options) expect(option.itemIds).toEqual([itemId]);
 
-    const est = await asAdmin(api().post(`/api/v1/quotations/${s.v2Id}/cost-estimates`))
+    const est = await asSale(api().post(`/api/v1/quotations/${s.v2Id}/cost-estimates`))
       .send({})
       .expect(201);
     expect(est.body).toMatchObject({ estimatedCost: 900, estimatedReceipts: 1080, estimatedDifference: 180 });
 
-    const locked = await asAdmin(api().patch(`/api/v1/quotations/${s.v2Id}`))
+    const locked = await asSale(api().patch(`/api/v1/quotations/${s.v2Id}`))
       .send({ isNoShopping: true })
       .expect(422);
     expect(locked.body.message).toMatch(/dự toán/);
-    await asAdmin(api().put(`/api/v1/quotations/${s.v2Id}/itinerary/day`))
+    await asSale(api().put(`/api/v1/quotations/${s.v2Id}/itinerary/day`))
       .send({ dayNumber: 1, title: 'Không được lưu', description: null })
       .expect(422);
-    await asAdmin(api().delete(`/api/v1/quotations/${s.v2Id}/items/${itemId}`)).expect(422);
-    const retained = await asAdmin(api().get(`/api/v1/quotations/${s.v2Id}`)).expect(200);
+    await asSale(api().delete(`/api/v1/quotations/${s.v2Id}/items/${itemId}`)).expect(422);
+    const retained = await asSale(api().get(`/api/v1/quotations/${s.v2Id}`)).expect(200);
     expect(retained.body.items).toHaveLength(1);
     for (const option of retained.body.options) expect(option.itemIds).toEqual([itemId]);
   });
 
   it('lists quotations filtered by creator and status', async () => {
-    const res = await asAdmin(api().get('/api/v1/quotations'))
+    const res = await asSale(api().get('/api/v1/quotations'))
       .query({ createdBy: 'me', status: 'CONFIRMED' })
       .expect(200);
     expect(res.body.data.some((q: { id: number }) => q.id === s.quotationId)).toBe(true);
@@ -395,7 +402,7 @@ describe('E2E: price repository → quotation lifecycle', () => {
       .execute();
     expect(rows.length).toBeGreaterThan(5);
     for (const r of rows) {
-      const expected = r.entityName === 'quotation' ? s.adminId : s.staffId;
+      const expected = r.entityName === 'quotation' ? s.saleId : s.staffId;
       expect(r.userId, `${r.entityName} ${r.action}`).toBe(expected);
     }
   });

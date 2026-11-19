@@ -18,7 +18,7 @@ import {
 } from './users.schemas.js';
 import { createUsersService } from './users.service.js';
 import { auditLogsRepository } from './audit-logs.repository.js';
-import { AuditEntriesSchema, AuditLogQuerySchema, type AuditLogQuery } from './audit-logs.schemas.js';
+import { AuditLogQuerySchema, AuditPageSchema, type AuditLogQuery } from './audit-logs.schemas.js';
 import { createAuditLogsService } from './audit-logs.service.js';
 
 const admin = [Permission.UserAdmin];
@@ -136,10 +136,10 @@ export const usersModule: AppModule = {
       defineRoute({
         method: 'get',
         path: '/admin/audit-logs',
-        summary: 'Nhật ký thay đổi (mới nhất trước) — lọc theo khu vực, người, ngày',
+        summary: 'Nhật ký thay đổi (mới nhất trước, chia trang) — lọc theo khu vực, người, ngày',
         permissions: admin,
         request: { query: AuditLogQuerySchema },
-        response: { status: 200, schema: AuditEntriesSchema },
+        response: { status: 200, schema: AuditPageSchema },
         handler: ({ query }: { query: AuditLogQuery }) => audit.list(query),
       }),
     ];
