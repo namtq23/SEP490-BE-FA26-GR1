@@ -99,15 +99,34 @@ export const toursRepository = {
       .orderBy('dayNumber')
       .execute();
     if (!days.length) return [];
+    // Kèm tên NCC đã gắn (qua hạng phòng/tuyến xe/visa/menu/vé) để màn soạn ngày hiện rõ dịch vụ thuộc NCC nào.
     const items = await db
-      .selectFrom('tourItem')
-      .selectAll()
+      .selectFrom('tourItem as i')
+      .leftJoin('roomType as rt', 'rt.id', 'i.roomTypeId')
+      .leftJoin('hotel as h', 'h.id', 'rt.hotelId')
+      .leftJoin('vehicleRoute as vr', 'vr.id', 'i.vehicleRouteId')
+      .leftJoin('visaService as vs', 'vs.id', 'i.visaServiceId')
+      .leftJoin('menuPackage as mp', 'mp.id', 'i.menuPackageId')
+      .leftJoin('restaurant as r', 'r.id', 'mp.restaurantId')
+      .leftJoin('ticketType as tt', 'tt.id', 'i.ticketTypeId')
+      .leftJoin('attraction as a', 'a.id', 'tt.attractionId')
+      .leftJoin('supplier as s', (join) =>
+        join.on((eb) =>
+          eb(
+            's.id',
+            '=',
+            eb.fn.coalesce('h.supplierId', 'vr.supplierId', 'vs.supplierId', 'r.supplierId', 'a.supplierId'),
+          ),
+        ),
+      )
+      .selectAll('i')
+      .select(['s.id as supplierId', 's.name as supplierName'])
       .where(
-        'tourDayId',
+        'i.tourDayId',
         'in',
         days.map((d) => d.id),
       )
-      .orderBy('itemOrder')
+      .orderBy('i.itemOrder')
       .execute();
     return days.map((d) => ({ ...d, items: items.filter((i) => i.tourDayId === d.id) }));
   },
