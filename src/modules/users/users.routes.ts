@@ -4,6 +4,7 @@ import { Permission } from '../../shared/permissions.js';
 import { createMailer } from '../../shared/mailer.js';
 import { createPasswordHasher } from '../../shared/security.js';
 import { API_PREFIX, type AppModule } from '../module.js';
+import { userPermissionRoutes } from './user-permissions.routes.js';
 import { createUsersController } from './users.controller.js';
 import { usersRepository } from './users.repository.js';
 import {
@@ -37,6 +38,7 @@ export const usersModule: AppModule = {
     );
     const byId = { params: IdParamSchema };
     return [
+      ...userPermissionRoutes(ctx),
       defineRoute({
         method: 'get',
         path: '/users',

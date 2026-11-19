@@ -646,6 +646,14 @@ export interface UserDepartment {
   userId: number;
 }
 
+export interface UserPermission {
+  createdAt: Generated<Timestamp>;
+  createdBy: number | null;
+  effect: string;
+  permissionId: number;
+  userId: number;
+}
+
 export interface UserRole {
   roleId: number;
   userId: number;
@@ -860,6 +868,7 @@ export interface DB {
   tourItem: TourItem;
   tourRequest: TourRequest;
   userDepartment: UserDepartment;
+  userPermission: UserPermission;
   userRole: UserRole;
   vActiveQuotationItems: VActiveQuotationItems;
   vCostEstimateSummary: VCostEstimateSummary;

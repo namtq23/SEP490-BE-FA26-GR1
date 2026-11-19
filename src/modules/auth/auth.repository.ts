@@ -50,14 +50,43 @@ export const authRepository = {
       .executeTakeFirst();
   },
 
+  /** Quyền hiệu lực = quyền các vai trò ∪ quyền riêng GRANT − quyền riêng REVOKE (bảng user_permission). */
   async listPermissionCodes(db: Executor, userId: number): Promise<string[]> {
     const rows = await db
-      .selectFrom('userRole as ur')
-      .innerJoin('rolePermission as rp', 'rp.roleId', 'ur.roleId')
-      .innerJoin('permission as p', 'p.id', 'rp.permissionId')
+      .selectFrom('permission as p')
       .select('p.code')
-      .distinct()
-      .where('ur.userId', '=', userId)
+      .where((eb) =>
+        eb.and([
+          eb.or([
+            eb.exists(
+              eb
+                .selectFrom('userRole as ur')
+                .innerJoin('rolePermission as rp', 'rp.roleId', 'ur.roleId')
+                .select(sql.lit(1).as('one'))
+                .where('ur.userId', '=', userId)
+                .whereRef('rp.permissionId', '=', 'p.id'),
+            ),
+            eb.exists(
+              eb
+                .selectFrom('userPermission as up')
+                .select(sql.lit(1).as('one'))
+                .where('up.userId', '=', userId)
+                .where('up.effect', '=', 'GRANT')
+                .whereRef('up.permissionId', '=', 'p.id'),
+            ),
+          ]),
+          eb.not(
+            eb.exists(
+              eb
+                .selectFrom('userPermission as up')
+                .select(sql.lit(1).as('one'))
+                .where('up.userId', '=', userId)
+                .where('up.effect', '=', 'REVOKE')
+                .whereRef('up.permissionId', '=', 'p.id'),
+            ),
+          ),
+        ]),
+      )
       .orderBy('p.code')
       .execute();
     return rows.map((r) => r.code);

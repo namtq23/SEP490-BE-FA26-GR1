@@ -113,6 +113,17 @@ CREATE TABLE bbk_travel.user_role (
  PRIMARY KEY (user_id, role_id)
 );
 
+-- Quyền riêng theo người dùng (0020_user_permission): GRANT thêm / REVOKE bớt so với quyền vai trò.
+-- Quyền hiệu lực = quyền vai trò ∪ GRANT − REVOKE.
+CREATE TABLE bbk_travel.user_permission (
+ user_id BIGINT NOT NULL REFERENCES bbk_travel.app_user(id) ON DELETE CASCADE,
+ permission_id BIGINT NOT NULL REFERENCES bbk_travel.permission(id) ON DELETE CASCADE,
+ effect VARCHAR(10) NOT NULL CONSTRAINT user_permission_effect_check CHECK (effect IN ('GRANT', 'REVOKE')),
+ created_by BIGINT REFERENCES bbk_travel.app_user(id) ON DELETE SET NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY (user_id, permission_id)
+);
+
 -- -----------------------------------------------------------------------------
 -- 2. Nhà cung cấp và dịch vụ (5 loại). Mỗi bảng dịch vụ chỉ nhận NCC đúng loại
 --    nhờ khoá ngoại phức hợp (supplier_id, supplier_category) → supplier(id, service_category).
