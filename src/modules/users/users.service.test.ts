@@ -21,7 +21,7 @@ function setup(overrides: Partial<Record<keyof UsersRepository, unknown>> = {}) 
     listRoles: vi.fn().mockResolvedValue([{ userId: 5, id: 4, code: 'SALE', name: 'Sale' }]),
     listDepartments: vi.fn().mockResolvedValue([]),
     insert: vi.fn().mockResolvedValue(5),
-    nextEmployeeCode: vi.fn().mockResolvedValue('NV016'),
+    nextEmployeeCode: vi.fn().mockResolvedValue('BBK-0016'),
     update: vi.fn().mockResolvedValue(true),
     delete: vi.fn().mockResolvedValue(true),
     replaceRoles: vi.fn(),
@@ -78,12 +78,20 @@ describe('users.service', () => {
     });
     expect(repo.insert).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ employeeCode: 'NV016' }),
+      expect.objectContaining({ employeeCode: 'BBK-0016' }),
     );
   });
 
-  it('refuses to lock your own account', async () => {
+  it('refuses to lock or deactivate your own account', async () => {
     await expect(setup().service.lock(5, 5)).rejects.toThrow(BusinessRuleError);
+    await expect(setup().service.deactivate(5, 5)).rejects.toThrow(BusinessRuleError);
+  });
+
+  it('deactivates another user as INACTIVE (not LOCKED)', async () => {
+    const update = vi.fn().mockResolvedValue(true);
+    const { service } = setup({ update });
+    await service.deactivate(1, 7);
+    expect(update).toHaveBeenCalledWith(expect.anything(), 7, { status: 'INACTIVE' });
   });
 
   it('throws NotFound when locking a missing user', async () => {

@@ -21,6 +21,8 @@ export function createUsersController(service: UsersService) {
       service.update(user.id, params.id, body),
     lock: ({ user, params }: HandlerInput<Id, undefined, undefined>) => service.lock(user.id, params.id),
     unlock: ({ user, params }: HandlerInput<Id, undefined, undefined>) => service.unlock(user.id, params.id),
+    deactivate: ({ user, params }: HandlerInput<Id, undefined, undefined>) =>
+      service.deactivate(user.id, params.id),
     setRoles: ({ user, params, body }: HandlerInput<Id, undefined, typeof SetUserRolesBodySchema>) =>
       service.setRoles(user.id, params.id, body.roleIds),
     setDepartments: ({

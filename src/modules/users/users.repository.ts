@@ -3,6 +3,7 @@ import type { Executor } from '../../db/database.js';
 import { offsetOf, type PageRequest } from '../../shared/http/pagination.js';
 import { compact, hasKeys } from '../../shared/object.js';
 import type { UserListQuery } from './users.schemas.js';
+import { EMPLOYEE_CODE_PREFIX, nextEmployeeCodeFrom } from './employee-code.js';
 
 const USER_COLUMNS = [
   'id',
@@ -91,11 +92,14 @@ export const usersRepository = {
     return row.id;
   },
 
-  /** Mã NV mới dạng NV### (lớn nhất hiện có + 1), dùng khi tạo user không truyền employeeCode. */
+  /** Mã NV mới theo quy tắc BBK-0001 (xem `employee-code.ts`), dùng khi tạo user không truyền employeeCode. */
   async nextEmployeeCode(db: Executor): Promise<string> {
-    const rows = await db.selectFrom('appUser').select('employeeCode').execute();
-    const max = rows.reduce((acc, r) => Math.max(acc, Number(r.employeeCode.replace(/\D/g, '') || 0)), 0);
-    return `NV${String(max + 1).padStart(3, '0')}`;
+    const rows = await db
+      .selectFrom('appUser')
+      .select('employeeCode')
+      .where('employeeCode', 'like', `${EMPLOYEE_CODE_PREFIX}%`)
+      .execute();
+    return nextEmployeeCodeFrom(rows.map((r) => r.employeeCode));
   },
 
   /** Trả false nếu không tồn tại. Patch rỗng chỉ kiểm tra tồn tại. */

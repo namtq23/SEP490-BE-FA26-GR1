@@ -55,9 +55,13 @@ export function createUsersService(deps: UsersServiceDeps) {
       throw new BusinessRuleError('Không cấp được vai trò có quyền quản trị cho người dùng khác');
   }
 
-  async function setStatus(actorId: number, id: number, status: 'ACTIVE' | 'LOCKED') {
-    if (status === 'LOCKED' && actorId === id)
-      throw new BusinessRuleError('Không thể tự khoá tài khoản của mình');
+  async function setStatus(actorId: number, id: number, status: 'ACTIVE' | 'LOCKED' | 'INACTIVE') {
+    if (status !== 'ACTIVE' && actorId === id)
+      throw new BusinessRuleError(
+        status === 'LOCKED'
+          ? 'Không thể tự khoá tài khoản của mình'
+          : 'Không thể tự ngưng hoạt động tài khoản của mình',
+      );
     return runInTx(actorId, async (trx) => {
       if (!(await repo.update(trx, id, { status }))) throw new NotFoundError('người dùng', id);
       return get(id, trx);
@@ -118,6 +122,8 @@ export function createUsersService(deps: UsersServiceDeps) {
 
     lock: (actorId: number, id: number) => setStatus(actorId, id, 'LOCKED'),
     unlock: (actorId: number, id: number) => setStatus(actorId, id, 'ACTIVE'),
+    /** Ngưng hoạt động (nhân viên nghỉ): khác khoá tạm thời; mở lại bằng `unlock`. */
+    deactivate: (actorId: number, id: number) => setStatus(actorId, id, 'INACTIVE'),
 
     async setRoles(actorId: number, id: number, roleIds: number[]) {
       return runInTx(actorId, async (trx) => {
