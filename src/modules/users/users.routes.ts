@@ -4,6 +4,7 @@ import { Permission } from '../../shared/permissions.js';
 import { createMailer } from '../../shared/mailer.js';
 import { createPasswordHasher } from '../../shared/security.js';
 import { API_PREFIX, type AppModule } from '../module.js';
+import { userPermissionRoutes } from './user-permissions.routes.js';
 import { createUsersController } from './users.controller.js';
 import { usersRepository } from './users.repository.js';
 import {
@@ -16,6 +17,9 @@ import {
   UserSchema,
 } from './users.schemas.js';
 import { createUsersService } from './users.service.js';
+import { auditLogsRepository } from './audit-logs.repository.js';
+import { AuditLogQuerySchema, AuditPageSchema, type AuditLogQuery } from './audit-logs.schemas.js';
+import { createAuditLogsService } from './audit-logs.service.js';
 
 const admin = [Permission.UserAdmin];
 const ok = { status: 200 as const, schema: UserSchema };
@@ -36,7 +40,9 @@ export const usersModule: AppModule = {
       }),
     );
     const byId = { params: IdParamSchema };
+    const audit = createAuditLogsService({ db: ctx.db, repo: auditLogsRepository });
     return [
+      ...userPermissionRoutes(ctx),
       defineRoute({
         method: 'get',
         path: '/users',
@@ -85,11 +91,20 @@ export const usersModule: AppModule = {
       defineRoute({
         method: 'post',
         path: '/users/:id/unlock',
-        summary: 'Mở khoá tài khoản',
+        summary: 'Mở khoá / kích hoạt lại tài khoản (LOCKED hoặc INACTIVE → ACTIVE)',
         permissions: admin,
         request: byId,
         response: ok,
         handler: c.unlock,
+      }),
+      defineRoute({
+        method: 'post',
+        path: '/users/:id/deactivate',
+        summary: 'Ngưng hoạt động tài khoản (nhân viên nghỉ việc) — không đăng nhập được',
+        permissions: admin,
+        request: byId,
+        response: ok,
+        handler: c.deactivate,
       }),
       defineRoute({
         method: 'put',
@@ -117,6 +132,15 @@ export const usersModule: AppModule = {
         request: byId,
         response: { status: 204 },
         handler: c.remove,
+      }),
+      defineRoute({
+        method: 'get',
+        path: '/admin/audit-logs',
+        summary: 'Nhật ký thay đổi (mới nhất trước, chia trang) — lọc theo khu vực, người, ngày',
+        permissions: admin,
+        request: { query: AuditLogQuerySchema },
+        response: { status: 200, schema: AuditPageSchema },
+        handler: ({ query }: { query: AuditLogQuery }) => audit.list(query),
       }),
     ];
   },

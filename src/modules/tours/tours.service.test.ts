@@ -134,6 +134,25 @@ describe('tour templates', () => {
     expect(repo.setStatus).toHaveBeenCalledWith(expect.anything(), 1, 'ACTIVE');
     await expect(service.setStatus(9, 1, { status: 'DRAFT' })).rejects.toMatchObject({ statusCode: 403 });
   });
+  it("lets an admin unpublish someone else's shared template but nothing else", async () => {
+    const { service, repo } = setup();
+    repo.find.mockResolvedValue({ id: 1, code: 'TM-0001', createdBy: 2, status: 'ACTIVE', name: 'X' });
+    const findCalls = repo.find.mock.calls.length;
+    await expect(service.setStatus(9, 1, { status: 'DRAFT' }, true)).resolves.toMatchObject({
+      status: 'DRAFT',
+    });
+    expect(repo.setStatus).toHaveBeenLastCalledWith(expect.anything(), 1, 'DRAFT');
+    // Không đọc lại theo người xem (tour Nháp của người khác sẽ 404 và làm hỏng giao dịch).
+    expect(repo.find.mock.calls.length).toBe(findCalls + 1);
+    // Không được chia sẻ hộ người khác.
+    await expect(service.setStatus(9, 1, { status: 'ACTIVE' }, true)).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    repo.find.mockResolvedValue({ id: 1, code: 'TM-0001', createdBy: 2, status: 'DRAFT', name: 'X' });
+    await expect(service.setStatus(9, 1, { status: 'DRAFT' }, true)).rejects.toMatchObject({
+      statusCode: 422,
+    });
+  });
   it('lets the creator delete an unused template', async () => {
     const { service, repo, tx } = setup();
     await service.remove(2, 1);

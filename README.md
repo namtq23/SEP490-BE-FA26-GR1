@@ -25,17 +25,18 @@ docker compose up --build
 - Health: http://localhost:3000/health
 - Tài khoản dev (mật khẩu chung `Dev@123456`, chỉ dùng cho dev):
 
-| Đăng nhập (mã hoặc email)      | Vai trò         | Bộ phận            | Họ tên          |
-| ------------------------------ | --------------- | ------------------ | --------------- |
-| `QT-ADMIN` / `admin@bbk.local` | QUAN_TRI + SALE | —                  | Đỗ Minh Quân    |
-| `SALE-01` / `sale01@bbk.local` | SALE            | —                  | Trần Thu Hà     |
-| `TQ-01` / `tq-01@bbk.local`    | TONG_QUAN       | BAN_GIAM_DOC       | Nguyễn Văn Tuấn |
-| `QL-LT` / `ql-lt@bbk.local`    | QUAN_LY         | LUU_TRU            | Lê Minh         |
-| `NV-LT` / `nv-lt@bbk.local`    | NHAN_VIEN_GIA   | LUU_TRU            | Phạm Ngọc Lan   |
-| `QL-XV` / `ql-xv@bbk.local`    | QUAN_LY         | XE_VISA            | Vũ Quốc Hùng    |
-| `NV-XV` / `nv-xv@bbk.local`    | NHAN_VIEN_GIA   | XE_VISA            | Hoàng Minh Đức  |
-| `QL-NH` / `ql-nh@bbk.local`    | QUAN_LY         | NHA_HANG_CANH_DIEM | Đặng Thu Hằng   |
-| `NV-NH` / `nv-nh@bbk.local`    | NHAN_VIEN_GIA   | NHA_HANG_CANH_DIEM | Bùi Thanh Mai   |
+| Đăng nhập (mã hoặc email)      | Vai trò       | Bộ phận            | Họ tên          |
+| ------------------------------ | ------------- | ------------------ | --------------- |
+| `QT-ADMIN` / `admin@bbk.local` | QUAN_TRI      | —                  | Đỗ Minh Quân    |
+| `SALE-01` / `sale01@bbk.local` | SALE          | —                  | Trần Thu Hà     |
+| `SALE-02` / `sale02@bbk.local` | SALE          | —                  | Lý Gia Bảo      |
+| `TQ-01` / `tq-01@bbk.local`    | TONG_QUAN     | BAN_GIAM_DOC       | Nguyễn Văn Tuấn |
+| `QL-LT` / `ql-lt@bbk.local`    | QUAN_LY       | LUU_TRU            | Lê Minh         |
+| `NV-LT` / `nv-lt@bbk.local`    | NHAN_VIEN_GIA | LUU_TRU            | Phạm Ngọc Lan   |
+| `QL-XV` / `ql-xv@bbk.local`    | QUAN_LY       | XE_VISA            | Vũ Quốc Hùng    |
+| `NV-XV` / `nv-xv@bbk.local`    | NHAN_VIEN_GIA | XE_VISA            | Hoàng Minh Đức  |
+| `QL-NH` / `ql-nh@bbk.local`    | QUAN_LY       | NHA_HANG_CANH_DIEM | Đặng Thu Hằng   |
+| `NV-NH` / `nv-nh@bbk.local`    | NHAN_VIEN_GIA | NHA_HANG_CANH_DIEM | Bùi Thanh Mai   |
 
 Seed ở `db/seed/01_dev_users.sql`, `db/seed/02_dev_department_users.sql`; họ tên đặt ở `db/seed/03_dev_user_names.sql`.
 
@@ -79,19 +80,19 @@ npm run dev                 # http://localhost:3000/docs
 
 ## Scripts
 
-| Lệnh                     | Việc                                                                 |
-| ------------------------ | -------------------------------------------------------------------- |
-| `npm run dev`            | Chạy dev (tsx watch, log đẹp)                                        |
-| `npm run build`          | Biên dịch `src` → `dist` (tsc)                                       |
-| `npm start`              | Chạy bản build (`node dist/server.js`)                               |
-| `npm run lint`           | ESLint (flat config + typescript-eslint)                             |
-| `npm run format`         | Prettier ghi đè; `format:check` chỉ kiểm tra                         |
-| `npm run typecheck`      | `tsc --noEmit`                                                       |
-| `npm test`               | Unit test (Vitest, không cần DB)                                     |
-| `npm run test:e2e`       | E2E qua HTTP với DB thật (`docker compose up -d db` trước)           |
-| `npm run db:types`       | Sinh lại `src/db/generated/db.d.ts` từ DB đang chạy (kysely-codegen) |
-| `npm run db:types:check` | Kiểm tra type đã khớp DB chưa                                        |
-| `npm run check`          | lint + format:check + typecheck + unit test (chạy trước khi mở PR)   |
+| Lệnh                     | Việc                                                                                              |
+| ------------------------ | ------------------------------------------------------------------------------------------------- |
+| `npm run dev`            | Chạy dev (tsx watch, log đẹp)                                                                     |
+| `npm run build`          | Biên dịch `src` → `dist` (tsc)                                                                    |
+| `npm start`              | Chạy bản build (`node dist/server.js`)                                                            |
+| `npm run lint`           | ESLint (flat config + typescript-eslint)                                                          |
+| `npm run format`         | Prettier ghi đè; `format:check` chỉ kiểm tra                                                      |
+| `npm run typecheck`      | `tsc --noEmit`                                                                                    |
+| `npm test`               | Unit test (Vitest, không cần DB)                                                                  |
+| `npm run test:e2e`       | E2E qua HTTP với DB riêng `<tên>_test` (tự tạo + migrate + seed; `docker compose up -d db` trước) |
+| `npm run db:types`       | Sinh lại `src/db/generated/db.d.ts` từ DB đang chạy (kysely-codegen)                              |
+| `npm run db:types:check` | Kiểm tra type đã khớp DB chưa                                                                     |
+| `npm run check`          | lint + format:check + typecheck + unit test (chạy trước khi mở PR)                                |
 
 ## Cấu trúc thư mục
 

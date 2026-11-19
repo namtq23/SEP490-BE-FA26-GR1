@@ -29,7 +29,8 @@ export const toursModule: AppModule = {
         dayRepo: tourDaysRepository,
       }),
     );
-    const read = [Permission.QuotationView, Permission.QuotationManage];
+    // Quản trị xem được tour (danh sách chỉ hiện tour dùng chung của người khác) để gỡ chia sẻ khi cần.
+    const read = [Permission.QuotationView, Permission.QuotationManage, Permission.UserAdmin];
     const write = [Permission.QuotationManage];
     return [
       defineRoute({
@@ -109,8 +110,8 @@ export const toursModule: AppModule = {
         method: 'patch',
         path: '/tours/:id/status',
         summary:
-          'Chuyển tour mẫu Nháp ↔ Hoàn tất (chỉ người tạo; Hoàn tất cần đủ tiêu đề + dịch vụ mỗi ngày)',
-        permissions: write,
+          'Chuyển tour mẫu Nháp ↔ Hoàn tất (chỉ người tạo; Hoàn tất cần đủ tiêu đề + dịch vụ mỗi ngày). Quản trị (user.admin) được gỡ chia sẻ (ACTIVE → DRAFT) tour của người khác.',
+        permissions: [...write, Permission.UserAdmin],
         request: { params: IdParamSchema, body: S.TourStatusSchema },
         response: { status: 200, schema: S.TourDetailSchema },
         handler: c.setStatus,

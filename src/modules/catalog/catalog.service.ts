@@ -18,6 +18,15 @@ export interface CatalogServiceDeps {
   repo: CatalogRepository;
 }
 
+/**
+ * Bộ quyền của vai trò Quản trị không sửa được qua API: đổi nó là đổi quyền của mọi quản trị viên
+ * (kể cả quản trị viên khác) và có thể khoá tất cả khỏi màn phân quyền.
+ */
+const ADMIN_ROLE_CODE = 'QUAN_TRI';
+/** Quyền quản trị chỉ thuộc vai trò Quản trị: không gán thêm cho vai trò khác (không tạo "admin ngầm"). */
+const ADMIN_PERMISSION_CODE = 'user.admin';
+const GRANT_ADMIN_MESSAGE = `Không gán được quyền ${ADMIN_PERMISSION_CODE} cho vai trò khác Quản trị`;
+
 const found = <T>(row: T | undefined, entity: string, id: number): T => {
   if (!row) throw new NotFoundError(entity, id);
   return row;
@@ -66,6 +75,8 @@ export function createCatalogService(deps: CatalogServiceDeps) {
     getRole,
     createRole: (actorId: number, input: CreateRoleBody) =>
       runInTx(actorId, async (trx) => {
+        if (input.permissionCodes.includes(ADMIN_PERMISSION_CODE))
+          throw new BusinessRuleError(GRANT_ADMIN_MESSAGE);
         const permissionIds = await resolvePermissionIds(trx, input.permissionCodes);
         const role = await repo.insertRole(trx, { code: input.code, name: input.name });
         await repo.replaceRolePermissions(trx, role.id, permissionIds);
@@ -78,7 +89,11 @@ export function createCatalogService(deps: CatalogServiceDeps) {
       }),
     setRolePermissions: (actorId: number, id: number, codes: string[]) =>
       runInTx(actorId, async (trx) => {
-        await getRole(id, trx);
+        const role = await getRole(id, trx);
+        if (role.code === ADMIN_ROLE_CODE)
+          throw new BusinessRuleError('Không sửa được bộ quyền của vai trò Quản trị');
+        if (codes.includes(ADMIN_PERMISSION_CODE) && !role.permissions.includes(ADMIN_PERMISSION_CODE))
+          throw new BusinessRuleError(GRANT_ADMIN_MESSAGE);
         await repo.replaceRolePermissions(trx, id, await resolvePermissionIds(trx, codes));
         return getRole(id, trx);
       }),
@@ -101,9 +116,7 @@ export function createCatalogService(deps: CatalogServiceDeps) {
         return found(await repo.updateSeason(trx, id, input), 'mùa', id);
       }),
     setSeasonDisabled: (actorId: number, id: number, disabled: boolean) =>
-      runInTx(actorId, async (trx) =>
-        found(await repo.setSeasonDisabled(trx, id, disabled), 'mùa', id),
-      ),
+      runInTx(actorId, async (trx) => found(await repo.setSeasonDisabled(trx, id, disabled), 'mùa', id)),
     deleteSeason: (actorId: number, id: number) =>
       runInTx(actorId, async (trx) => {
         found(await repo.findSeason(trx, id), 'mùa', id);
@@ -172,9 +185,9 @@ export function createCatalogService(deps: CatalogServiceDeps) {
       runInTx(actorId, async (trx) => {
         const tier = found(await repo.findStarTier(trx, id), 'hạng sao', id);
         const key = `${tier.stars}:${tier.equivalentTier}`;
-        const total = (await repo.countHotelsByTier(trx)).find(
-          (r) => `${r.starRating}:${r.equivalentTier}` === key,
-        )?.total ?? 0;
+        const total =
+          (await repo.countHotelsByTier(trx)).find((r) => `${r.starRating}:${r.equivalentTier}` === key)
+            ?.total ?? 0;
         if (total > 0) throw new BusinessRuleError(`Không xoá được: hạng sao đang dùng ở ${total} khách sạn`);
         await repo.deleteStarTier(trx, id);
       }),
@@ -193,9 +206,18 @@ export function createCatalogService(deps: CatalogServiceDeps) {
         repo.listStarTiers(db),
       ]);
       const [seasonCounts, sheetCounts, quoteCounts, hotelCounts] = await Promise.all([
-        repo.countServicePricesBySeason(db, seasons.map((s) => s.id)),
-        repo.countServicePricesBySegment(db, segments.map((s) => s.id)),
-        repo.countQuotationsBySegment(db, segments.map((s) => s.id)),
+        repo.countServicePricesBySeason(
+          db,
+          seasons.map((s) => s.id),
+        ),
+        repo.countServicePricesBySegment(
+          db,
+          segments.map((s) => s.id),
+        ),
+        repo.countQuotationsBySegment(
+          db,
+          segments.map((s) => s.id),
+        ),
         repo.countHotelsByTier(db),
       ]);
       const bySeason = new Map(seasonCounts.map((r) => [String(r.seasonId), r.total]));

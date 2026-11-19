@@ -34,4 +34,30 @@ describe('catalog.service roles', () => {
     ).rejects.toThrow(BusinessRuleError);
     expect(repo.insertRole).not.toHaveBeenCalled();
   });
+
+  it('replaces the permission set of a role', async () => {
+    const { service, repo } = setup();
+    await service.setRolePermissions(1, 9, ['price.view']);
+    expect(repo.replaceRolePermissions).toHaveBeenCalledWith(expect.anything(), 9, [1]);
+  });
+
+  it('refuses to change the permission set of the admin role', async () => {
+    const { service, repo } = setup();
+    vi.mocked(repo.findRole).mockResolvedValue({ id: 5, code: 'QUAN_TRI', name: 'Quản trị' });
+    await expect(service.setRolePermissions(1, 5, ['user.admin', 'catalog.view'])).rejects.toThrow(
+      BusinessRuleError,
+    );
+    expect(repo.replaceRolePermissions).not.toHaveBeenCalled();
+  });
+
+  it('refuses to grant user.admin to a non-admin role', async () => {
+    const { service, repo } = setup();
+    await expect(service.setRolePermissions(1, 9, ['price.view', 'user.admin'])).rejects.toThrow(
+      BusinessRuleError,
+    );
+    await expect(
+      service.createRole(1, { code: 'X', name: 'X', permissionCodes: ['user.admin'] }),
+    ).rejects.toThrow(BusinessRuleError);
+    expect(repo.replaceRolePermissions).not.toHaveBeenCalled();
+  });
 });

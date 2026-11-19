@@ -43,12 +43,9 @@ BEGIN
  INSERT INTO role(code,name) VALUES('DEMO-RP3-SELLER','Demo Seller') RETURNING id INTO rs;
  INSERT INTO role(code,name) VALUES('DEMO-RP3-STAFF','Demo Operations Staff') RETURNING id INTO ro;
  INSERT INTO role(code,name) VALUES('DEMO-RP3-MANAGER','Demo Manager') RETURNING id INTO rm;
- INSERT INTO permission(code,name,module) VALUES('DEMO-RP3-PRICE-VIEW','View service prices','PRICING') RETURNING id INTO perm;
- INSERT INTO role_permission VALUES(rs,perm),(ro,perm),(rm,perm);
- INSERT INTO permission(code,name,module) VALUES('DEMO-RP3-QUOTE-MANAGE','Manage quotations','QUOTATION') RETURNING id INTO perm;
- INSERT INTO role_permission VALUES(rs,perm);
- INSERT INTO permission(code,name,module) VALUES('DEMO-RP3-QUOTE-VIEW','View quotations','QUOTATION') RETURNING id INTO perm;
- INSERT INTO role_permission VALUES(rs,perm);
+ -- Dùng mã quyền thật của hệ thống (src/shared/permissions.ts), không tạo quyền giả DEMO-RP3-* (issue #21).
+ INSERT INTO role_permission SELECT r, p.id FROM unnest(ARRAY[rs,ro,rm]) AS r CROSS JOIN permission p WHERE p.code='price.view';
+ INSERT INTO role_permission SELECT rs, p.id FROM permission p WHERE p.code IN ('quotation.manage','quotation.view');
  -- No login password is seeded. DEMO accounts are LOCKED, not real login users.
  INSERT INTO app_user(employee_code,first_name,middle_name,last_name,email,address_id,status)
  VALUES('DEMO-RP3-SELLER-01','Lan','Thi','Nguyen','demo.seller@bbk.example',addr,'LOCKED') RETURNING id INTO uv;

@@ -19,7 +19,7 @@ describe('Tour day order', () => {
   beforeAll(async () => {
     ctx = createE2EContext();
     sale = await login(ctx.app, 'SALE-01');
-    other = await login(ctx.app, 'QT-ADMIN');
+    other = await login(ctx.app, 'SALE-02');
     const r = await as(sale)(request(ctx.app).post('/api/v1/tours'))
       .send({ name: `Order ${suffix}`, durationDays: 5, dayTitles: ['D1', 'D2', 'D3', 'D4', 'D5'] })
       .expect(201);

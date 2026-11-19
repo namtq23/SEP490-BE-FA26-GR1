@@ -46,6 +46,13 @@ export function createToursService({
     if (tour.status === 'ARCHIVED') throw new BusinessRuleError('Tour đã lưu trữ không thể sửa.');
     return tour;
   }
+  async function unpublishable(actorId: number, id: number, executor: Executor) {
+    await repo.lock(executor, id);
+    const tour = await get(actorId, id, executor);
+    if (tour.createdBy === actorId) return editable(actorId, id, executor);
+    if (tour.status !== 'ACTIVE') throw new BusinessRuleError('Chỉ gỡ được tour đang dùng chung.');
+    return tour;
+  }
   return {
     get: (actorId: number, id: number) => get(actorId, id),
     creators: (actorId: number) => repo.creators(db, actorId),
@@ -102,9 +109,13 @@ export function createToursService({
      * Tour riêng (DRAFT) ↔ dùng chung (ACTIVE). Chia sẻ thì mọi seller thấy và tạo báo giá được, nên
      * mỗi ngày phải có tiêu đề và ít nhất một dịch vụ. Tour riêng vẫn tạo báo giá được (chủ tour).
      */
-    setStatus: (actorId: number, id: number, { status }: TourStatus) =>
+    setStatus: (actorId: number, id: number, { status }: TourStatus, canUnpublishAny = false) =>
       runInTx(actorId, async (trx) => {
-        const tour = await editable(actorId, id, trx);
+        // Quản trị (user.admin) chỉ được gỡ chia sẻ tour của người khác (ACTIVE → DRAFT), không sửa nội dung.
+        const tour =
+          canUnpublishAny && status === 'DRAFT'
+            ? await unpublishable(actorId, id, trx)
+            : await editable(actorId, id, trx);
         if (status === 'ACTIVE') {
           const missing = tour.days
             .filter((d) => !d.title?.trim() || !d.items.length)
@@ -116,6 +127,8 @@ export function createToursService({
             );
         }
         await repo.setStatus(trx, id, status);
+        // Quản trị gỡ chia sẻ tour người khác: sau đó tour là Nháp riêng của chủ, đọc lại theo người xem sẽ 404.
+        if (tour.createdBy !== actorId) return { ...tour, status };
         return get(actorId, id, trx);
       }),
     /** Đổi thứ tự ngày: nội dung từng ngày giữ nguyên, chỉ đổi vị trí. */

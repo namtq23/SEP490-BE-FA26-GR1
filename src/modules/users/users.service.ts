@@ -19,6 +19,9 @@ export interface UsersServiceDeps {
   frontendUrl: string;
 }
 
+const ADMIN_ROLE_CODE = 'QUAN_TRI';
+const ADMIN_PERMISSION_CODE = 'user.admin';
+
 const fullName = (u: { firstName: string; middleName: string | null; lastName: string }) =>
   [u.firstName, u.middleName, u.lastName].filter(Boolean).join(' ');
 
@@ -45,9 +48,20 @@ export function createUsersService(deps: UsersServiceDeps) {
     return withRelations!;
   }
 
-  async function setStatus(actorId: number, id: number, status: 'ACTIVE' | 'LOCKED') {
-    if (status === 'LOCKED' && actorId === id)
-      throw new BusinessRuleError('Không thể tự khoá tài khoản của mình');
+  /** Không biến người khác thành quản trị: chặn gán mới vai trò có quyền user.admin. */
+  async function assertNoAdminGrant(executor: Executor, newRoleIds: number[]) {
+    const adminRoles = await repo.rolesWithPermission(executor, newRoleIds, ADMIN_PERMISSION_CODE);
+    if (adminRoles.length > 0)
+      throw new BusinessRuleError('Không cấp được vai trò có quyền quản trị cho người dùng khác');
+  }
+
+  async function setStatus(actorId: number, id: number, status: 'ACTIVE' | 'LOCKED' | 'INACTIVE') {
+    if (status !== 'ACTIVE' && actorId === id)
+      throw new BusinessRuleError(
+        status === 'LOCKED'
+          ? 'Không thể tự khoá tài khoản của mình'
+          : 'Không thể tự ngưng hoạt động tài khoản của mình',
+      );
     return runInTx(actorId, async (trx) => {
       if (!(await repo.update(trx, id, { status }))) throw new NotFoundError('người dùng', id);
       return get(id, trx);
@@ -67,6 +81,7 @@ export function createUsersService(deps: UsersServiceDeps) {
       const plainPassword = password ?? generateTemporaryPassword();
       const passwordHash = await deps.passwords.hash(plainPassword);
       const user = await runInTx(actorId, async (trx) => {
+        await assertNoAdminGrant(trx, [...new Set(roleIds)]);
         const id = await repo.insert(trx, {
           ...profile,
           employeeCode: employeeCode ?? (await repo.nextEmployeeCode(trx)),
@@ -107,10 +122,20 @@ export function createUsersService(deps: UsersServiceDeps) {
 
     lock: (actorId: number, id: number) => setStatus(actorId, id, 'LOCKED'),
     unlock: (actorId: number, id: number) => setStatus(actorId, id, 'ACTIVE'),
+    /** Ngưng hoạt động (nhân viên nghỉ): khác khoá tạm thời; mở lại bằng `unlock`. */
+    deactivate: (actorId: number, id: number) => setStatus(actorId, id, 'INACTIVE'),
 
     async setRoles(actorId: number, id: number, roleIds: number[]) {
       return runInTx(actorId, async (trx) => {
-        await get(id, trx);
+        const target = await get(id, trx);
+        // Không thêm/bớt quyền của quản trị viên khác (khi hệ thống có nhiều hơn một Quản trị).
+        if (actorId !== id && target.roles.some((r) => r.code === ADMIN_ROLE_CODE))
+          throw new BusinessRuleError('Không đổi được vai trò của quản trị viên khác');
+        const current = target.roles.map((r) => r.id);
+        await assertNoAdminGrant(
+          trx,
+          [...new Set(roleIds)].filter((r) => !current.includes(r)),
+        );
         await repo.replaceRoles(trx, id, [...new Set(roleIds)]);
         return get(id, trx);
       });
@@ -127,6 +152,11 @@ export function createUsersService(deps: UsersServiceDeps) {
     async remove(actorId: number, id: number) {
       if (actorId === id) throw new BusinessRuleError('Không thể xoá tài khoản của chính mình');
       return runInTx(actorId, async (trx) => {
+        // Nhật ký (audit_log) trỏ tới người đã thao tác và không được sửa/xoá → báo rõ thay vì lỗi khoá ngoại 409.
+        if (await repo.hasActivity(trx, id))
+          throw new BusinessRuleError(
+            'Người dùng này đã có lịch sử thao tác nên không xoá vĩnh viễn được. Hãy chuyển sang Ngưng hoạt động.',
+          );
         if (!(await repo.delete(trx, id))) throw new NotFoundError('người dùng', id);
       });
     },

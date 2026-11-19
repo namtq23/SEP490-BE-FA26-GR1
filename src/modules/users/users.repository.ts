@@ -3,6 +3,7 @@ import type { Executor } from '../../db/database.js';
 import { offsetOf, type PageRequest } from '../../shared/http/pagination.js';
 import { compact, hasKeys } from '../../shared/object.js';
 import type { UserListQuery } from './users.schemas.js';
+import { EMPLOYEE_CODE_PREFIX, nextEmployeeCodeFrom } from './employee-code.js';
 
 const USER_COLUMNS = [
   'id',
@@ -62,6 +63,19 @@ export const usersRepository = {
       .execute();
   },
 
+  /** Vai trò (trong `roleIds`) có quyền `permissionCode`. */
+  async rolesWithPermission(db: Executor, roleIds: number[], permissionCode: string): Promise<number[]> {
+    if (roleIds.length === 0) return [];
+    const rows = await db
+      .selectFrom('rolePermission as rp')
+      .innerJoin('permission as p', 'p.id', 'rp.permissionId')
+      .select('rp.roleId')
+      .where('rp.roleId', 'in', roleIds)
+      .where('p.code', '=', permissionCode)
+      .execute();
+    return rows.map((r) => r.roleId);
+  },
+
   listDepartments(db: Executor, userIds: number[]) {
     if (userIds.length === 0) return Promise.resolve([]);
     return db
@@ -78,14 +92,14 @@ export const usersRepository = {
     return row.id;
   },
 
-  /** Mã NV mới dạng NV### (lớn nhất hiện có + 1), dùng khi tạo user không truyền employeeCode. */
+  /** Mã NV mới theo quy tắc BBK-0001 (xem `employee-code.ts`), dùng khi tạo user không truyền employeeCode. */
   async nextEmployeeCode(db: Executor): Promise<string> {
-    const rows = await db.selectFrom('appUser').select('employeeCode').execute();
-    const max = rows.reduce(
-      (acc, r) => Math.max(acc, Number(r.employeeCode.replace(/\D/g, '') || 0)),
-      0,
-    );
-    return `NV${String(max + 1).padStart(3, '0')}`;
+    const rows = await db
+      .selectFrom('appUser')
+      .select('employeeCode')
+      .where('employeeCode', 'like', `${EMPLOYEE_CODE_PREFIX}%`)
+      .execute();
+    return nextEmployeeCodeFrom(rows.map((r) => r.employeeCode));
   },
 
   /** Trả false nếu không tồn tại. Patch rỗng chỉ kiểm tra tồn tại. */
@@ -98,6 +112,17 @@ export const usersRepository = {
   },
 
   /** Xoá vĩnh viễn. Trả false nếu không tồn tại. */
+  /** Người này đã từng thao tác (có dòng nhật ký mang user_id của họ) — nhật ký là bản chốt, không xoá được. */
+  async hasActivity(db: Executor, id: number): Promise<boolean> {
+    const row = await db
+      .selectFrom('auditLog')
+      .select('id')
+      .where('userId', '=', id)
+      .limit(1)
+      .executeTakeFirst();
+    return row !== undefined;
+  },
+
   async delete(db: Executor, id: number): Promise<boolean> {
     const res = await db.deleteFrom('appUser').where('id', '=', id).executeTakeFirst();
     return res.numDeletedRows > 0n;
