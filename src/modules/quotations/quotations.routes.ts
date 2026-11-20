@@ -22,7 +22,7 @@ export const quotationsModule: AppModule = {
   tag: {
     name: 'Quotations',
     description:
-      'Báo giá tour: header, dòng, phương án, vòng đời (gửi/xác nhận/huỷ), phiên bản, dự toán. Không có bước duyệt.',
+      'Báo giá tour: header, dòng, phương án, vòng đời (gửi/xem xét/xác nhận/huỷ), phiên bản, dự toán. Không có bước duyệt.',
   },
   basePath: API_PREFIX,
   routes: (ctx) => {
@@ -75,16 +75,25 @@ export const quotationsModule: AppModule = {
         path: '/quotations/:id/send',
         summary: 'Gửi báo giá (send_quotation: kiểm tra + lưu bản gửi khách)',
         permissions: canWrite,
-        request: byId,
+        request: { ...byId, body: S.SendQuotationBodySchema },
         response: detail,
         handler: c.send,
+      }),
+      defineRoute({
+        method: 'post',
+        path: '/quotations/:id/review',
+        summary: 'Đánh dấu đối tác đang xem xét (review_quotation) kèm lý do',
+        permissions: canWrite,
+        request: { ...byId, body: S.ReviewQuotationBodySchema },
+        response: detail,
+        handler: c.review,
       }),
       defineRoute({
         method: 'post',
         path: '/quotations/:id/confirm',
         summary: 'Xác nhận báo giá đã gửi (confirm_quotation)',
         permissions: canWrite,
-        request: byId,
+        request: { ...byId, body: S.ConfirmQuotationBodySchema },
         response: detail,
         handler: c.confirm,
       }),
@@ -141,6 +150,15 @@ export const quotationsModule: AppModule = {
         request: byId,
         response: { status: 200, schema: S.SnapshotResponseSchema },
         handler: c.snapshot,
+      }),
+      defineRoute({
+        method: 'get',
+        path: '/quotations/:id/status-history',
+        summary: 'Lịch sử đổi trạng thái kèm lý do (mới nhất trước)',
+        permissions: canRead,
+        request: byId,
+        response: { status: 200, schema: S.QuotationStatusHistoryListSchema },
+        handler: c.listStatusHistory,
       }),
     ];
   },

@@ -20,8 +20,12 @@ export function createQuotationsController(s: QuotationsService, items: Quotatio
     update: ({ user, params, body }: ById<typeof S.UpdateQuotationBodySchema>) =>
       s.update(user.id, params.id, body),
 
-    send: ({ user, params }: ById) => s.send(user.id, params.id),
-    confirm: ({ user, params }: ById) => s.confirm(user.id, params.id),
+    send: ({ user, params, body }: ById<typeof S.SendQuotationBodySchema>) =>
+      s.send(user.id, params.id, body?.reason),
+    review: ({ user, params, body }: ById<typeof S.ReviewQuotationBodySchema>) =>
+      s.review(user.id, params.id, body?.reason),
+    confirm: ({ user, params, body }: ById<typeof S.ConfirmQuotationBodySchema>) =>
+      s.confirm(user.id, params.id, body?.reason),
     remove: ({ user, params }: ById<undefined>) => s.remove(user.id, params.id),
     cancel: ({ user, params, body }: ById<typeof S.CancelQuotationBodySchema>) =>
       s.cancel(user.id, params.id, body.reason),
@@ -31,6 +35,7 @@ export function createQuotationsController(s: QuotationsService, items: Quotatio
       s.generateCostEstimate(user.id, params.id, body),
     listCostEstimates: ({ params }: ById) => s.listCostEstimates(params.id),
     snapshot: ({ params }: ById) => s.snapshot(params.id),
+    listStatusHistory: ({ params }: ById) => s.listStatusHistory(params.id),
 
     addItem: ({ user, params, body }: ById<typeof I.CreateItemBodySchema>) =>
       items.addItem(user.id, params.id, body),

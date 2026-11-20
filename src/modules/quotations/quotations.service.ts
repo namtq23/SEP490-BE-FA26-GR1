@@ -85,7 +85,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
         return detail(id, trx);
       }),
 
-    send: (actorId: number, id: number) =>
+    send: (actorId: number, id: number, reason?: string) =>
       lifecycle(actorId, id, async (trx) => {
         const rows = await deps.items.listItems(trx, id);
         if (rows.some((i) => i.priceSource === 'REQUESTED' && i.sourceUnitPrice === null && !i.isApplied))
@@ -95,10 +95,20 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
           throw new BusinessRuleError(
             'Có giá không còn hiệu lực theo ngày sử dụng. Chọn lại giá trước khi gửi.',
           );
-        await deps.quotations.send(trx, id);
+        await deps.quotations.send(trx, id, reason);
       }),
-    confirm: (actorId: number, id: number) =>
-      lifecycle(actorId, id, (trx) => deps.quotations.confirm(trx, id)),
+    /** Đối tác đã nhận và đang xem xét: chỉ từ bản đã gửi. */
+    review: (actorId: number, id: number, reason?: string) =>
+      lifecycle(actorId, id, async (trx) => {
+        const q = await requireQuotation(trx, repos, id);
+        if (q.status !== 'SENT')
+          throw new BusinessRuleError(
+            'Chỉ báo giá đã gửi mới chuyển sang đang xem xét.',
+          );
+        await deps.quotations.review(trx, id, reason);
+      }),
+    confirm: (actorId: number, id: number, reason?: string) =>
+      lifecycle(actorId, id, (trx) => deps.quotations.confirm(trx, id, reason)),
     /**
      * Xoá báo giá nháp (xoá mềm qua deleted_at — guard_quotation chỉ cho bản DRAFT/READY chưa gửi,
      * chưa có dự toán). Chỉ người tạo; bản đã gửi thì dùng Huỷ / Lưu trữ.
@@ -167,6 +177,12 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
     async listCostEstimates(id: number) {
       await requireQuotation(db, repos, id);
       return deps.quotations.listCostEstimates(db, id);
+    },
+
+    /** Lịch sử đổi trạng thái kèm lý do (mới nhất trước). */
+    async listStatusHistory(id: number) {
+      await requireQuotation(db, repos, id);
+      return deps.quotations.listStatusHistory(db, id);
     },
 
     /** Bản đã gửi khách (export_snapshot) hoặc bản xem trước nếu chưa gửi. Không chứa giá vốn. */

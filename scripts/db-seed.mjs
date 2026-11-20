@@ -2,6 +2,7 @@
 // Nạp dữ liệu mẫu (BE-CORE-13). Chạy lại an toàn (ON CONFLICT DO NOTHING).
 //   node scripts/db-seed.mjs dev   → tài khoản dev (db/seed/*.sql) — từ chối khi NODE_ENV=production
 //   node scripts/db-seed.mjs demo  → dữ liệu minh hoạ (db/demo/02_seed_demo.sql)
+//   node scripts/db-seed.mjs quotation → dữ liệu demo báo giá (db/demo/07_seed_quotation.sql)
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import pg from 'pg';
@@ -13,11 +14,12 @@ const SETS = {
       .sort()
       .map((f) => join('db/seed', f)),
   demo: () => ['db/demo/02_seed_demo.sql'],
+  quotation: () => ['db/demo/07_seed_quotation.sql'],
 };
 
 const kind = process.argv[2];
 if (!SETS[kind]) {
-  console.error('Dùng: node scripts/db-seed.mjs dev | demo');
+  console.error('Dùng: node scripts/db-seed.mjs dev | demo | quotation');
   process.exit(1);
 }
 if (kind === 'dev' && process.env.NODE_ENV === 'production') {

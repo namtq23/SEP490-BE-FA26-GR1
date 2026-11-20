@@ -265,9 +265,29 @@ describe('E2E: price repository → quotation lifecycle', () => {
       .expect(422);
     expect(edit.body.code).toBe('BUSINESS_RULE');
 
-    const confirmed = await asSale(api().post(`/api/v1/quotations/${s.quotationId}/confirm`)).expect(200);
+    const reviewing = await asSale(api().post(`/api/v1/quotations/${s.quotationId}/review`))
+      .send({ reason: 'Đối tác đang so sánh vối nhà cung cấp khác' })
+      .expect(200);
+    expect(reviewing.body.status).toBe('UNDER_REVIEW');
+    expect(reviewing.body.statusReason).toMatch(/so sánh/);
+
+    const confirmed = await asSale(api().post(`/api/v1/quotations/${s.quotationId}/confirm`))
+      .send({ reason: 'Đối tác đồng ý phương án A' })
+      .expect(200);
     expect(confirmed.body.status).toBe('CONFIRMED');
     expect(confirmed.body.confirmedAt).toBeTruthy();
+    expect(confirmed.body.statusReason).toMatch(/đồng ý/);
+
+    const history = await asSale(
+      api().get(`/api/v1/quotations/${s.quotationId}/status-history`),
+    ).expect(200);
+    expect(history.body.map((h: { toStatus: string }) => h.toStatus)).toEqual([
+      'CONFIRMED',
+      'UNDER_REVIEW',
+      'SENT',
+      'DRAFT',
+    ]);
+    expect(history.body[0]).toMatchObject({ fromStatus: 'UNDER_REVIEW', changedBy: expect.any(Number) });
 
     const cancel = await asSale(api().post(`/api/v1/quotations/${s.quotationId}/cancel`))
       .send({ reason: 'test' })

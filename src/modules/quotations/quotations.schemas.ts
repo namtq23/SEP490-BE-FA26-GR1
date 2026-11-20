@@ -7,7 +7,7 @@ const date = () => z.string().openapi({ format: 'date' });
 const dateTime = () => z.string().nullable().openapi({ format: 'date-time' });
 
 export const QuotationStatusSchema = z
-  .enum(['DRAFT', 'READY', 'SENT', 'CONFIRMED', 'CANCELLED', 'ARCHIVED'])
+  .enum(['DRAFT', 'READY', 'SENT', 'UNDER_REVIEW', 'CONFIRMED', 'CANCELLED', 'ARCHIVED'])
   .openapi('QuotationStatus');
 
 export const QuotationSchema = z
@@ -41,6 +41,11 @@ export const QuotationSchema = z
     confirmedAt: dateTime(),
     cancelledAt: dateTime(),
     cancelReason: z.string().nullable(),
+    statusReason: z.string().nullable().openapi({
+      description:
+        'Lý do của trạng thái hiện tại (vì sao báo giá đang ở trạng thái này)',
+      example: 'Đối tác đang so sánh vối 2 nhà cung cấp khác, hạn trả lỡi 25/11.',
+    }),
     archivedAt: dateTime(),
     deletedAt: dateTime(),
   })
@@ -147,6 +152,41 @@ export type UpdateQuotationBody = z.output<typeof UpdateQuotationBodySchema>;
 export const CancelQuotationBodySchema = z
   .object({ reason: z.string().trim().min(1).max(2000).openapi({ example: 'Đối tác huỷ đoàn' }) })
   .openapi('CancelQuotationBody');
+
+/** Lý do kèm theo khi gửi / chuyển sang xem xét / xác nhận (không bắt buộc). */
+const optionalReason = (example: string) =>
+  z
+    .object({
+      reason: z.string().trim().min(1).max(2000).optional().openapi({ example }),
+    })
+    .default({});
+
+export const SendQuotationBodySchema = optionalReason(
+  'Gửi bản chào giá lần đầu cho đối tác.',
+).openapi('SendQuotationBody');
+
+export const ReviewQuotationBodySchema = optionalReason(
+  'Đối tác đang so sánh vối 2 nhà cung cấp khác, hạn trả lỡi 25/11.',
+).openapi('ReviewQuotationBody');
+
+export const ConfirmQuotationBodySchema = optionalReason(
+  'Đối tác đồng ý phương án A sau khi xem xét.',
+).openapi('ConfirmQuotationBody');
+
+export const QuotationStatusHistorySchema = z
+  .object({
+    id: z.number().int(),
+    fromStatus: QuotationStatusSchema.nullable().openapi({ description: 'null = lúc tạo báo giá' }),
+    toStatus: QuotationStatusSchema,
+    reason: z.string().nullable(),
+    changedBy: z.number().int().nullable(),
+    changedByName: z.string().nullable(),
+    changedAt: z.string().openapi({ format: 'date-time' }),
+  })
+  .openapi('QuotationStatusHistory');
+export const QuotationStatusHistoryListSchema = z
+  .array(QuotationStatusHistorySchema)
+  .openapi('QuotationStatusHistoryList');
 
 export const CreateVersionBodySchema = z
   .object({

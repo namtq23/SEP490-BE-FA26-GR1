@@ -34,6 +34,9 @@ function setup(h: object = header) {
     update: vi.fn(),
     nextVersionNumber: vi.fn().mockResolvedValue(3),
     send: vi.fn(),
+    review: vi.fn(),
+    confirm: vi.fn(),
+    listStatusHistory: vi.fn().mockResolvedValue([]),
     listOptionTotals: vi.fn().mockResolvedValue([]),
     listDailyTotals: vi.fn().mockResolvedValue([]),
   } as unknown as QuotationsRepository;
@@ -132,6 +135,27 @@ describe('quotations.service', () => {
   it('sends through the DB function inside a transaction', async () => {
     const { service, quotations } = setup();
     await service.send(42, 10);
-    expect(quotations.send).toHaveBeenCalledWith(expect.anything(), 10);
+    expect(quotations.send).toHaveBeenCalledWith(expect.anything(), 10, undefined);
+  });
+
+  it('passes the reason to send/review/confirm', async () => {
+    const sent = { ...header, status: 'SENT', sentAt: new Date() };
+    const a = setup();
+    await a.service.send(42, 10, 'Gửi lần đầu');
+    expect(a.quotations.send).toHaveBeenCalledWith(expect.anything(), 10, 'Gửi lần đầu');
+
+    const b = setup(sent);
+    await b.service.review(42, 10, 'Đối tác đang cân nhắc');
+    expect(b.quotations.review).toHaveBeenCalledWith(expect.anything(), 10, 'Đối tác đang cân nhắc');
+
+    const c = setup({ ...sent, status: 'UNDER_REVIEW' });
+    await c.service.confirm(42, 10, 'Đối tác đồng ý');
+    expect(c.quotations.confirm).toHaveBeenCalledWith(expect.anything(), 10, 'Đối tác đồng ý');
+  });
+
+  it('refuses to mark a quotation under review unless it was sent', async () => {
+    const { service, quotations } = setup();
+    await expect(service.review(42, 10)).rejects.toThrow(BusinessRuleError);
+    expect(quotations.review).not.toHaveBeenCalled();
   });
 });

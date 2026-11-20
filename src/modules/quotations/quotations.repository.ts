@@ -35,6 +35,7 @@ const HEADER_COLUMNS = [
   'q.confirmedAt',
   'q.cancelledAt',
   'q.cancelReason',
+  'q.statusReason',
   'q.archivedAt',
   'q.deletedAt',
 ] as const;
@@ -97,15 +98,40 @@ export const quotationsRepository = {
   },
 
   // ---- Vòng đời: gọi function trong DB (kiểm tra + snapshot nằm ở DB) ----
-  async send(db: Executor, id: number) {
-    await sql`select bbk_travel.send_quotation(${id})`.execute(db);
+  async send(db: Executor, id: number, reason?: string) {
+    await sql`select bbk_travel.send_quotation(${id}, ${reason ?? null})`.execute(db);
   },
-  async confirm(db: Executor, id: number) {
-    await sql`select bbk_travel.confirm_quotation(${id})`.execute(db);
+  /** SENT -> UNDER_REVIEW: đối tác đã nhận và đang xem xét. */
+  async review(db: Executor, id: number, reason?: string) {
+    await sql`select bbk_travel.review_quotation(${id}, ${reason ?? null})`.execute(db);
+  },
+  async confirm(db: Executor, id: number, reason?: string) {
+    await sql`select bbk_travel.confirm_quotation(${id}, ${reason ?? null})`.execute(db);
   },
   async cancel(db: Executor, id: number, reason: string) {
     await sql`select bbk_travel.cancel_quotation(${id}, ${reason})`.execute(db);
   },
+
+  /** Lịch sử đổi trạng thái (một chiều, mới nhất trước). */
+  listStatusHistory: (db: Executor, quotationId: number) =>
+    db
+      .selectFrom('quotationStatusHistory as h')
+      .leftJoin('appUser as u', 'u.id', 'h.changedBy')
+      .select([
+        'h.id',
+        'h.fromStatus',
+        'h.toStatus',
+        'h.reason',
+        'h.changedBy',
+        sql<string | null>`nullif(concat_ws(' ', u.last_name, u.middle_name, u.first_name), '')`.as(
+          'changedByName',
+        ),
+        'h.changedAt',
+      ])
+      .where('h.quotationId', '=', quotationId)
+      .orderBy('h.changedAt', 'desc')
+      .orderBy('h.id', 'desc')
+      .execute(),
 
   async generateCostEstimate(
     db: Executor,
