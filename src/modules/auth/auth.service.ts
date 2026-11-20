@@ -4,6 +4,7 @@ import type { TxRunner } from '../../db/transaction.js';
 import type { AuthUser } from '../../shared/auth-user.js';
 import { AppError, ForbiddenError, NotFoundError, UnauthorizedError } from '../../shared/errors/index.js';
 import type { Mailer } from '../../shared/mailer.js';
+import { passwordStamp } from '../../shared/security.js';
 import type { PasswordHasher, ResetTokenSigner, TokenSigner } from '../../shared/security.js';
 import type { AuthRepository } from './auth.repository.js';
 import type { ForgotPasswordBody, LoginBody, ResetPasswordBody } from './auth.schemas.js';
@@ -65,7 +66,7 @@ export function createAuthService(deps: AuthServiceDeps) {
       const email = input.email.trim().toLowerCase();
       const user = await repo.findByEmail(db, email);
       if (!user) throw new AppError(404, 'NOT_FOUND', PASSWORD_RESET_NOT_FOUND);
-      const token = deps.resetTokens.sign(user.id);
+      const token = deps.resetTokens.sign(user.id, passwordStamp(user.passwordHash ?? ''));
       // Gửi email (best-effort): lỗi SMTP không làm hỏng yêu cầu đặt lại mật khẩu.
       try {
         await deps.mailer.send({
@@ -84,11 +85,17 @@ export function createAuthService(deps: AuthServiceDeps) {
     },
 
     async resetPassword(input: ResetPasswordBody) {
-      const userId = deps.resetTokens.verify(input.token);
-      if (userId === null) throw new AppError(400, 'INVALID_INPUT', PASSWORD_RESET_INVALID);
+      const payload = deps.resetTokens.verify(input.token);
+      if (payload === null) throw new AppError(400, 'INVALID_INPUT', PASSWORD_RESET_INVALID);
+      const { userId, stamp } = payload;
+      // Link chỉ dùng được một lần: dấu trong token phải khớp mật khẩu hiện tại (đổi mật khẩu là dấu đổi).
+      const currentHash = await repo.findPasswordHash(db, userId);
+      if (currentHash === undefined || passwordStamp(currentHash ?? '') !== stamp) {
+        throw new AppError(400, 'INVALID_INPUT', PASSWORD_RESET_INVALID);
+      }
       const passwordHash = await deps.passwords.hash(input.newPassword);
       const updated = await runInTx(userId, (trx) =>
-        repo.updatePasswordHash(trx, userId, passwordHash),
+        repo.updatePasswordHash(trx, userId, passwordHash, currentHash),
       );
       if (!updated) throw new AppError(400, 'INVALID_INPUT', PASSWORD_RESET_INVALID);
       return { message: PASSWORD_RESET_SUCCESS };
