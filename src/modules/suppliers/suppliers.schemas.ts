@@ -1,4 +1,5 @@
 import { ServiceCategorySchema } from '../../docs/common.schemas.js';
+import { ContractSchema, ContractStatusSchema } from '../prices/contracts.schemas.js';
 import { z } from '../../docs/zod.js';
 import { PaginationQuerySchema, paginatedSchema } from '../../shared/http/pagination.js';
 
@@ -73,7 +74,40 @@ export const CodeAvailabilityQuerySchema = z.object({
 export const CodeAvailabilitySchema = z
   .object({ available: z.boolean() })
   .openapi('SupplierCodeAvailability');
-export const SupplierPageSchema = paginatedSchema(SupplierSchema, 'SupplierPage');
+export const SupplierScaleSchema = z
+  .object({
+    starRating: z.number().int().nullable(),
+    starTierName: z.string().nullable().openapi({ example: '5★ quốc tế' }),
+    seatCapacities: z.array(z.number().int()).openapi({ example: [16, 29, 45] }),
+    mealPrice: z
+      .object({ min: z.number(), max: z.number(), currencyCode: z.string() })
+      .nullable()
+      .openapi({ description: 'Khoảng giá suất NET theo tiền tệ có nhiều dòng giá nhất' }),
+    ticketTypes: z.array(z.string()),
+    visaTypes: z.array(z.string()),
+  })
+  .openapi('SupplierScale', {
+    description:
+      'Cột "Hạng / quy mô": KS = hạng sao; xe = số chỗ có giá; nhà hàng = khoảng giá suất; cảnh điểm = loại vé; visa = loại visa',
+  });
+
+export const SupplierListItemSchema = SupplierSchema.extend({
+  scale: SupplierScaleSchema.optional(),
+  contracts: z
+    .array(
+      ContractSchema.extend({
+        status: ContractStatusSchema,
+        daysToExpiry: z.number().int().openapi({ description: 'validTo − hôm nay (âm khi đã hết hạn)' }),
+      }),
+    )
+    .openapi({ description: 'HĐ giá của NCC (hết hạn muộn nhất trước) — FE chọn HĐ hiện hành' }),
+  lastActivityAt: z.string().nullable().openapi({
+    format: 'date-time',
+    description: 'Lần sửa gần nhất của NCC, HĐ của NCC (audit_log) hoặc bảng giá; null nếu chưa có',
+  }),
+}).openapi('SupplierListItem');
+
+export const SupplierPageSchema = paginatedSchema(SupplierListItemSchema, 'SupplierPage');
 
 const text = (max: number) => z.string().trim().max(max).nullish();
 

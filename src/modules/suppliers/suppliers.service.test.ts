@@ -25,13 +25,58 @@ function setup(overrides: Partial<Record<keyof SuppliersRepository, unknown>> = 
     ...overrides,
   } as unknown as SuppliersRepository;
   const tx = fakeTxRunner();
-  return { service: createSuppliersService({ db: fakeDb, runInTx: tx.runInTx, repo }), repo, tx };
+  const listExtras = {
+    scaleFacets: vi.fn().mockResolvedValue({
+      hotels: [{ supplierId: 3, starRating: 5, starTierName: '5★ quốc tế' }],
+      seats: [],
+      meals: [],
+      tickets: [],
+      visas: [],
+    }),
+    contractsOf: vi
+      .fn()
+      .mockResolvedValue([
+        { id: 9, supplierId: 3, contractNumber: 'HD-1', status: 'ACTIVE', daysToExpiry: '120' },
+      ]),
+    lastActivity: vi
+      .fn()
+      .mockResolvedValue([{ supplierId: 3, lastActivityAt: new Date('2026-11-01T02:00:00Z') }]),
+  };
+  return {
+    service: createSuppliersService({
+      db: fakeDb,
+      runInTx: tx.runInTx,
+      repo,
+      listExtras: listExtras as never,
+    }),
+    repo,
+    tx,
+    listExtras,
+  };
 }
 
 describe('suppliers.service', () => {
   it('paginates the list', async () => {
     const page = await setup().service.list({ page: 2, pageSize: 20 });
     expect(page.meta).toEqual({ page: 2, pageSize: 20, total: 41, totalPages: 3 });
+  });
+
+  it('attaches scale, contracts and last activity to each listed supplier', async () => {
+    const { service, listExtras } = setup();
+    const page = await service.list({ page: 1, pageSize: 20 });
+    expect(listExtras.scaleFacets).toHaveBeenCalledWith(fakeDb, [3]);
+    expect(page.data[0]).toMatchObject({
+      scale: { starRating: 5, starTierName: '5★ quốc tế' },
+      contracts: [{ id: 9, contractNumber: 'HD-1', status: 'ACTIVE', daysToExpiry: 120 }],
+      lastActivityAt: '2026-11-01T02:00:00.000Z',
+    });
+  });
+
+  it('skips the extra queries for an empty page', async () => {
+    const { service, listExtras } = setup({ list: vi.fn().mockResolvedValue({ rows: [], total: 0 }) });
+    await service.list({ page: 1, pageSize: 20 });
+    expect(listExtras.scaleFacets).not.toHaveBeenCalled();
+    expect(listExtras.contractsOf).not.toHaveBeenCalled();
   });
 
   it('throws NotFound for a missing supplier', async () => {

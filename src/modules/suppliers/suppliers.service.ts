@@ -2,6 +2,7 @@ import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
 import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/errors/index.js';
 import { toPage } from '../../shared/http/pagination.js';
+import { defaultListExtras, withListExtras, type ListExtras } from './supplier-list-extras.js';
 import type { SuppliersRepository } from './suppliers.repository.js';
 import type {
   CreateContactBody,
@@ -16,6 +17,8 @@ export interface SuppliersServiceDeps {
   db: Executor;
   runInTx: TxRunner;
   repo: SuppliersRepository;
+  /** Truy vấn phụ cho cột Hạng/quy mô, HĐ, Cập nhật của danh sách (mặc định: repository thật). */
+  listExtras?: ListExtras;
 }
 
 /** Mỗi NCC tối đa 1 liên hệ chính (index uq_supplier_primary_contact) — báo lỗi rõ trước khi ghi. */
@@ -29,7 +32,7 @@ const byPrimaryThenId = (a: { isPrimary: boolean; id: number }, b: { isPrimary: 
   Number(b.isPrimary) - Number(a.isPrimary) || a.id - b.id;
 
 export function createSuppliersService(deps: SuppliersServiceDeps) {
-  const { db, runInTx, repo } = deps;
+  const { db, runInTx, repo, listExtras = defaultListExtras } = deps;
 
   async function requireSupplier(id: number, executor: Executor = db) {
     const supplier = await repo.findById(executor, id);
@@ -102,7 +105,7 @@ export function createSuppliersService(deps: SuppliersServiceDeps) {
 
     async list(query: SupplierListQuery) {
       const { rows, total } = await repo.list(db, query);
-      return toPage(rows, total, query);
+      return toPage(await withListExtras(db, rows, listExtras), total, query);
     },
 
     async get(id: number) {
