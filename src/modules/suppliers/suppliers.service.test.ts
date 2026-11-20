@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeDb, fakeTxRunner } from '../../../test/helpers/fakes.js';
-import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/errors/index.js';
+import {
+  BusinessRuleError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from '../../shared/errors/index.js';
 import type { SuppliersRepository } from './suppliers.repository.js';
 import { createSuppliersService } from './suppliers.service.js';
 
@@ -344,6 +349,54 @@ describe('suppliers.service', () => {
       });
       await service.update(9, 3, { administrativeAreaId: null });
       expect(repo.update).toHaveBeenLastCalledWith(expect.anything(), 3, { administrativeAreaId: null });
+    });
+  });
+
+  describe('remove', () => {
+    const noUsage = { contracts: 0, priceSheets: 0, pricingRules: 0 };
+
+    it('xoá NCC chưa có dữ liệu giá, trong transaction', async () => {
+      const { service, repo, tx } = setup({
+        usage: vi.fn().mockResolvedValue(noUsage),
+        removeEmpty: vi.fn().mockResolvedValue(true),
+      });
+      await service.remove(7, 3);
+      expect(repo.removeEmpty).toHaveBeenCalledWith(expect.anything(), 3);
+      expect(tx.actors).toEqual([7]);
+    });
+
+    it('chặn khi đã có hợp đồng / bảng giá / quy tắc giá (409)', async () => {
+      const { service, repo } = setup({
+        usage: vi.fn().mockResolvedValue({ ...noUsage, contracts: 1 }),
+        removeEmpty: vi.fn(),
+      });
+      await expect(service.remove(7, 3)).rejects.toBeInstanceOf(ConflictError);
+      expect(repo.removeEmpty).not.toHaveBeenCalled();
+    });
+
+    it('dịch vụ đã dùng ở nơi khác (khoá ngoại 23503) → 409', async () => {
+      const { service } = setup({
+        usage: vi.fn().mockResolvedValue(noUsage),
+        removeEmpty: vi.fn().mockRejectedValue(Object.assign(new Error('fk'), { code: '23503' })),
+      });
+      await expect(service.remove(7, 3)).rejects.toBeInstanceOf(ConflictError);
+    });
+
+    it('NCC ngoài bộ phận → chặn trước khi ghi', async () => {
+      const repo = { findById: vi.fn().mockResolvedValue(supplier), usage: vi.fn(), removeEmpty: vi.fn() };
+      const service = createSuppliersService({
+        db: fakeDb,
+        runInTx: fakeTxRunner().runInTx,
+        repo: repo as unknown as SuppliersRepository,
+        assertScope: vi.fn().mockRejectedValue(new ForbiddenError('ngoài bộ phận')),
+      });
+      await expect(service.remove(7, 3)).rejects.toBeInstanceOf(ForbiddenError);
+      expect(repo.removeEmpty).not.toHaveBeenCalled();
+    });
+
+    it('không tìm thấy NCC → 404', async () => {
+      const { service } = setup({ findById: vi.fn().mockResolvedValue(undefined) });
+      await expect(service.remove(7, 99)).rejects.toBeInstanceOf(NotFoundError);
     });
   });
 });

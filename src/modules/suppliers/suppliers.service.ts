@@ -19,7 +19,12 @@ export interface SuppliersServiceDeps {
   repo: SuppliersRepository;
   /** Truy vấn phụ cho cột Hạng/quy mô, HĐ, Cập nhật của danh sách (mặc định: repository thật). */
   listExtras?: ListExtras;
+  /** Kiểm tra NCC thuộc bộ phận người thao tác (xoá NCC). Mặc định: không giới hạn (test). */
+  assertScope?: (actorId: number, serviceCategory: string) => Promise<void>;
 }
+
+const isForeignKeyViolation = (err: unknown) =>
+  typeof err === 'object' && err !== null && (err as { code?: string }).code === '23503';
 
 /** Mỗi NCC tối đa 1 liên hệ chính (index uq_supplier_primary_contact) — báo lỗi rõ trước khi ghi. */
 function assertSinglePrimary(contacts: { isPrimary?: boolean }[]) {
@@ -32,7 +37,7 @@ const byPrimaryThenId = (a: { isPrimary: boolean; id: number }, b: { isPrimary: 
   Number(b.isPrimary) - Number(a.isPrimary) || a.id - b.id;
 
 export function createSuppliersService(deps: SuppliersServiceDeps) {
-  const { db, runInTx, repo, listExtras = defaultListExtras } = deps;
+  const { db, runInTx, repo, listExtras = defaultListExtras, assertScope = async () => {} } = deps;
 
   async function requireSupplier(id: number, executor: Executor = db) {
     const supplier = await repo.findById(executor, id);
@@ -163,6 +168,31 @@ export function createSuppliersService(deps: SuppliersServiceDeps) {
 
     /** Ngừng dùng NCC: giá của NCC sẽ không còn trong kho giá (v_price_repository lọc status). */
     deactivate: (actorId: number, id: number) => setStatus(actorId, id, 'INACTIVE'),
+    /**
+     * Xoá NCC tạo nhầm / chưa dùng. Đã có hợp đồng, bảng giá hoặc quy tắc giá → 409 (gợi ý "Ngừng dùng"
+     * để giữ lịch sử giá và báo giá cũ). Dịch vụ đã có giá / nằm trong tour → DB chặn → 409.
+     */
+    async remove(actorId: number, id: number) {
+      const supplier = await requireSupplier(id);
+      await assertScope(actorId, supplier.serviceCategory);
+      await runInTx(actorId, async (trx) => {
+        const usage = await repo.usage(trx, id);
+        if (usage.contracts || usage.priceSheets || usage.pricingRules)
+          throw new ConflictError(
+            'Nhà cung cấp đã có hợp đồng, bảng giá hoặc quy tắc giá — không xoá được. Dùng "Ngừng dùng" để ẩn khỏi kho giá.',
+            usage,
+          );
+        try {
+          if (!(await repo.removeEmpty(trx, id))) throw new NotFoundError('nhà cung cấp', id);
+        } catch (err) {
+          if (isForeignKeyViolation(err))
+            throw new ConflictError(
+              'Dịch vụ của nhà cung cấp đã được dùng trong giá, tour hoặc báo giá — không xoá được. Dùng "Ngừng dùng".',
+            );
+          throw err;
+        }
+      });
+    },
     activate: (actorId: number, id: number) => setStatus(actorId, id, 'ACTIVE'),
 
     // ---- Liên hệ ----

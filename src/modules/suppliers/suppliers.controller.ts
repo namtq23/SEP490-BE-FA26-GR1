@@ -19,6 +19,7 @@ export function createSuppliersController(s: SuppliersService) {
     deactivate: ({ user, params }: HandlerInput<Id, undefined, undefined>) =>
       s.deactivate(user.id, params.id),
     activate: ({ user, params }: HandlerInput<Id, undefined, undefined>) => s.activate(user.id, params.id),
+    remove: ({ user, params }: HandlerInput<Id, undefined, undefined>) => s.remove(user.id, params.id),
 
     listContacts: ({ params }: HandlerInput<Id, undefined, undefined>) => s.listContacts(params.id),
     addContact: ({ user, params, body }: HandlerInput<Id, undefined, typeof S.CreateContactBodySchema>) =>
