@@ -21,7 +21,7 @@ ON CONFLICT (code) DO UPDATE
 
 -- 3) Nhà cung cấp + khách sạn + hạng phòng + người liên hệ.
 INSERT INTO supplier (code, name, chinese_name, service_category, tax_code, address, status, country_id)
-VALUES ('SVD', 'Khách sạn Sen Vàng Đà Nẵng', '金蓮酒店', 'ACCOMMODATION',
+VALUES ('KS-005', 'Khách sạn Sen Vàng Đà Nẵng', '金蓮酒店', 'ACCOMMODATION',
         '0401234567', 'Võ Nguyên Giáp, Đà Nẵng', 'ACTIVE', (SELECT id FROM country WHERE code = 'VN'))
 ON CONFLICT (code) DO UPDATE
    SET name = EXCLUDED.name, chinese_name = EXCLUDED.chinese_name, tax_code = EXCLUDED.tax_code,
@@ -29,7 +29,7 @@ ON CONFLICT (code) DO UPDATE
 
 DO $$
 DECLARE
-  v_sup   BIGINT := (SELECT id FROM supplier WHERE code = 'SVD');
+  v_sup   BIGINT := (SELECT id FROM supplier WHERE code = 'KS-005');
   v_nv    BIGINT := (SELECT id FROM app_user WHERE employee_code = 'NV-LT');
   v_hotel BIGINT;
   v_hd1   BIGINT;

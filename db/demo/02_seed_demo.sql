@@ -59,11 +59,11 @@ BEGIN
  INSERT INTO user_role VALUES(uv,rs),(ua,ro),(ua,rm),(ut,ro),(ud,ro);
  PERFORM set_config('app.user_id',ua::TEXT,true);
 
- INSERT INTO supplier(code,name,service_category) VALUES('DEMO-RP3-SUP-H','Demo Hotel Group','ACCOMMODATION') RETURNING id INTO sh;
- INSERT INTO supplier(code,name,service_category) VALUES('DEMO-RP3-SUP-T','Demo Transport','TRANSPORT') RETURNING id INTO sx;
- INSERT INTO supplier(code,name,service_category) VALUES('DEMO-RP3-SUP-V','Demo Visa Services','VISA') RETURNING id INTO sv;
- INSERT INTO supplier(code,name,service_category) VALUES('DEMO-RP3-SUP-D','Demo Dining','DINING') RETURNING id INTO sr;
- INSERT INTO supplier(code,name,service_category) VALUES('DEMO-RP3-SUP-A','Demo Attractions','ATTRACTION') RETURNING id INTO sa;
+ INSERT INTO supplier(code,name,service_category) VALUES('KS-004','Demo Hotel Group','ACCOMMODATION') RETURNING id INTO sh;
+ INSERT INTO supplier(code,name,service_category) VALUES('XE-001','Demo Transport','TRANSPORT') RETURNING id INTO sx;
+ INSERT INTO supplier(code,name,service_category) VALUES('VS-001','Demo Visa Services','VISA') RETURNING id INTO sv;
+ INSERT INTO supplier(code,name,service_category) VALUES('NH-001','Demo Dining','DINING') RETURNING id INTO sr;
+ INSERT INTO supplier(code,name,service_category) VALUES('CD-001','Demo Attractions','ATTRACTION') RETURNING id INTO sa;
  INSERT INTO supplier_contact(supplier_id,name,phone,email) VALUES
  (sh,'Demo hotel contact','DEMO-PHONE','hotel.supplier@example.invalid'),
  (sx,'Demo transport contact',NULL,'transport@example.invalid'),

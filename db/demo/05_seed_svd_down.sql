@@ -1,12 +1,12 @@
 -- Gỡ sạch dữ liệu demo SVD, kể cả bảng giá/giá đã duyệt phát sinh khi bấm trên UI.
--- Xoá theo chiều ngược phụ thuộc; chỉ đụng tới NCC code='SVD' và 2 mùa/1 phân khúc do seed tạo.
+-- Xoá theo chiều ngược phụ thuộc; chỉ đụng tới NCC code='KS-005' và 2 mùa/1 phân khúc do seed tạo.
 SET search_path = bbk_travel;
 
 BEGIN;
 
 DO $$
 DECLARE
-  v_sup BIGINT := (SELECT id FROM supplier WHERE code = 'SVD');
+  v_sup BIGINT := (SELECT id FROM supplier WHERE code = 'KS-005');
 BEGIN
   IF v_sup IS NULL THEN
     RAISE NOTICE 'Không có NCC SVD — bỏ qua.';

@@ -1,15 +1,15 @@
 -- Gỡ sạch dữ liệu demo nhà hàng Hoa Sen, kể cả bảng giá/giá phát sinh khi bấm trên UI.
--- Xoá theo chiều ngược phụ thuộc; chỉ đụng tới NCC code='NH-HOASEN'.
+-- Xoá theo chiều ngược phụ thuộc; chỉ đụng tới NCC code='NH-002'.
 SET search_path = bbk_travel;
 
 BEGIN;
 
 DO $$
 DECLARE
-  v_sup BIGINT := (SELECT id FROM supplier WHERE code = 'NH-HOASEN');
+  v_sup BIGINT := (SELECT id FROM supplier WHERE code = 'NH-002');
 BEGIN
   IF v_sup IS NULL THEN
-    RAISE NOTICE 'Khong co NCC NH-HOASEN — bo qua.';
+    RAISE NOTICE 'Khong co NCC NH-002 — bo qua.';
     RETURN;
   END IF;
 
