@@ -172,6 +172,103 @@ describe('Tour → private group → quotation', () => {
       expect(revision.sourceTourId).toBe(s.tourId);
       expect(revision.tourId).not.toBe(q.tourId);
     }));
+  it('keeps the approved version applied until a newer version is confirmed', async () =>
+    scenario(async (trx) => {
+      const s = await setup(trx);
+      const q = await s.tours.create(2, s.tourId, s.input);
+      await s.edit.updateItem(2, q.id, q.items[0]!.id, {
+        priceSource: 'ESTIMATE',
+        sourceUnitPrice: 10,
+        sourceCurrencyCode: 'USD',
+        conversionRate: 1,
+        costUnitPrice: 10,
+        unitPrice: 12,
+        isApplied: true,
+      });
+      await s.quotes.send(2, q.id);
+      await s.quotes.confirm(2, q.id);
+      const v2 = await s.quotes.createVersion(2, q.id, {});
+      expect(v2).toMatchObject({ status: 'DRAFT', versionNumber: 2 });
+      expect(await s.quotes.history(v2.id)).toMatchObject({ latestVersionId: v2.id, appliedVersionId: q.id });
+      await s.edit.saveDay(2, v2.id, { dayNumber: 1, title: 'Changed only in v2', description: null });
+      await s.edit.updateItem(2, v2.id, v2.items[0]!.id, { unitPrice: 14 });
+      await s.quotes.send(2, v2.id);
+      expect((await s.quotes.history(q.id)).appliedVersionId).toBe(q.id);
+      await s.quotes.confirm(2, v2.id);
+      const summary = await s.quotes.history(q.id);
+      expect(summary.appliedVersionId).toBe(v2.id);
+      expect(summary.versions.map((v) => v.status)).toEqual(['CONFIRMED', 'CONFIRMED']);
+      expect(summary.versions[0]!.createdByName).not.toBe('');
+      const v3 = await s.quotes.createVersion(2, q.id, {});
+      expect(v3).toMatchObject({ versionNumber: 3, status: 'DRAFT' });
+      expect(v3.itinerary[0]!.title).toBe('A');
+      expect(v3.items[0]!.unitPrice).toBe(12);
+      expect((await s.quotes.history(v3.id)).appliedVersionId).toBe(v2.id);
+      // Reusing an old approval goes through a new send/confirm, preserving old history.
+      await s.quotes.send(2, v3.id);
+      await s.quotes.confirm(2, v3.id);
+      expect((await s.quotes.history(q.id)).appliedVersionId).toBe(v3.id);
+      expect((await s.quotes.get(v2.id)).items[0]!.unitPrice).toBe(14);
+      // Direct selection reuses the original ID, without creating a version or altering snapshots.
+      const original = await s.quotes.get(q.id);
+      const selected = await s.quotes.applyVersion(2, q.id);
+      expect(selected).toMatchObject({
+        id: q.id,
+        status: 'CONFIRMED',
+        appliedVersionId: q.id,
+        appliedVersionNumber: 1,
+      });
+      expect(selected.items).toEqual(original.items);
+      expect(selected.confirmedAt).toEqual(original.confirmedAt);
+      expect(selected.sentAt).toEqual(original.sentAt);
+      const after = await s.quotes.history(v3.id);
+      expect(after).toMatchObject({ latestVersionId: v3.id, appliedVersionId: q.id });
+      expect(after.versions).toHaveLength(3);
+      const rows = await s.quotes.list(2, { page: 1, pageSize: 100, search: q.quotationNumber });
+      expect(rows.data.every((r) => r.appliedVersionId === q.id)).toBe(true);
+      const application = await trx
+        .selectFrom('quotationApplication')
+        .selectAll()
+        .where('quotationNumber', '=', q.quotationNumber)
+        .executeTakeFirstOrThrow();
+      const audit = await trx
+        .selectFrom('auditLog')
+        .selectAll()
+        .where('entityName', '=', 'quotation_application')
+        .where('recordId', '=', application.id)
+        .orderBy('id', 'desc')
+        .execute();
+      expect(audit[0]!.userId).toBe(2);
+      expect(audit[0]!.newData).toMatchObject({ versionNumber: 1, selectedBy: 2 });
+      await s.quotes.applyVersion(2, q.id);
+      const auditAgain = await trx
+        .selectFrom('auditLog')
+        .select('id')
+        .where('entityName', '=', 'quotation_application')
+        .where('recordId', '=', application.id)
+        .execute();
+      expect(auditAgain).toHaveLength(audit.length);
+      await expect(s.quotes.applyVersion(1, q.id)).rejects.toMatchObject({ statusCode: 403 });
+      const v4 = await s.quotes.createVersion(2, v3.id, {});
+      const v5 = await s.quotes.createVersion(2, v3.id, {});
+      expect((await s.quotes.history(v4.id)).appliedVersionId).toBe(q.id);
+      await expect(s.quotes.applyVersion(2, v4.id)).rejects.toMatchObject({ statusCode: 422 });
+      await s.quotes.send(2, v4.id);
+      await expect(s.quotes.applyVersion(2, v4.id)).rejects.toMatchObject({ statusCode: 422 });
+      await s.quotes.send(2, v5.id);
+      await s.quotes.confirm(2, v5.id);
+      // A sent older version may also be chosen by confirming it, irrespective of numeric order.
+      await s.quotes.confirm(2, v4.id);
+      expect((await s.quotes.history(q.id)).appliedVersionId).toBe(v4.id);
+      await trx
+        .updateTable('quotation')
+        .set({ status: 'ARCHIVED', archivedAt: new Date() })
+        .where('id', '=', v4.id)
+        .execute();
+      expect((await s.quotes.history(q.id)).appliedVersionId).toBeNull();
+      await expect(s.quotes.applyVersion(2, v4.id)).rejects.toMatchObject({ statusCode: 422 });
+      await expect(s.quotes.createVersion(1, q.id, {})).rejects.toMatchObject({ statusCode: 403 });
+    }));
   it('uses supplier catalog IDs and one eligible resource price without changing the supplier', async () =>
     scenario(async (trx) => {
       const s = await setup(trx);

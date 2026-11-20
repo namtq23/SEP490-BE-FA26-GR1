@@ -370,6 +370,14 @@ export interface Quotation {
   versionNumber: Generated<number>;
 }
 
+export interface QuotationApplication {
+  id: Generated<number>;
+  quotationNumber: string;
+  selectedAt: Generated<Timestamp>;
+  selectedBy: number;
+  versionNumber: number;
+}
+
 export interface QuotationDraft {
   createdAt: Generated<Timestamp>;
   createdBy: number;
@@ -844,6 +852,7 @@ export interface DB {
   pricingRuleApplication: PricingRuleApplication;
   pricingRuleCondition: PricingRuleCondition;
   quotation: Quotation;
+  quotationApplication: QuotationApplication;
   quotationDraft: QuotationDraft;
   quotationItem: QuotationItem;
   quotationOption: QuotationOption;

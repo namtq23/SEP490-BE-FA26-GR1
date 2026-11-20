@@ -15,6 +15,7 @@ export function createQuotationsController(s: QuotationsService, items: Quotatio
     list: ({ user, query }: HandlerInput<undefined, typeof S.QuotationListQuerySchema, undefined>) =>
       s.list(user.id, query),
     get: ({ params }: ById) => s.get(params.id),
+    history: ({ params }: ById) => s.history(params.id),
     create: ({ user, body }: HandlerInput<undefined, undefined, typeof S.CreateQuotationBodySchema>) =>
       s.create(user.id, body),
     update: ({ user, params, body }: ById<typeof S.UpdateQuotationBodySchema>) =>
@@ -22,6 +23,7 @@ export function createQuotationsController(s: QuotationsService, items: Quotatio
 
     send: ({ user, params }: ById) => s.send(user.id, params.id),
     confirm: ({ user, params }: ById) => s.confirm(user.id, params.id),
+    applyVersion: ({ user, params }: ById) => s.applyVersion(user.id, params.id),
     remove: ({ user, params }: ById<undefined>) => s.remove(user.id, params.id),
     cancel: ({ user, params, body }: ById<typeof S.CancelQuotationBodySchema>) =>
       s.cancel(user.id, params.id, body.reason),

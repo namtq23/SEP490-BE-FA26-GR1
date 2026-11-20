@@ -37,13 +37,24 @@ const HEADER_COLUMNS = [
   'q.cancelReason',
   'q.archivedAt',
   'q.deletedAt',
+  'applied.id as appliedVersionId',
+  'applied.versionNumber as appliedVersionNumber',
 ] as const;
 
 const headerQuery = (db: Executor) =>
   db
     .selectFrom('quotation as q')
     .innerJoin('tour as t', 't.id', 'q.tourId')
-    .innerJoin('partnerAgent as pa', 'pa.id', 'q.partnerAgentId');
+    .innerJoin('partnerAgent as pa', 'pa.id', 'q.partnerAgentId')
+    .leftJoin('quotationApplication as application', 'application.quotationNumber', 'q.quotationNumber')
+    .leftJoin('quotation as applied', (j) =>
+      j
+        .onRef('applied.quotationNumber', '=', 'application.quotationNumber')
+        .onRef('applied.versionNumber', '=', 'application.versionNumber')
+        .on('applied.status', '=', 'CONFIRMED')
+        .on('applied.deletedAt', 'is', null)
+        .on('applied.archivedAt', 'is', null),
+    );
 
 export type QuotationRow = Awaited<ReturnType<typeof quotationsRepository.findById>>;
 export type QuotationInsert = Insertable<DB['quotation']>;

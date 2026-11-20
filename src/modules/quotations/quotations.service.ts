@@ -13,6 +13,7 @@ import {
 import type { QuotationVersioningRepository } from './quotation-versioning.repository.js';
 import { cloneQuotationTour } from './quotation-itinerary.repository.js';
 import type { CreateQuotationBody, QuotationListQuery, UpdateQuotationBody } from './quotations.schemas.js';
+import { quotationHistoryRepository as history, versionSummary } from './quotation-history.repository.js';
 
 export interface QuotationsServiceDeps extends QuotationRepos {
   db: Executor;
@@ -44,6 +45,26 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
 
   return {
     get: (id: number) => detail(id),
+
+    async history(id: number) {
+      const q = await requireQuotation(db, repos, id);
+      return versionSummary(
+        await history.list(db, q.quotationNumber),
+        (await history.applied(db, q.quotationNumber))?.id ?? null,
+      );
+    },
+
+    applyVersion: (actorId: number, id: number) =>
+      runInTx(actorId, async (trx) => {
+        const q = await requireQuotation(trx, repos, id);
+        if (q.createdBy !== actorId)
+          throw new ForbiddenError('Chỉ người tạo được chọn phiên bản áp dụng của báo giá này.');
+        await history.lock(trx, q.quotationNumber);
+        if (q.status !== 'CONFIRMED' || q.archivedAt)
+          throw new BusinessRuleError('Chỉ áp dụng được phiên bản đã xác nhận và chưa lưu trữ/xoá.');
+        await history.select(trx, q.quotationNumber, q.versionNumber, actorId);
+        return detail(id, trx);
+      }),
 
     async list(actorId: number, query: QuotationListQuery) {
       const createdById = query.createdBy === 'me' ? actorId : query.createdBy;
@@ -98,7 +119,12 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
         await deps.quotations.send(trx, id);
       }),
     confirm: (actorId: number, id: number) =>
-      lifecycle(actorId, id, (trx) => deps.quotations.confirm(trx, id)),
+      lifecycle(actorId, id, async (trx) => {
+        const q = await requireQuotation(trx, repos, id);
+        await history.lock(trx, q.quotationNumber);
+        await deps.quotations.confirm(trx, id);
+        await history.select(trx, q.quotationNumber, q.versionNumber, actorId);
+      }),
     /**
      * Xoá báo giá nháp (xoá mềm qua deleted_at — guard_quotation chỉ cho bản DRAFT/READY chưa gửi,
      * chưa có dự toán). Chỉ người tạo; bản đã gửi thì dùng Huỷ / Lưu trữ.
@@ -116,7 +142,10 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
     /** Sao chép header (version+1, DRAFT) + dòng + phương án + nối dòng + điều khoản + bậc khách trong 1 transaction. */
     createVersion: (actorId: number, id: number, input: { validUntil?: string }) =>
       runInTx(actorId, async (trx) => {
-        await requireQuotation(trx, repos, id);
+        const source = await requireQuotation(trx, repos, id);
+        if (source.createdBy !== actorId)
+          throw new ForbiddenError('Chỉ người tạo được tạo phiên bản của báo giá này.');
+        await history.lock(trx, source.quotationNumber);
         const src = await deps.quotations.findRaw(trx, id);
         if (!src) throw new NotFoundError('báo giá', id);
         const versionNumber = await deps.quotations.nextVersionNumber(trx, src.quotationNumber);

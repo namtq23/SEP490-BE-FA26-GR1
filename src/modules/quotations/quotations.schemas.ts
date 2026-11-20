@@ -15,6 +15,8 @@ export const QuotationSchema = z
     id: z.number().int(),
     quotationNumber: z.string(),
     versionNumber: z.number().int(),
+    appliedVersionId: z.number().int().nullable(),
+    appliedVersionNumber: z.number().int().nullable(),
     status: QuotationStatusSchema,
     tourId: z.number().int(),
     tourName: z.string(),
@@ -46,6 +48,28 @@ export const QuotationSchema = z
   })
   .openapi('Quotation');
 export const QuotationPageSchema = paginatedSchema(QuotationSchema, 'QuotationPage');
+
+export const QuotationHistorySchema = z
+  .object({
+    latestVersionId: z.number().int().nullable(),
+    appliedVersionId: z.number().int().nullable(),
+    versions: z.array(
+      z.object({
+        id: z.number().int(),
+        versionNumber: z.number().int(),
+        status: QuotationStatusSchema,
+        createdAt: z.string(),
+        sentAt: dateTime(),
+        confirmedAt: dateTime(),
+        archivedAt: dateTime(),
+        createdBy: z.number().int(),
+        createdByName: z.string(),
+        totalAmount: z.number(),
+        currencyCode: z.string(),
+      }),
+    ),
+  })
+  .openapi('QuotationHistory');
 
 export const OptionWithTotalsSchema = z
   .object({

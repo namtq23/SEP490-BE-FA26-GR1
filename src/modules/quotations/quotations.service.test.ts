@@ -5,8 +5,19 @@ import type { QuotationItemsRepository } from './quotation-items.repository.js';
 import type { QuotationVersioningRepository } from './quotation-versioning.repository.js';
 import type { QuotationsRepository } from './quotations.repository.js';
 import { createQuotationsService, generateQuotationNumber } from './quotations.service.js';
+import type * as HistoryModule from './quotation-history.repository.js';
+import { quotationHistoryRepository } from './quotation-history.repository.js';
 vi.mock('./quotation-itinerary.repository.js', () => ({
   cloneQuotationTour: vi.fn().mockResolvedValue({ tourId: 99, mapping: new Map() }),
+}));
+vi.mock('./quotation-history.repository.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof HistoryModule>()),
+  quotationHistoryRepository: {
+    lock: vi.fn(),
+    list: vi.fn().mockResolvedValue([]),
+    applied: vi.fn(),
+    select: vi.fn(),
+  },
 }));
 vi.mock('./quotation-display.repository.js', () => ({
   quotationDisplayRepository: {
@@ -16,6 +27,7 @@ vi.mock('./quotation-display.repository.js', () => ({
 }));
 
 const header = {
+  createdBy: 42,
   id: 10,
   quotationNumber: 'BG-1',
   versionNumber: 1,
@@ -34,6 +46,7 @@ function setup(h: object = header) {
     update: vi.fn(),
     nextVersionNumber: vi.fn().mockResolvedValue(3),
     send: vi.fn(),
+    confirm: vi.fn(),
     listOptionTotals: vi.fn().mockResolvedValue([]),
     listDailyTotals: vi.fn().mockResolvedValue([]),
   } as unknown as QuotationsRepository;
@@ -133,5 +146,24 @@ describe('quotations.service', () => {
     const { service, quotations } = setup();
     await service.send(42, 10);
     expect(quotations.send).toHaveBeenCalledWith(expect.anything(), 10);
+  });
+  it('rejects creating a version under another seller identity', async () => {
+    const { service, quotations } = setup();
+    await expect(service.createVersion(7, 10, {})).rejects.toMatchObject({ statusCode: 403 });
+    expect(quotations.insert).not.toHaveBeenCalled();
+  });
+  it('confirms a version and selects it as applied in the same transaction', async () => {
+    const { service, quotations } = setup({ ...header, status: 'SENT' });
+    await service.confirm(42, 10);
+    expect(quotations.confirm).toHaveBeenCalledWith(expect.anything(), 10);
+    expect(quotationHistoryRepository.select).toHaveBeenCalledWith(expect.anything(), 'BG-1', 1, 42);
+  });
+  it('only allows the creator to apply an active confirmed version', async () => {
+    const draft = setup();
+    await expect(draft.service.applyVersion(42, 10)).rejects.toMatchObject({ statusCode: 422 });
+    const confirmed = setup({ ...header, status: 'CONFIRMED' });
+    await expect(confirmed.service.applyVersion(7, 10)).rejects.toMatchObject({ statusCode: 403 });
+    await confirmed.service.applyVersion(42, 10);
+    expect(quotationHistoryRepository.select).toHaveBeenCalledWith(expect.anything(), 'BG-1', 1, 42);
   });
 });
