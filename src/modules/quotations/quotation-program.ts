@@ -5,10 +5,17 @@ export function programSourceId(code?: string): number | null {
 }
 export function invalidPriceIds(
   startDate: string,
-  rows: { id: number; dayNumber: number | null; validFrom: string | null; validTo: string | null }[],
+  rows: {
+    id: number;
+    dayNumber: number | null;
+    validFrom: string | null;
+    validTo: string | null;
+    priceMatchesContext?: boolean;
+  }[],
 ) {
   return rows
     .filter((row) => {
+      if (row.priceMatchesContext === false) return true;
       if (!row.validFrom && !row.validTo) return false;
       const date = new Date(`${startDate}T00:00:00Z`);
       date.setUTCDate(date.getUTCDate() + (row.dayNumber ?? 1) - 1);

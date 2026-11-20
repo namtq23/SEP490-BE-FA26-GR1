@@ -15,6 +15,7 @@ export const quotationDisplayRepository = {
   items: (db: Executor, quotationId: number) =>
     db
       .selectFrom('quotationItem as qi')
+      .innerJoin('quotation as q', 'q.id', 'qi.quotationId')
       .leftJoin('tourItem as ti', 'ti.id', 'qi.tourItemId')
       .leftJoin('tourDay as td', 'td.id', 'ti.tourDayId')
       .leftJoin('servicePrice as sp', 'sp.id', 'qi.servicePriceId')
@@ -55,6 +56,19 @@ export const quotationDisplayRepository = {
         'pc.validTo as contractValidTo',
       ])
       .select(sql<string | null>`coalesce(ti.service_category, s.service_category)`.as('serviceCategory'))
+      .select(
+        sql<boolean>`sp.id is null or (
+        sp.is_active and sp.pricing_unit = qi.unit
+        and (sp.market_segment_id is null or sp.market_segment_id = q.market_segment_id)
+        and (ti.id is null or (
+          sp.room_type_id is not distinct from ti.room_type_id
+          and sp.vehicle_route_id is not distinct from ti.vehicle_route_id
+          and sp.vehicle_type_id is not distinct from ti.vehicle_type_id
+          and sp.visa_service_id is not distinct from ti.visa_service_id
+          and sp.menu_package_id is not distinct from ti.menu_package_id
+          and sp.ticket_type_id is not distinct from ti.ticket_type_id
+        )))`.as('priceMatchesContext'),
+      )
       .where('qi.quotationId', '=', quotationId)
       .execute(),
 };

@@ -71,7 +71,9 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
         const q = await requireEditableQuotation(trx, repos, quotationId);
         assertProgramOwner(q, actorId);
         await assertBelongs(trx, quotationId, [], input.optionIds);
-        const { optionIds, dayNumber, serviceCategory, ...fields } = input;
+        const { optionIds, dayNumber, serviceCategory, resource, ...fields } = input;
+        if (resource && dayNumber === undefined)
+          throw new BusinessRuleError('Chọn ngày lịch trình cho dịch vụ NCC.');
         if (dayNumber !== undefined)
           fields.tourItemId = await quotationItineraryRepository.linkItem(trx, quotationId, {
             dayNumber,
@@ -80,6 +82,7 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
             quantity: fields.quantity,
             unit: fields.unit,
             servicePriceId: fields.servicePriceId,
+            resource,
           });
         const pricing = resolveItemPricing(fields, q, await loadPrice(trx, fields.servicePriceId));
         const itemId = await deps.items.insertItem(trx, {
@@ -101,15 +104,20 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
         assertProgramOwner(q, actorId);
         const current = await deps.items.findItem(trx, quotationId, itemId);
         if (!current) throw new NotFoundError('dòng báo giá', itemId);
-        const { dayNumber, serviceCategory, ...fields } = patch;
-        if (dayNumber !== undefined)
+        const { dayNumber, serviceCategory, resource, ...fields } = patch;
+        if (resource && patch.servicePriceId === undefined)
+          throw new BusinessRuleError('Chọn giá Kho giá hoặc nhập giá thủ công cho dịch vụ mới.');
+        if (dayNumber !== undefined || serviceCategory !== undefined || fields.servicePriceId || resource)
           fields.tourItemId = await quotationItineraryRepository.linkItem(trx, quotationId, {
-            dayNumber,
+            dayNumber: dayNumber ?? (await quotationItineraryRepository.itemDay(trx, quotationId, itemId)),
             serviceCategory,
             sourceItemId: itemId,
             name: fields.name ?? current.name,
             quantity: fields.quantity ?? current.quantity,
             unit: fields.unit ?? current.unit,
+            servicePriceId:
+              fields.servicePriceId === undefined ? current.servicePriceId : fields.servicePriceId,
+            resource,
           });
         const priceChanged = PRICE_FIELDS.some((k) => patch[k] !== undefined);
         const qtyChanged = patch.quantity !== undefined || patch.supplierFocQuantity !== undefined;
@@ -120,7 +128,7 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
                 sourceUnitPrice: undefined,
                 sourceCurrencyCode: undefined,
                 conversionRate: undefined,
-                unit: undefined,
+                unit: patch.servicePriceId ? undefined : current.unit,
               }
             : patch.sourceCurrencyCode !== undefined
               ? { conversionRate: undefined }

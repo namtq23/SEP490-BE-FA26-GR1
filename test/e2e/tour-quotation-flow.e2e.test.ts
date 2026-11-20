@@ -269,6 +269,109 @@ describe('Tour → private group → quotation', () => {
       await expect(s.quotes.applyVersion(2, v4.id)).rejects.toMatchObject({ statusCode: 422 });
       await expect(s.quotes.createVersion(1, q.id, {})).rejects.toMatchObject({ statusCode: 403 });
     }));
+  it('switches suppliers atomically, keeps quantities and isolates template and other versions', async () =>
+    scenario(async (trx) => {
+      const s = await setup(trx);
+      const q = await s.tours.create(2, s.tourId, s.input);
+      async function dining(label: string, active = true, validTo = '2027-02-28') {
+        const supplier = await trx
+          .insertInto('supplier')
+          .values({ code: `SW-${label}-${uniqueSuffix()}`, name: label, serviceCategory: 'DINING' })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        const restaurant = await trx
+          .insertInto('restaurant')
+          .values({ supplierId: supplier.id, name: label })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        const menu = await trx
+          .insertInto('menuPackage')
+          .values({ restaurantId: restaurant.id, name: 'Menu' })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        const price = await trx
+          .insertInto('servicePrice')
+          .values({
+            menuPackageId: menu.id,
+            unitPrice: 10,
+            currencyCode: 'USD',
+            pricingUnit: 'PERSON',
+            validFrom: '2027-01-01',
+            validTo,
+            updatedBy: 2,
+            isActive: active,
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        return { supplierId: supplier.id, menuId: menu.id, priceId: price.id };
+      }
+      const a = await dining('A'),
+        b = await dining('B');
+      const lineId = q.items[0]!.id;
+      await s.edit.updateItem(2, q.id, lineId, {
+        resource: { category: 'DINING', id: a.menuId },
+        servicePriceId: a.priceId,
+        name: 'Menu A',
+        priceSource: 'REPOSITORY',
+        quantity: 21,
+        supplierFocQuantity: 1,
+        occurrenceCount: 2,
+        costQuantity: 20,
+        saleQuantity: 21,
+        unitPrice: 12,
+        isApplied: true,
+      });
+      const version = await s.quotes.createVersion(2, q.id, {});
+      const changed = await s.edit.updateItem(2, q.id, lineId, {
+        resource: { category: 'DINING', id: b.menuId },
+        servicePriceId: b.priceId,
+        name: 'Menu B',
+      });
+      expect(changed.items[0]).toMatchObject({
+        supplierId: b.supplierId,
+        servicePriceId: b.priceId,
+        dayNumber: 1,
+        unit: 'PERSON',
+        quantity: 21,
+        supplierFocQuantity: 1,
+        occurrenceCount: 2,
+        costQuantity: 20,
+        saleQuantity: 21,
+      });
+      expect((await s.quotes.get(version.id)).items[0]!.supplierId).toBe(a.supplierId);
+      expect((await toursRepository.days(trx, s.tourId))[0]!.items[0]!.menuPackageId).toBeNull();
+      await expect(
+        s.edit.updateItem(2, q.id, lineId, {
+          resource: { category: 'DINING', id: a.menuId },
+          servicePriceId: b.priceId,
+        }),
+      ).rejects.toThrow('không thuộc dịch vụ');
+      const hidden = await dining('Hidden', false),
+        expired = await dining('Expired', true, '2027-01-31');
+      for (const priceId of [hidden.priceId, expired.priceId])
+        await expect(s.edit.updateItem(2, q.id, lineId, { servicePriceId: priceId })).rejects.toThrow(
+          'không còn phù hợp',
+        );
+      // Legacy price picker also synchronizes the itinerary without a resource field.
+      const legacy = await s.edit.updateItem(2, q.id, lineId, { servicePriceId: a.priceId });
+      expect(legacy.items[0]!.supplierId).toBe(a.supplierId);
+      const manual = await s.edit.updateItem(2, q.id, lineId, {
+        resource: { category: 'DINING', id: b.menuId },
+        servicePriceId: null,
+        priceSource: 'ESTIMATE',
+        name: 'Confirmed manual menu B',
+        sourceUnitPrice: 11,
+        sourceCurrencyCode: 'USD',
+        conversionRate: 1,
+        costUnitPrice: 11,
+      });
+      expect(manual.items[0]).toMatchObject({ supplierId: b.supplierId, servicePriceId: null });
+      const sent = await s.quotes.send(2, q.id);
+      expect(sent.status).toBe('SENT');
+      await expect(s.edit.updateItem(2, q.id, lineId, { servicePriceId: a.priceId })).rejects.toMatchObject({
+        statusCode: 422,
+      });
+    }));
   it('uses supplier catalog IDs and one eligible resource price without changing the supplier', async () =>
     scenario(async (trx) => {
       const s = await setup(trx);

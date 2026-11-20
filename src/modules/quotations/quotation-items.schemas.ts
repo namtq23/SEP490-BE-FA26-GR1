@@ -1,5 +1,6 @@
 import { currencyCode, money } from '../../docs/common.schemas.js';
 import { z } from '../../docs/zod.js';
+import { ResourceInputSchema } from '../tours/tour-resources.schemas.js';
 
 export const ItemTypeSchema = z.enum(['SERVICE', 'ADJUSTMENT', 'OTHER']).openapi('QuotationItemType');
 export const PriceSourceSchema = z.enum(['REPOSITORY', 'ESTIMATE', 'REQUESTED']).openapi('PriceSource');
@@ -15,6 +16,7 @@ export const QuotationItemSchema = z
     validTo: z.string().nullable(),
     contractNumber: z.string().nullable(),
     contractValidTo: z.string().nullable(),
+    priceMatchesContext: z.boolean().optional(),
     quotationId: z.number().int(),
     tourItemId: z.number().int().nullable(),
     servicePriceId: z.number().int().nullable(),
@@ -44,6 +46,7 @@ export const QuotationItemSchema = z
 
 const qty = () => z.number().min(0);
 export const itemFields = z.object({
+  resource: ResourceInputSchema.optional(),
   dayNumber: z.number().int().positive().optional(),
   serviceCategory: z.enum(['ACCOMMODATION', 'TRANSPORT', 'DINING', 'ATTRACTION', 'VISA']).optional(),
   tourItemId: z.number().int().positive().nullish(),

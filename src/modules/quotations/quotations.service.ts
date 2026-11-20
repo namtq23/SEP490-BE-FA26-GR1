@@ -114,7 +114,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
         const review = await detail(id, trx);
         if (review.invalidPriceItemIds.length)
           throw new BusinessRuleError(
-            'Có giá không còn hiệu lực theo ngày sử dụng. Chọn lại giá trước khi gửi.',
+            'Có giá không phù hợp với ngày dùng, phân khúc, đơn vị hoặc dịch vụ. Chọn lại giá trước khi gửi.',
           );
         await deps.quotations.send(trx, id);
       }),

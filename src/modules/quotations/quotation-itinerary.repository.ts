@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Executor } from '../../db/database.js';
 import { BusinessRuleError } from '../../shared/errors/index.js';
+import type { ResourceInput } from '../tours/tour-resources.repository.js';
+import { quotationSource } from './quotation-source.repository.js';
 
 /** Copy on write: editing a draft must not alter another quotation/version's itinerary. */
 async function privateTour(db: Executor, quotationId: number) {
@@ -59,6 +61,18 @@ export async function cloneQuotationTour(db: Executor, tourId: number, actorId: 
 }
 
 export const quotationItineraryRepository = {
+  async itemDay(db: Executor, quotationId: number, itemId: number) {
+    const row = await db
+      .selectFrom('quotationItem as qi')
+      .innerJoin('tourItem as ti', 'ti.id', 'qi.tourItemId')
+      .innerJoin('tourDay as d', 'd.id', 'ti.tourDayId')
+      .select('d.dayNumber')
+      .where('qi.id', '=', itemId)
+      .where('qi.quotationId', '=', quotationId)
+      .executeTakeFirst();
+    if (!row) throw new BusinessRuleError('Chọn ngày lịch trình khi đổi NCC hoặc dịch vụ.');
+    return row.dayNumber;
+  },
   async saveDay(
     db: Executor,
     quotationId: number,
@@ -105,6 +119,7 @@ export const quotationItineraryRepository = {
       unit?: string;
       sourceItemId?: number;
       servicePriceId?: number | null;
+      resource?: ResourceInput;
     },
   ) {
     const tourId = await privateTour(db, quotationId);
@@ -137,15 +152,9 @@ export const quotationItineraryRepository = {
           .where('qi.quotationId', '=', quotationId)
           .executeTakeFirst()
       : undefined;
-    const price = input.servicePriceId
-      ? await db
-          .selectFrom('servicePrice')
-          .selectAll()
-          .where('id', '=', input.servicePriceId)
-          .executeTakeFirst()
-      : undefined;
-    const resource = price ?? current;
-    const category = input.serviceCategory ?? current?.serviceCategory;
+    const source = await quotationSource(db, quotationId, input, current?.id ? current : undefined);
+    const resource = source.resource ?? current;
+    const category = source.category;
     if (!category) throw new BusinessRuleError('Cần chọn loại dịch vụ.');
     const max = await db
       .selectFrom('tourItem')
@@ -161,7 +170,7 @@ export const quotationItineraryRepository = {
         quantity: input.quantity,
         unit: input.unit ?? current?.unit,
         serviceCategory: category,
-        servicePriceId: input.servicePriceId ?? current?.servicePriceId,
+        servicePriceId: input.servicePriceId === undefined ? current?.servicePriceId : input.servicePriceId,
         roomTypeId: resource?.roomTypeId,
         vehicleRouteId: resource?.vehicleRouteId,
         vehicleTypeId: resource?.vehicleTypeId,
