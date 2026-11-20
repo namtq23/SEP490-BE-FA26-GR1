@@ -3,6 +3,7 @@ import type { Logger } from 'pino';
 import { fakeDb, fakeTxRunner } from '../../../test/helpers/fakes.js';
 import { ForbiddenError, UnauthorizedError } from '../../shared/errors/index.js';
 import type { Mailer } from '../../shared/mailer.js';
+import { createResetTokenSigner, passwordStamp } from '../../shared/security.js';
 import type { AuthRepository } from './auth.repository.js';
 import { createAuthService, createAuthUserLoader } from './auth.service.js';
 
@@ -120,7 +121,7 @@ describe('auth.service.forgotPassword', () => {
     const result = await service.forgotPassword({ email: 'sale01@bbk.local' });
 
     expect(result.message).toBe('Link đặt lại mật khẩu đã được gửi đến email của bạn');
-    expect(resetTokens.sign).toHaveBeenCalledWith(7);
+    expect(resetTokens.sign).toHaveBeenCalledWith(7, passwordStamp('old-hash'));
     expect(mailer.send).toHaveBeenCalledWith(
       expect.objectContaining({
         to: 'sale01@bbk.local',
@@ -155,8 +156,16 @@ describe('auth.service.forgotPassword', () => {
 });
 
 describe('auth.service.resetPassword', () => {
-  function setupReset(verifyResult: number | null, updated = true) {
+  const stamp = passwordStamp('old-hash');
+
+  function setupReset(
+    verifyResult: { userId: number; stamp: string } | null,
+    opts: { updated?: boolean; currentHash?: string | undefined } = {},
+  ) {
+    const updated = opts.updated ?? true;
+    const currentHash = 'currentHash' in opts ? opts.currentHash : 'old-hash';
     const repo = {
+      findPasswordHash: vi.fn().mockResolvedValue(currentHash),
       updatePasswordHash: vi.fn().mockResolvedValue(updated),
     } as unknown as AuthRepository;
     const tx = fakeTxRunner();
@@ -176,38 +185,85 @@ describe('auth.service.resetPassword', () => {
     return { service, repo, tx, hash, resetTokens };
   }
 
+  const INVALID = {
+    statusCode: 400,
+    message: 'Link đặt lại mật khẩu không hợp lệ hoặc đã hết hạn',
+  };
+
   it('hashes the new password and updates it in a transaction', async () => {
-    const { service, repo, tx, hash, resetTokens } = setupReset(7);
+    const { service, repo, tx, hash, resetTokens } = setupReset({ userId: 7, stamp });
     const result = await service.resetPassword({ token: 'reset-token', newPassword: 'NewPass@123' });
 
     expect(resetTokens.verify).toHaveBeenCalledWith('reset-token');
     expect(hash).toHaveBeenCalledWith('NewPass@123');
-    expect(repo.updatePasswordHash).toHaveBeenCalledWith(expect.anything(), 7, 'new-hash');
+    expect(repo.updatePasswordHash).toHaveBeenCalledWith(expect.anything(), 7, 'new-hash', 'old-hash');
     expect(tx.actors).toEqual([7]);
     expect(result.message).toBe('Đặt lại mật khẩu thành công');
   });
 
   it('throws 400 for an invalid or expired token', async () => {
     const { service, hash, repo } = setupReset(null);
-    await expect(
-      service.resetPassword({ token: 'bad', newPassword: 'NewPass@123' }),
-    ).rejects.toMatchObject({
-      statusCode: 400,
-      message: 'Link đặt lại mật khẩu không hợp lệ hoặc đã hết hạn',
-    });
+    await expect(service.resetPassword({ token: 'bad', newPassword: 'NewPass@123' })).rejects.toMatchObject(
+      INVALID,
+    );
     expect(hash).not.toHaveBeenCalled();
     expect(repo.updatePasswordHash).not.toHaveBeenCalled();
   });
 
+  it('rejects a link that was already used (password changed since the link was sent)', async () => {
+    // Mật khẩu đã đổi sang new-hash nên dấu trong link cũ không còn khớp.
+    const { service, hash, repo } = setupReset({ userId: 7, stamp }, { currentHash: 'new-hash' });
+    await expect(
+      service.resetPassword({ token: 'reset-token', newPassword: 'Another@123' }),
+    ).rejects.toMatchObject(INVALID);
+    expect(hash).not.toHaveBeenCalled();
+    expect(repo.updatePasswordHash).not.toHaveBeenCalled();
+  });
+
+  it('rejects the second use of the same link end to end', async () => {
+    const { service, repo } = setupReset({ userId: 7, stamp });
+    await service.resetPassword({ token: 'reset-token', newPassword: 'NewPass@123' });
+    // Sau lần đầu, mật khẩu trong DB là new-hash.
+    (repo.findPasswordHash as ReturnType<typeof vi.fn>).mockResolvedValue('new-hash');
+    await expect(
+      service.resetPassword({ token: 'reset-token', newPassword: 'Another@123' }),
+    ).rejects.toMatchObject(INVALID);
+    expect(repo.updatePasswordHash).toHaveBeenCalledOnce();
+  });
+
   it('throws 400 when the user no longer exists', async () => {
-    const { service, hash, repo } = setupReset(7, false);
+    const { service, hash, repo } = setupReset({ userId: 7, stamp }, { currentHash: undefined });
     await expect(
       service.resetPassword({ token: 'reset-token', newPassword: 'NewPass@123' }),
-    ).rejects.toMatchObject({
-      statusCode: 400,
-      message: 'Link đặt lại mật khẩu không hợp lệ hoặc đã hết hạn',
-    });
-    expect(hash).toHaveBeenCalledOnce();
+    ).rejects.toMatchObject(INVALID);
+    expect(hash).not.toHaveBeenCalled();
+    expect(repo.updatePasswordHash).not.toHaveBeenCalled();
+  });
+
+  it('throws 400 when a parallel request already changed the password (compare-and-set misses)', async () => {
+    const { service, repo } = setupReset({ userId: 7, stamp }, { updated: false });
+    await expect(
+      service.resetPassword({ token: 'reset-token', newPassword: 'NewPass@123' }),
+    ).rejects.toMatchObject(INVALID);
     expect(repo.updatePasswordHash).toHaveBeenCalledOnce();
+  });
+});
+
+describe('reset token signer', () => {
+  const signer = createResetTokenSigner('test-secret');
+
+  it('round-trips userId and stamp', () => {
+    const token = signer.sign(7, passwordStamp('hash-a'));
+    expect(signer.verify(token)).toEqual({ userId: 7, stamp: passwordStamp('hash-a') });
+  });
+
+  it('stamp changes when the password hash changes', () => {
+    expect(passwordStamp('hash-a')).not.toBe(passwordStamp('hash-b'));
+    expect(passwordStamp('hash-a')).toHaveLength(16);
+  });
+
+  it('rejects garbage and tokens signed with another secret', () => {
+    expect(signer.verify('not-a-token')).toBeNull();
+    expect(createResetTokenSigner('other').verify(signer.sign(7, 'x'))).toBeNull();
   });
 });

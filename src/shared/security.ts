@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 
@@ -30,26 +30,42 @@ export function createTokenSigner(secret: string, expiresIn: string): TokenSigne
   };
 }
 
-export interface ResetTokenSigner {
-  /** Sinh token ngắn hạn cho link đặt lại mật khẩu. */
-  sign(userId: number): string;
-  /** Trả userId nếu token hợp lệ và chưa hết hạn; null nếu sai chữ ký/hết hạn/sai payload. */
-  verify(token: string): number | null;
+/** Dấu gắn vào token reset: 16 ký tự đầu của sha256(passwordHash). Đổi mật khẩu thì dấu đổi, link cũ hết hiệu lực. */
+export function passwordStamp(passwordHash: string): string {
+  return createHash('sha256').update(passwordHash).digest('hex').slice(0, 16);
 }
 
-/** Token đặt lại mật khẩu: ngắn hạn (mặc định 15 phút), payload `{ userId }`. */
+export interface ResetTokenPayload {
+  userId: number;
+  stamp: string;
+}
+
+export interface ResetTokenSigner {
+  /** Sinh token ngắn hạn cho link đặt lại mật khẩu, kèm dấu của mật khẩu hiện tại (xem `passwordStamp`). */
+  sign(userId: number, stamp: string): string;
+  /** Trả userId + dấu nếu token hợp lệ và chưa hết hạn; null nếu sai chữ ký/hết hạn/sai payload. */
+  verify(token: string): ResetTokenPayload | null;
+}
+
+/** Token đặt lại mật khẩu: ngắn hạn (mặc định 15 phút), payload `{ userId, stamp }`. */
 export function createResetTokenSigner(secret: string, expiresIn = '15m'): ResetTokenSigner {
   return {
-    sign: (userId) =>
-      jwt.sign({ userId }, secret, {
+    sign: (userId, stamp) =>
+      jwt.sign({ userId, stamp }, secret, {
         algorithm: 'HS256',
         expiresIn: expiresIn as NonNullable<jwt.SignOptions['expiresIn']>,
       }),
     verify: (token) => {
       try {
-        const payload = jwt.verify(token, secret, { algorithms: ['HS256'] }) as { userId?: unknown };
-        return typeof payload.userId === 'number' && Number.isSafeInteger(payload.userId)
-          ? payload.userId
+        const payload = jwt.verify(token, secret, { algorithms: ['HS256'] }) as {
+          userId?: unknown;
+          stamp?: unknown;
+        };
+        return typeof payload.userId === 'number' &&
+          Number.isSafeInteger(payload.userId) &&
+          typeof payload.stamp === 'string' &&
+          payload.stamp.length > 0
+          ? { userId: payload.userId, stamp: payload.stamp }
           : null;
       } catch {
         return null;

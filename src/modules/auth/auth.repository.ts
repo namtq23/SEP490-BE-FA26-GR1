@@ -23,13 +23,34 @@ export const authRepository = {
       .executeTakeFirst();
   },
 
-  /** Trả false nếu người dùng không tồn tại (0 dòng được cập nhật). */
-  async updatePasswordHash(db: Executor, userId: number, passwordHash: string): Promise<boolean> {
-    const res = await db
-      .updateTable('appUser')
-      .set({ passwordHash })
+  /** Hash mật khẩu hiện tại; undefined nếu người dùng không tồn tại. */
+  async findPasswordHash(db: Executor, userId: number): Promise<string | null | undefined> {
+    const row = await db
+      .selectFrom('appUser')
+      .select('passwordHash')
       .where('id', '=', userId)
       .executeTakeFirst();
+    return row?.passwordHash;
+  },
+
+  /**
+   * Trả false nếu người dùng không tồn tại (0 dòng được cập nhật). Có `expectedHash` thì chỉ cập nhật khi
+   * mật khẩu hiện tại vẫn là hash đó (chặn hai yêu cầu đặt lại song song cùng dùng một link).
+   */
+  async updatePasswordHash(
+    db: Executor,
+    userId: number,
+    passwordHash: string,
+    expectedHash?: string | null,
+  ): Promise<boolean> {
+    let q = db.updateTable('appUser').set({ passwordHash }).where('id', '=', userId);
+    if (expectedHash !== undefined) {
+      q =
+        expectedHash === null
+          ? q.where('passwordHash', 'is', null)
+          : q.where('passwordHash', '=', expectedHash);
+    }
+    const res = await q.executeTakeFirst();
     return res.numUpdatedRows > 0n;
   },
 
