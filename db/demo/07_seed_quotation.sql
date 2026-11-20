@@ -20,7 +20,8 @@ DECLARE
   hd_ks1 BIGINT; hd_ks2 BIGINT;
   g_rt1 BIGINT; g_rt2 BIGINT; g_xe_dn BIGINT; g_xe_hue BIGINT;
   g_trua BIGINT; g_toi BIGINT; g_bana BIGINT; g_hoian BIGINT; g_visa BIGINT;
-  req1 BIGINT; req2 BIGINT; tour1 BIGINT; tour2 BIGINT;
+  req1 BIGINT; req2 BIGINT; req3 BIGINT; tour1 BIGINT; tour2 BIGINT; tour3 BIGINT;
+  f1 BIGINT; f2 BIGINT; f3 BIGINT;
   d1 BIGINT; d2 BIGINT; d3 BIGINT; d4 BIGINT; e1 BIGINT; e2 BIGINT; e3 BIGINT;
   ti_visa BIGINT; ti_xe BIGINT; ti_toi1 BIGINT; ti_bana BIGINT; ti_trua2 BIGINT; ti_toi2 BIGINT;
   ti_hoian BIGINT; ti_trua3 BIGINT; ti_toi3 BIGINT;
@@ -460,7 +461,37 @@ BEGIN
   PERFORM send_quotation(q5, 'Gửi bản chào giá cho đoàn incentive 16 khách + 1 FOC.');
   PERFORM review_quotation(q5, 'Đối tác đang so sánh với 2 nhà cung cấp khác, hạn trả lời 25/11/2026.');
 
-  RAISE NOTICE 'Đã tạo dữ liệu demo báo giá: Q001 (SENT, 2 phương án + dự toán, có bản nháp v2), Q002 (SENT → UNDER_REVIEW → CONFIRMED + dự toán), Q003 (DRAFT), Q004 (CANCELLED), Q005 (UNDER_REVIEW). Mọi lần đổi trạng thái đều kèm lý do trong quotation_status_history.';
+  -- 15) Tour mẫu DEMO-BG-T003: CỐ TÍNH không gắn báo giá nào, để luôn hiện trong danh sách
+  -- “Tour mẫu” (toursRepository loại mọi tour đã có báo giá) — dùng để tự tay tạo báo giá trên UI.
+  -- Mọi dòng đều đã gắn service_price_id nên /tours/:id/price-preview sẽ thấy đủ giá.
+  INSERT INTO tour_request(partner_agent_id, request_code, start_date, adult_count, child_count, requirements)
+  VALUES (partner, 'DEMO-BG-TR003', ngay_bd2, 16, 0, 'Đoàn 16 khách, 3 ngày 2 đêm — chưa báo giá.')
+  RETURNING id INTO req3;
+  INSERT INTO tour(tour_request_id, created_by, code, name, duration_days, status, description)
+  VALUES (req3, seller, 'DEMO-BG-T003', 'Đà Nẵng – Huế 3 ngày 2 đêm (tour mẫu chưa báo giá)', 3, 'ACTIVE',
+          'Tour mẫu dùng để demo tự tạo báo giá. Đừng gắn báo giá vào seed này.')
+  RETURNING id INTO tour3;
+  INSERT INTO tour_day(tour_id, day_number, title, description) VALUES
+    (tour3, 1, 'Đón đoàn tại Đà Nẵng', 'Đón sân bay, ăn tối, nhận phòng.'),
+    (tour3, 2, 'Huế',                  'Đại Nội, chùa Thiên Mụ, tham quan phố cổ.'),
+    (tour3, 3, 'Tiễn đoàn',            'Trả phòng, tiễn sân bay.');
+  SELECT id INTO f1 FROM tour_day WHERE tour_id = tour3 AND day_number = 1;
+  SELECT id INTO f2 FROM tour_day WHERE tour_id = tour3 AND day_number = 2;
+  SELECT id INTO f3 FROM tour_day WHERE tour_id = tour3 AND day_number = 3;
+  INSERT INTO tour_item(tour_day_id, item_order, service_category, vehicle_route_id, vehicle_type_id, service_price_id, description, quantity, unit)
+  VALUES (f1, 1, 'TRANSPORT', route_hue, vtype, g_xe_hue, 'Xe 29 chỗ trọn gói 3 ngày', 1, 'PACKAGE');
+  INSERT INTO tour_item(tour_day_id, item_order, service_category, menu_package_id, service_price_id, description, quantity, unit)
+  VALUES (f1, 2, 'DINING', set_toi, g_toi, 'Ăn tối ngày 1', 16, 'PERSON');
+  INSERT INTO tour_item(tour_day_id, item_order, service_category, room_type_id, service_price_id, description, quantity, unit)
+  VALUES (f1, 3, 'ACCOMMODATION', rt1, g_rt1, 'Biển Ngọc 4★: 8 phòng, đêm 1', 8, 'ROOM');
+  INSERT INTO tour_item(tour_day_id, item_order, service_category, ticket_type_id, service_price_id, description, quantity, unit)
+  VALUES (f2, 1, 'ATTRACTION', ve_hoian, g_hoian, 'Vé tham quan cho 16 khách', 16, 'PERSON');
+  INSERT INTO tour_item(tour_day_id, item_order, service_category, room_type_id, service_price_id, description, quantity, unit)
+  VALUES (f2, 2, 'ACCOMMODATION', rt1, g_rt1, 'Biển Ngọc 4★: 8 phòng, đêm 2', 8, 'ROOM');
+  -- Ngày 3 cố tình không có dòng dịch vụ: POST /tours/:id/quotations từ chối tour có dòng
+  -- thiếu service_category ('Cần phân loại tất cả dịch vụ của tour'), mà tiễn sân bay đã nằm trong gói xe.
+
+  RAISE NOTICE 'Đã tạo dữ liệu demo báo giá: Q001 (SENT, 2 phương án + dự toán, có bản nháp v2), Q002 (SENT → UNDER_REVIEW → CONFIRMED + dự toán), Q003 (DRAFT), Q004 (CANCELLED), Q005 (UNDER_REVIEW). Mọi lần đổi trạng thái đều kèm lý do trong quotation_status_history. Tour mẫu DEMO-BG-T003 chưa gắn báo giá để tự tạo trên UI.';
 END
 $seed$;
 
@@ -490,3 +521,12 @@ JOIN bbk_travel.quotation q ON q.id = h.quotation_id
 LEFT JOIN bbk_travel.app_user u ON u.id = h.changed_by
 WHERE q.quotation_number LIKE 'DEMO-BG-%'
 ORDER BY q.quotation_number, q.version_number, h.changed_at, h.id;
+
+SELECT '--- Tour mẫu còn trống (tự tạo báo giá được) ---' AS phan;
+SELECT t.code, t.name, t.duration_days, t.status,
+       (SELECT count(*) FROM bbk_travel.tour_item ti
+          JOIN bbk_travel.tour_day td ON td.id = ti.tour_day_id WHERE td.tour_id = t.id) AS so_dong
+FROM bbk_travel.tour t
+WHERE t.code LIKE 'DEMO-BG-%'
+  AND NOT EXISTS (SELECT 1 FROM bbk_travel.quotation q WHERE q.tour_id = t.id)
+ORDER BY t.code;
