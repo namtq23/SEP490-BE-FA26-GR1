@@ -1,6 +1,7 @@
 -- Dữ liệu demo luồng BÁO GIÁ (namespace DEMO-BG-*).
 -- Dựng đủ chuỗi: NCC → hợp đồng → giá dịch vụ → tour + lịch trình → báo giá
--- (nhiều trạng thái DRAFT / SENT / CONFIRMED / CANCELLED, có phương án A-B) → dự toán.
+-- (đủ trạng thái DRAFT / SENT / UNDER_REVIEW / CONFIRMED / CANCELLED, có phương án A-B) → dự toán.
+-- Mỗi lần đổi trạng thái đều kèm lý do nên quotation_status_history có sẵn dữ liệu để xem.
 -- Dữ liệu hư cấu, chỉ dùng để trình diễn. Chạy lại an toàn; gỡ bằng 07_seed_quotation_down.sql.
 --   docker compose exec -T db psql -U bbk -d bbk_travel -v ON_ERROR_STOP=1 < db/demo/07_seed_quotation.sql
 BEGIN;
@@ -25,7 +26,7 @@ DECLARE
   ti_hoian BIGINT; ti_trua3 BIGINT; ti_toi3 BIGINT;
   ti_a1 BIGINT; ti_a2 BIGINT; ti_a3 BIGINT; ti_b1 BIGINT; ti_b2 BIGINT; ti_b3 BIGINT;
   u_xe BIGINT; u_ks1 BIGINT; u_ks2 BIGINT; u_ve BIGINT; u_an BIGINT;
-  q1 BIGINT; q1v2 BIGINT; q2 BIGINT; q3 BIGINT; q4 BIGINT;
+  q1 BIGINT; q1v2 BIGINT; q2 BIGINT; q3 BIGINT; q4 BIGINT; q5 BIGINT;
   opt_a BIGINT; opt_b BIGINT; qi BIGINT;
   chung BIGINT[]; dong_a BIGINT[]; dong_b BIGINT[];
   fx NUMERIC := 26300;                      -- VND cho 1 USD
@@ -338,7 +339,7 @@ BEGIN
     (q1, 'PAYMENT',     'Đặt cọc 50% khi xác nhận, thanh toán phần còn lại trước ngày khởi hành 7 ngày.', 'vi', 5),
     (q1, 'VALIDITY',    'Báo giá có hiệu lực đến 05/12/2026; giá có thể thay đổi nếu tỷ giá biến động quá 3%.', 'vi', 6);
 
-  PERFORM send_quotation(q1);
+  PERFORM send_quotation(q1, 'Gửi bản chào giá lần đầu kèm hai phương án A/B theo yêu cầu của Formosa Holidays.');
   PERFORM generate_cost_estimate(q1, 'DEMO-BG-CE001');
 
   -- 9) Phiên bản 2 của cùng số báo giá: bản nháp để demo sửa giá (giá bán +5%).
@@ -403,8 +404,9 @@ BEGIN
   INSERT INTO quotation_term(quotation_id, term_type, content, language_code, item_order) VALUES
     (q2, 'INCLUSION', 'Xe trọn gói, 2 đêm khách sạn 4★, 1 bữa tối, vé tham quan, hướng dẫn viên.', 'vi', 1),
     (q2, 'EXCLUSION', 'Vé máy bay, đồ uống, chi tiêu cá nhân.', 'vi', 2);
-  PERFORM send_quotation(q2);
-  PERFORM confirm_quotation(q2);
+  PERFORM send_quotation(q2, 'Gửi bản chào giá cho đoàn 16 khách khởi hành 10/01/2027.');
+  PERFORM review_quotation(q2, 'Đối tác đã nhận, đang trình khách đoàn duyệt ngân sách.');
+  PERFORM confirm_quotation(q2, 'Đối tác đồng ý toàn bộ dịch vụ và đã chuyển cọc 50%.');
   PERFORM generate_cost_estimate(q2, 'DEMO-BG-CE002');
 
   -- 12) Báo giá 3: bản nháp còn thiếu dịch vụ — dùng demo thao tác thêm/sửa dòng.
@@ -433,10 +435,32 @@ BEGIN
     (q4, u_xe,  g_xe_hue, 1, 'Xe 29 chỗ trọn gói 3 ngày',       1, 'PACKAGE', 1, 1, 390, 'USD', 1, 390, 510, 'USD'),
     (q4, u_ks1, g_rt1,    2, 'Khách sạn 4★ Biển Ngọc – đêm 1',  8, 'ROOM',    8, 8, 75,  'USD', 1, 75,  98,  'USD'),
     (q4, u_ks2, g_rt1,    3, 'Khách sạn 4★ Biển Ngọc – đêm 2',  8, 'ROOM',    8, 8, 75,  'USD', 1, 75,  98,  'USD');
-  PERFORM send_quotation(q4);
+  PERFORM send_quotation(q4, 'Gửi bản chào giá mức markup 30% theo bảng giá muộn.');
   PERFORM cancel_quotation(q4, 'Khách chốt với đơn vị khác do giá cao hơn 15%.');
 
-  RAISE NOTICE 'Đã tạo dữ liệu demo báo giá: Q001 (SENT, 2 phương án + dự toán, có bản nháp v2), Q002 (CONFIRMED + dự toán), Q003 (DRAFT), Q004 (CANCELLED).';
+  -- 14) Báo giá 5: đã gửi và đang ở trạng thái “Đang xem xét” — dùng demo trạng thái mới
+  -- cùng lý do trạng thái và dòng thời gian lịch sử (quotation_status_history).
+  INSERT INTO quotation(tour_id, partner_agent_id, market_segment_id, created_by, quotation_number,
+    start_date, end_date, paying_guest_count, foc_guest_count, currency_code, exchange_rate_base_currency,
+    exchange_rate, markup_percent, valid_until)
+  VALUES (tour2, partner, seg, seller, 'DEMO-BG-Q005', ngay_bd2, ngay_bd2 + 2, 16, 1, 'USD', 'VND',
+          fx, 20, '2026-12-20')
+  RETURNING id INTO q5;
+  INSERT INTO quotation_item(quotation_id, tour_item_id, service_price_id, item_order, name,
+    quantity, unit, cost_quantity, sale_quantity,
+    source_unit_price, source_currency_code, conversion_rate, cost_unit_price, unit_price, currency_code) VALUES
+    (q5, u_xe,  g_xe_hue, 1, 'Xe 29 chỗ trọn gói 3 ngày',       1, 'PACKAGE', 1, 1, 390, 'USD', 1, 390, 468, 'USD'),
+    (q5, u_ks1, g_rt1,    2, 'Khách sạn 4★ Biển Ngọc – đêm 1',  8, 'ROOM',    8, 8, 75,  'USD', 1, 75,  90,  'USD'),
+    (q5, u_ks2, g_rt1,    3, 'Khách sạn 4★ Biển Ngọc – đêm 2',  8, 'ROOM',    8, 8, 75,  'USD', 1, 75,  90,  'USD'),
+    (q5, u_an,  g_toi,    4, 'Bữa tối đặc sản',                  17, 'PERSON', 17, 17, 14,  'USD', 1, 14,  17,  'USD'),
+    (q5, u_ve,  g_hoian,  5, 'Vé tham quan phố cổ',                 17, 'PERSON', 17, 17, 5,   'USD', 1, 5,   6,   'USD');
+  INSERT INTO quotation_term(quotation_id, term_type, content, language_code, item_order) VALUES
+    (q5, 'INCLUSION', 'Xe trọn gói, 2 đêm khách sạn 4★, 1 bữa tối, vé tham quan.', 'vi', 1),
+    (q5, 'EXCLUSION', 'Vé máy bay, bảo hiểm, chi tiêu cá nhân.', 'vi', 2);
+  PERFORM send_quotation(q5, 'Gửi bản chào giá cho đoàn incentive 16 khách + 1 FOC.');
+  PERFORM review_quotation(q5, 'Đối tác đang so sánh với 2 nhà cung cấp khác, hạn trả lời 25/11/2026.');
+
+  RAISE NOTICE 'Đã tạo dữ liệu demo báo giá: Q001 (SENT, 2 phương án + dự toán, có bản nháp v2), Q002 (SENT → UNDER_REVIEW → CONFIRMED + dự toán), Q003 (DRAFT), Q004 (CANCELLED), Q005 (UNDER_REVIEW). Mọi lần đổi trạng thái đều kèm lý do trong quotation_status_history.';
 END
 $seed$;
 
@@ -457,3 +481,12 @@ ORDER BY code;
 SELECT '--- Dự toán ---' AS phan;
 SELECT estimate_number, currency_code, estimated_receipts AS doanh_thu, estimated_cost AS chi_phi, estimated_difference AS lai
 FROM bbk_travel.v_cost_estimate_summary WHERE estimate_number LIKE 'DEMO-BG-%' ORDER BY estimate_number;
+
+SELECT '--- Lịch sử trạng thái báo giá ---' AS phan;
+SELECT q.quotation_number, q.version_number, h.from_status, h.to_status, h.reason,
+       concat_ws(' ', u.last_name, u.middle_name, u.first_name) AS nguoi_doi, h.changed_at
+FROM bbk_travel.quotation_status_history h
+JOIN bbk_travel.quotation q ON q.id = h.quotation_id
+LEFT JOIN bbk_travel.app_user u ON u.id = h.changed_by
+WHERE q.quotation_number LIKE 'DEMO-BG-%'
+ORDER BY q.quotation_number, q.version_number, h.changed_at, h.id;

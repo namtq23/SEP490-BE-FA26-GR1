@@ -23,6 +23,7 @@ BEGIN
   DELETE FROM quotation_term WHERE quotation_id = ANY(qs);
   DELETE FROM quotation_pax_tier WHERE quotation_id = ANY(qs);
   DELETE FROM quotation_item WHERE quotation_id = ANY(qs);
+  DELETE FROM quotation_status_history WHERE quotation_id = ANY(qs);  -- FK ON DELETE RESTRICT
   DELETE FROM quotation WHERE id = ANY(qs);
 
   DELETE FROM tour_item WHERE tour_day_id IN (SELECT id FROM tour_day WHERE tour_id = ANY(tours));
