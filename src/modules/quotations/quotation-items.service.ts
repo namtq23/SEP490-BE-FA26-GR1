@@ -12,6 +12,7 @@ import {
 import { resolveItemPricing, type PriceRef } from './quotation-pricing.js';
 import type { CreateItemBody, CreateOptionBody, UpdateItemBody } from './quotation-items.schemas.js';
 import { quotationItineraryRepository } from './quotation-itinerary.repository.js';
+import { repriceQuotation } from './quotation-repricing.js';
 
 export interface QuotationItemsServiceDeps extends QuotationRepos {
   db: Executor;
@@ -19,7 +20,43 @@ export interface QuotationItemsServiceDeps extends QuotationRepos {
   prices: Pick<PricesRepository, 'findServicePrice'>;
 }
 
-const PRICE_FIELDS = ['servicePriceId', 'sourceUnitPrice', 'sourceCurrencyCode', 'conversionRate'] as const;
+const PRICE_FIELDS = [
+  'servicePriceId',
+  'sourceUnitPrice',
+  'sourceCurrencyCode',
+  'conversionRate',
+  'baseCostUnitPrice',
+] as const;
+
+type Mode = 'AUTO' | 'MANUAL';
+
+/**
+ * Giá vốn sau quy tắc do engine tính. Nhận `costUnitPrice` từ client dễ cộng quy tắc hai lần (client gửi
+ * lại số đã gồm phụ thu), nên từ chối và yêu cầu dùng giá vốn gốc `baseCostUnitPrice`.
+ */
+function rejectCostUnitPrice(value: number | undefined) {
+  if (value !== undefined)
+    throw new BusinessRuleError('Dùng baseCostUnitPrice; giá vốn sau quy tắc do hệ thống tính', [
+      { location: 'body', path: 'costUnitPrice', message: 'Dùng baseCostUnitPrice' },
+    ]);
+}
+/**
+ * Chế độ giá bán / FOC (SPEC endpoints §1): gửi giá bán thì dòng thành MANUAL, gửi FOC hoặc số
+ * lượng tính vốn thì FOC thành MANUAL; gửi rõ `salePriceMode`/`focMode` thì theo đó.
+ */
+function modesOf(b: {
+  salePriceMode?: Mode;
+  focMode?: Mode;
+  unitPrice?: number;
+  supplierFocQuantity?: number;
+  costQuantity?: number;
+}): { salePriceMode: Mode; focMode: Mode } {
+  return {
+    salePriceMode: b.salePriceMode ?? (b.unitPrice !== undefined ? 'MANUAL' : 'AUTO'),
+    focMode:
+      b.focMode ?? (b.supplierFocQuantity !== undefined || b.costQuantity !== undefined ? 'MANUAL' : 'AUTO'),
+  };
+}
 
 /**
  * Dòng, phương án, bậc số khách, điều khoản của báo giá. Mọi thao tác trả về chi tiết báo giá
@@ -71,7 +108,8 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
         const q = await requireEditableQuotation(trx, repos, quotationId);
         assertProgramOwner(q, actorId);
         await assertBelongs(trx, quotationId, [], input.optionIds);
-        const { optionIds, dayNumber, serviceCategory, resource, ...fields } = input;
+        const { optionIds, dayNumber, serviceCategory, resource, baseCostUnitPrice, ...rest } = input;
+        const { salePriceMode: _sale, focMode: _foc, costUnitPrice, ...fields } = rest;
         if (resource && dayNumber === undefined)
           throw new BusinessRuleError('Chọn ngày lịch trình cho dịch vụ NCC.');
         if (dayNumber !== undefined)
@@ -84,10 +122,20 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
             servicePriceId: fields.servicePriceId,
             resource,
           });
-        const pricing = resolveItemPricing(fields, q, await loadPrice(trx, fields.servicePriceId));
+        rejectCostUnitPrice(costUnitPrice);
+        const pricing = resolveItemPricing(
+          {
+            ...fields,
+            supplierFocQuantity: fields.supplierFocQuantity ?? 0,
+            costUnitPrice: baseCostUnitPrice,
+          },
+          q,
+          await loadPrice(trx, fields.servicePriceId),
+        );
         const itemId = await deps.items.insertItem(trx, {
           ...fields,
           ...pricing,
+          ...modesOf({ ...rest, ...fields }),
           quotationId,
           itemOrder: fields.itemOrder ?? (await deps.items.nextItemOrder(trx, quotationId)),
         });
@@ -95,6 +143,7 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
           trx,
           optionIds.map((quotationOptionId: number) => ({ quotationOptionId, quotationItemId: itemId })),
         );
+        await repriceQuotation(trx, quotationId, [itemId]);
         return loadQuotationDetail(trx, repos, quotationId);
       }),
 
@@ -102,9 +151,11 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
       runInTx(actorId, async (trx) => {
         const q = await requireEditableQuotation(trx, repos, quotationId);
         assertProgramOwner(q, actorId);
+        rejectCostUnitPrice(patch.costUnitPrice);
         const current = await deps.items.findItem(trx, quotationId, itemId);
         if (!current) throw new NotFoundError('dòng báo giá', itemId);
-        const { dayNumber, serviceCategory, resource, ...fields } = patch;
+        const { dayNumber, serviceCategory, resource, baseCostUnitPrice, salePriceMode, focMode, ...fields } =
+          patch;
         if (resource && patch.servicePriceId === undefined)
           throw new BusinessRuleError('Chọn giá Kho giá hoặc nhập giá thủ công cho dịch vụ mới.');
         if (dayNumber !== undefined || serviceCategory !== undefined || fields.servicePriceId || resource)
@@ -138,7 +189,9 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
           {
             ...merged,
             // Tính lại giá vốn/số lượng khi đầu vào liên quan đổi mà không gửi giá trị mới.
-            costUnitPrice: patch.costUnitPrice ?? (priceChanged ? undefined : current.costUnitPrice),
+            // Giá vốn gốc: nhập tay (baseCostUnitPrice) hoặc suy lại từ giá nguồn.
+            costUnitPrice:
+              baseCostUnitPrice ?? (priceChanged ? undefined : Number(current.baseCostUnitPrice)),
             costQuantity: patch.costQuantity ?? (qtyChanged ? undefined : current.costQuantity),
             saleQuantity:
               patch.saleQuantity ?? (patch.quantity !== undefined ? undefined : current.saleQuantity),
@@ -147,7 +200,14 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
           q,
           priceChanged ? await loadPrice(trx, merged.servicePriceId) : undefined,
         );
-        await deps.items.updateItem(trx, itemId, { ...fields, ...pricing });
+        const modes = modesOf(patch);
+        await deps.items.updateItem(trx, itemId, {
+          ...fields,
+          ...pricing,
+          salePriceMode: salePriceMode ?? (patch.unitPrice !== undefined ? 'MANUAL' : undefined),
+          focMode: focMode ?? (modes.focMode === 'MANUAL' ? 'MANUAL' : undefined),
+        });
+        await repriceQuotation(trx, quotationId, [itemId]);
         return loadQuotationDetail(trx, repos, quotationId);
       }),
 

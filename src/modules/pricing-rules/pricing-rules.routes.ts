@@ -13,6 +13,9 @@ import {
   type RuleScope,
 } from './pricing-rules.service.js';
 import { sheetRulesRepository } from './sheet-rules.repository.js';
+import { pricingEventsRepository } from './pricing-events.repository.js';
+import { pricingEventRoutes } from './pricing-events.routes.js';
+import { createPricingEventsService } from './pricing-events.service.js';
 import { createSheetRulesService } from './sheet-rules.service.js';
 
 const canRead = [Permission.RuleView, Permission.RuleManage];
@@ -95,6 +98,9 @@ export const pricingRulesModule: AppModule = {
     return [
       ...routesFor(service, 'general'),
       ...routesFor(service, 'supplier'),
+      ...pricingEventRoutes(
+        createPricingEventsService({ db: ctx.db, runInTx: ctx.runInTx, repo: pricingEventsRepository }),
+      ),
       // Đặt ở module này để không sửa module prices; quyền xem quy tắc đã gồm người xem bảng giá.
       defineRoute({
         method: 'get',

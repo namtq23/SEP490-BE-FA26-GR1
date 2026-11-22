@@ -27,6 +27,7 @@ describe('resolveItemPricing', () => {
     expect(r).toMatchObject({
       unit: 'PERSON',
       costUnitPrice: 25,
+      baseCostUnitPrice: 25,
       unitPrice: 25,
       costQuantity: 21,
       saleQuantity: 21,

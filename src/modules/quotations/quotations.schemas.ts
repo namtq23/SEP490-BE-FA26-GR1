@@ -38,6 +38,7 @@ export const QuotationSchema = z
     pricePerPerson: z.number(),
     singleRoomSupplement: z.number().nullable(),
     validUntil: date(),
+    pricingDate: date().openapi({ description: 'Mốc xét "đặt trước N ngày" (ngày tạo bản gốc), chỉ đọc' }),
     createdAt: z.string().openapi({ format: 'date-time' }),
     sentAt: dateTime(),
     confirmedAt: dateTime(),

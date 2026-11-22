@@ -85,6 +85,11 @@ export const pricingRulesRepository = {
     const rows = await db.selectFrom(CATALOG_TABLE[attribute]).select('id').where('id', 'in', ids).execute();
     return rows.map((r) => r.id);
   },
+  /** Mã sự kiện nào có trong danh mục (điều kiện `event` khớp theo code). */
+  existingEventCodes: async (db: Executor, codes: string[]) => {
+    const rows = await db.selectFrom('pricingEvent').select('code').where('code', 'in', codes).execute();
+    return rows.map((r) => r.code);
+  },
   /** Quy tắc vận chuyển dùng vùng miền (Miền Bắc/Trung/Nam) thay cho khu vực/quốc gia. */
   existingVehicleRegionIds: async (db: Executor, ids: number[]) => {
     const rows = await db.selectFrom('vehicleRegion').select('id').where('id', 'in', ids).execute();

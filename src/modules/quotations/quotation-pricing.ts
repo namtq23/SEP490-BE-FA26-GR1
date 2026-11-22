@@ -36,6 +36,8 @@ export interface ItemPricing {
   sourceCurrencyCode: string | null;
   conversionRate: number | null;
   costUnitPrice: number;
+  /** Giá vốn trước quy tắc giá. Chưa có engine (BE-RUL-03) thì bằng costUnitPrice. */
+  baseCostUnitPrice: number;
   unitPrice: number;
   currencyCode: string;
 }
@@ -88,6 +90,7 @@ export function resolveItemPricing(
     sourceCurrencyCode,
     conversionRate: conversionRate === null ? null : round(conversionRate, 12),
     costUnitPrice,
+    baseCostUnitPrice: costUnitPrice,
     unitPrice,
     currencyCode: q.currencyCode,
   };

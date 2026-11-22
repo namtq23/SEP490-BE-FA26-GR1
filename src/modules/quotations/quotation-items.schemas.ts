@@ -34,7 +34,12 @@ export const QuotationItemSchema = z
     sourceUnitPrice: z.number().nullable(),
     sourceCurrencyCode: z.string().nullable(),
     conversionRate: z.number().nullable(),
-    costUnitPrice: z.number(),
+    costUnitPrice: z.number().openapi({ description: 'Giá vốn/đv sau quy tắc giá' }),
+    baseCostUnitPrice: z.number().openapi({ description: 'Giá vốn/đv trước quy tắc giá' }),
+    markupPercent: z.number().nullable().openapi({ description: 'Markup dòng; null khi giá bán MANUAL' }),
+    salePriceMode: z.enum(['AUTO', 'MANUAL']),
+    focMode: z.enum(['AUTO', 'MANUAL']),
+    adjustmentCount: z.number().int().openapi({ description: 'Số quy tắc giá khớp dòng (kể cả đã bỏ áp)' }),
     unitPrice: z.number(),
     currencyCode: z.string(),
     isApplied: z.boolean(),
@@ -70,14 +75,25 @@ export const itemFields = z.object({
     .optional()
     .openapi({ description: 'Mặc định = pricingUnit của giá', example: 'ROOM' }),
   occurrenceCount: z.number().positive().default(1),
-  supplierFocQuantity: qty().default(0),
+  supplierFocQuantity: qty()
+    .optional()
+    .openapi({ description: 'Gửi thì FOC thành MANUAL. Không gửi: theo ô giá / quy tắc FOC' }),
   costQuantity: qty().optional().openapi({ description: 'Mặc định = quantity − supplierFocQuantity' }),
   saleQuantity: qty().optional().openapi({ description: 'Mặc định = quantity' }),
   sourceUnitPrice: money().nullish().openapi({ description: 'Mặc định = netPrice của giá' }),
   sourceCurrencyCode: currencyCode().nullish(),
   conversionRate: z.number().positive().nullish().openapi({ description: 'Mặc định suy từ tỷ giá báo giá' }),
-  costUnitPrice: money().optional().openapi({ description: 'Mặc định = sourceUnitPrice × conversionRate' }),
-  unitPrice: money().optional().openapi({ description: 'Giá bán/đv. Mặc định = giá vốn × (1 + markup%)' }),
+  baseCostUnitPrice: money()
+    .optional()
+    .openapi({ description: 'Giá vốn gốc (trước quy tắc). Mặc định = sourceUnitPrice × conversionRate' }),
+  costUnitPrice: money()
+    .optional()
+    .openapi({ description: 'Không còn nhận (422): dùng baseCostUnitPrice', deprecated: true }),
+  unitPrice: money()
+    .optional()
+    .openapi({ description: 'Giá bán/đv nhập tay → MANUAL. Không gửi: giá vốn sau quy tắc × (1 + markup)' }),
+  salePriceMode: z.enum(['AUTO', 'MANUAL']).optional(),
+  focMode: z.enum(['AUTO', 'MANUAL']).optional(),
   isApplied: z.boolean().default(true),
 });
 

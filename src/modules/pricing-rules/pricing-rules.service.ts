@@ -33,8 +33,7 @@ const CATALOG_LABEL: Record<CatalogAttribute, string> = {
   star_tier: 'Hạng sao',
   region: 'Khu vực',
 };
-const VEHICLE_REGION_MESSAGE =
-  'Quy tắc xe phải chọn đúng một vùng miền: Miền Bắc, Miền Trung hoặc Miền Nam';
+const VEHICLE_REGION_MESSAGE = 'Quy tắc xe phải chọn đúng một vùng miền: Miền Bắc, Miền Trung hoặc Miền Nam';
 
 const toCondition = (c: ConditionRow): RuleDto['conditions'][number] => ({
   attribute: c.attribute as RuleDto['conditions'][number]['attribute'],
@@ -128,14 +127,21 @@ export function createPricingRulesService(deps: PricingRulesServiceDeps) {
     }
     // Quy tắc chỉ cho vận chuyển dùng vùng miền (Miền Bắc/Trung/Nam) thay cho khu vực/quốc gia.
     // Quy tắc chung phải chọn đúng một vùng; ngoại lệ NCC được bỏ trống vì vùng đã cố định theo NCC.
-    const transportOnly =
-      body.serviceCategories.length === 1 && body.serviceCategories[0] === 'TRANSPORT';
+    const transportOnly = body.serviceCategories.length === 1 && body.serviceCategories[0] === 'TRANSPORT';
     if (transportOnly && !('supplierId' in body)) {
       const regions = body.conditions.filter((c) => c.attribute === 'region');
       if (regions.length !== 1 || (regions[0]?.values?.length ?? 0) !== 1)
         throw new BusinessRuleError(VEHICLE_REGION_MESSAGE, [
           { location: 'body', path: 'conditions', message: VEHICLE_REGION_MESSAGE },
         ]);
+    }
+    const eventCodes = [
+      ...new Set(body.conditions.filter((c) => c.attribute === 'event').flatMap((c) => c.values ?? [])),
+    ];
+    if (eventCodes.length) {
+      const found = new Set(await repo.existingEventCodes(executor, eventCodes));
+      const missing = eventCodes.find((code) => !found.has(code));
+      if (missing) throw new BusinessRuleError(`Sự kiện "${missing}" không có trong danh mục`);
     }
     for (const c of body.conditions) {
       if (!CATALOG_ATTRIBUTES.has(c.attribute) || !c.values) continue;
@@ -147,8 +153,7 @@ export function createPricingRulesService(deps: PricingRulesServiceDeps) {
       if (c.attribute === 'region' && transportOnly) {
         const found = new Set(await repo.existingVehicleRegionIds(executor, ids));
         const missing = ids.filter((n) => !found.has(n));
-        if (missing.length > 0)
-          throw new BusinessRuleError(`Vùng miền không tồn tại: ${missing.join(', ')}`);
+        if (missing.length > 0) throw new BusinessRuleError(`Vùng miền không tồn tại: ${missing.join(', ')}`);
         continue;
       }
       const attribute = c.attribute as CatalogAttribute;
