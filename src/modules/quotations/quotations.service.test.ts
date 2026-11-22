@@ -133,13 +133,28 @@ describe('quotations.service', () => {
 
   it('creates a new DRAFT version with version+1 and copies children in the same transaction', async () => {
     const { service, quotations, versioning, tx } = setup({ ...header, status: 'SENT', sentAt: new Date() });
-    await service.createVersion(42, 10, { validUntil: '2026-12-01' });
+    await service.createVersion(42, 10, { validUntil: '2026-12-01', reason: '  Khách đổi khách sạn  ' });
     expect(quotations.insert).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ versionNumber: 3, status: 'DRAFT', createdBy: 42, validUntil: '2026-12-01' }),
+      expect.objectContaining({
+        versionNumber: 3,
+        status: 'DRAFT',
+        createdBy: 42,
+        validUntil: '2026-12-01',
+        versionReason: 'Khách đổi khách sạn',
+      }),
     );
     expect(versioning.copyChildren).toHaveBeenCalledWith(expect.anything(), 10, 11, expect.any(Map));
     expect(tx.actors).toEqual([42]);
+  });
+
+  it('does not inherit the source version reason when an older client omits it', async () => {
+    const { service, quotations } = setup({ ...header, versionReason: 'Lý do của bản nguồn' });
+    await service.createVersion(42, 10, {});
+    expect(quotations.insert).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ versionReason: null }),
+    );
   });
 
   it('sends through the DB function inside a transaction', async () => {

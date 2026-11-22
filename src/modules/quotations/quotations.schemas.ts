@@ -15,6 +15,7 @@ export const QuotationSchema = z
     id: z.number().int(),
     quotationNumber: z.string(),
     versionNumber: z.number().int(),
+    versionReason: z.string().nullable(),
     appliedVersionId: z.number().int().nullable(),
     appliedVersionNumber: z.number().int().nullable(),
     status: QuotationStatusSchema,
@@ -57,6 +58,7 @@ export const QuotationHistorySchema = z
       z.object({
         id: z.number().int(),
         versionNumber: z.number().int(),
+        versionReason: z.string().nullable(),
         status: QuotationStatusSchema,
         createdAt: z.string(),
         sentAt: dateTime(),
@@ -174,6 +176,13 @@ export const CancelQuotationBodySchema = z
 
 export const CreateVersionBodySchema = z
   .object({
+    reason: z
+      .string()
+      .trim()
+      .min(1)
+      .max(2000)
+      .optional()
+      .openapi({ description: 'Lý do nội bộ tạo phiên bản mới' }),
     validUntil: isoDate()
       .optional()
       .openapi({ description: 'Hạn báo giá của phiên bản mới (mặc định giữ như bản cũ)' }),

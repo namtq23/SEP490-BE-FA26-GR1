@@ -484,6 +484,7 @@ CREATE TABLE bbk_travel.quotation (
  created_by BIGINT NOT NULL REFERENCES bbk_travel.app_user(id) ON DELETE RESTRICT,
  quotation_number VARCHAR(100) NOT NULL,
  version_number INTEGER NOT NULL DEFAULT 1 CHECK (version_number > 0),
+ version_reason TEXT CHECK (version_reason IS NULL OR (length(btrim(version_reason)) BETWEEN 1 AND 2000)),
  start_date DATE NOT NULL,
  end_date DATE NOT NULL,
  paying_guest_count INTEGER NOT NULL CHECK (paying_guest_count > 0),

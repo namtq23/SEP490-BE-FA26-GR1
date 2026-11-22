@@ -38,6 +38,7 @@ export const quotationHistoryRepository = {
       .select([
         'q.id',
         'q.versionNumber',
+        'q.versionReason',
         'q.status',
         'q.createdAt',
         'q.sentAt',

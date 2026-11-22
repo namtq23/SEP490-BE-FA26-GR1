@@ -8,6 +8,7 @@ const HEADER_COLUMNS = [
   'q.id',
   'q.quotationNumber',
   'q.versionNumber',
+  'q.versionReason',
   'q.status',
   'q.tourId',
   't.name as tourName',

@@ -277,10 +277,27 @@ describe('E2E: price repository → quotation lifecycle', () => {
 
   it('creates version 2 with copied items, then options + cost estimate lock it', async () => {
     const v2 = await asSale(api().post(`/api/v1/quotations/${s.quotationId}/versions`))
-      .send({})
+      .send({ reason: '  Khách đổi lịch trình  ' })
       .expect(201);
     s.v2Id = v2.body.id;
-    expect(v2.body).toMatchObject({ versionNumber: 2, status: 'DRAFT', totalAmount: 1080 });
+    expect(v2.body).toMatchObject({
+      versionNumber: 2,
+      status: 'DRAFT',
+      totalAmount: 1080,
+      versionReason: 'Khách đổi lịch trình',
+    });
+    const persisted = await asSale(api().get(`/api/v1/quotations/${s.v2Id}`)).expect(200);
+    expect(persisted.body.versionReason).toBe('Khách đổi lịch trình');
+    const history = await asSale(api().get(`/api/v1/quotations/${s.v2Id}/versions`)).expect(200);
+    expect(history.body.versions.find((v: { id: number }) => v.id === s.v2Id).versionReason).toBe(
+      'Khách đổi lịch trình',
+    );
+    expect(
+      history.body.versions.find((v: { id: number }) => v.id === s.quotationId).versionReason,
+    ).toBeNull();
+    await asSale(api().post(`/api/v1/quotations/${s.v2Id}/versions`))
+      .send({ reason: '   ' })
+      .expect(400);
     expect(v2.body.items).toHaveLength(1);
     expect(v2.body.paxTiers).toHaveLength(2);
     expect(v2.body.terms).toHaveLength(1);

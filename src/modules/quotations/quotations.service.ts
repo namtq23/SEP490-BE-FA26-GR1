@@ -140,7 +140,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
       lifecycle(actorId, id, (trx) => deps.quotations.cancel(trx, id, reason)),
 
     /** Sao chép header (version+1, DRAFT) + dòng + phương án + nối dòng + điều khoản + bậc khách trong 1 transaction. */
-    createVersion: (actorId: number, id: number, input: { validUntil?: string }) =>
+    createVersion: (actorId: number, id: number, input: { validUntil?: string; reason?: string }) =>
       runInTx(actorId, async (trx) => {
         const source = await requireQuotation(trx, repos, id);
         if (source.createdBy !== actorId)
@@ -157,6 +157,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
           createdBy: actorId,
           quotationNumber: src.quotationNumber,
           versionNumber,
+          versionReason: input.reason?.trim() ?? null,
           startDate: src.startDate,
           endDate: src.endDate,
           payingGuestCount: src.payingGuestCount,

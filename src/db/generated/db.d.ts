@@ -368,6 +368,7 @@ export interface Quotation {
   tourId: number;
   validUntil: string;
   versionNumber: Generated<number>;
+  versionReason: string | null;
 }
 
 export interface QuotationApplication {
