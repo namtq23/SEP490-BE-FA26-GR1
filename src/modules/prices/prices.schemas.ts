@@ -128,6 +128,12 @@ export const PriceRepositoryQuerySchema = PaginationQuerySchema.extend({
     .openapi({ description: 'Giá của phân khúc này + giá áp mọi phân khúc (NULL)' }),
   date: isoDate().optional().openapi({ description: 'Chỉ giá còn hiệu lực vào ngày sử dụng này' }),
   roomTypeId: z.coerce.number().int().positive().optional(),
+  starTierIds: z
+    .string()
+    .regex(/^\d+(,\d+)*$/, 'starTierIds dạng 1,2,3')
+    .transform((v) => [...new Set(v.split(',').map(Number))])
+    .optional()
+    .openapi({ description: 'Lọc theo hạng sao KS; chỉ giá phòng khớp hạng', example: '1,2' }),
 });
 export type PriceRepositoryQuery = z.output<typeof PriceRepositoryQuerySchema>;
 
@@ -144,6 +150,7 @@ export const PriceRepositoryRowSchema = ServicePriceSchema.extend({
   supplierName: z.string(),
   serviceCategory: ServiceCategorySchema,
   serviceName: z.string().nullable().openapi({ example: 'Biển Xanh Resort – Deluxe Twin' }),
+  starTierId: z.number().int().nullable().openapi({ description: 'Hạng sao của KS (chỉ dòng lưu trú)' }),
 }).openapi('PriceRepositoryRow');
 // ---------------- Giá theo NCC (kèm lịch sử: giá đã ngừng dùng) ----------------
 export const SupplierPriceQuerySchema = z.object({ supplierId: z.coerce.number().int().positive() });

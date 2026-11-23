@@ -128,12 +128,29 @@ export const pricesRepository = {
         eb.or([eb('p.marketSegmentId', '=', segmentId), eb('p.marketSegmentId', 'is', null)]),
       );
     }
+    // Hạng sao KS: khớp số sao + hạng tương đương (KS chưa ghi hạng = STANDARD), như sheetRulesRepository.hotelStarTierIds.
+    if (q.starTierIds?.length) {
+      const tierIds = q.starTierIds;
+      base = base.where((eb) =>
+        eb.exists(
+          eb
+            .selectFrom('starTier as st')
+            .select('st.id')
+            .whereRef('st.stars', '=', 'h.starRating')
+            .where(sql<boolean>`st.equivalent_tier = coalesce(h.equivalent_tier, 'STANDARD')`)
+            .where('st.id', 'in', tierIds),
+        ),
+      );
+    }
     const serviceName = sql<string | null>`coalesce(
       h.name || ' – ' || rt.name, vr.name, vs.name, r.name || ' – ' || mp.name, a.name || ' – ' || tt.name)`;
+    const starTierId = sql<number | null>`(select st.id from bbk_travel.star_tier st
+      where st.stars = h.star_rating and st.equivalent_tier = coalesce(h.equivalent_tier, 'STANDARD') limit 1)`;
     const [rows, count] = await Promise.all([
       base
         .selectAll('p')
         .select(serviceName.as('serviceName'))
+        .select(starTierId.as('starTierId'))
         .select(['sup.countryId', 'sup.vehicleRegionId', 'pc.contractNumber', 'pc.validTo as contractValidTo'])
         .orderBy('p.supplierName')
         .orderBy('p.validFrom')

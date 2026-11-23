@@ -100,7 +100,8 @@ export const pricesModule: AppModule = {
         method: 'get',
         path: '/prices/repository',
         summary: 'Kho giá: giá đang dùng của NCC đang hoạt động',
-        description: 'Đọc từ view v_price_repository. Lọc theo loại dịch vụ, NCC, phân khúc, ngày sử dụng.',
+        description:
+          'Đọc từ view v_price_repository. Lọc theo loại dịch vụ, NCC, phân khúc, ngày sử dụng, hạng sao KS.',
         permissions: [...canRead, Permission.QuotationManage],
         request: { query: S.PriceRepositoryQuerySchema },
         response: { status: 200, schema: S.PriceRepositoryPageSchema },
