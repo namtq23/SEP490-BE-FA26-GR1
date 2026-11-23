@@ -26,6 +26,25 @@ vi.mock('./quotation-pricing-context.repository.js', () => ({
   },
 }));
 vi.mock('./quotation-repricing.js', () => ({ repriceQuotation: vi.fn() }));
+vi.mock('./quotation-pax-tiers.js', () => ({
+  quotationPaxTiers: vi.fn().mockResolvedValue({
+    quotationId: 10,
+    currencyCode: 'USD',
+    usingDefaultTiers: true,
+    marginFloorPct: 12,
+    options: [{ code: 'A', name: 'Báo giá', isSelected: true }],
+    tiers: [
+      {
+        min: 10,
+        max: 14,
+        paying: 10,
+        foc: 0,
+        cells: [{ code: 'A', pricePerPerson: 160.72, marginPct: 20, totalAmount: 1607.2, belowFloor: false }],
+        notes: [],
+      },
+    ],
+  }),
+}));
 vi.mock('./quotation-display.repository.js', () => ({
   quotationDisplayRepository: {
     itinerary: vi.fn().mockResolvedValue([]),
@@ -164,10 +183,15 @@ describe('quotations.service', () => {
     );
   });
 
-  it('sends through the DB function inside a transaction', async () => {
+  it('sends through the DB function with a customer-safe pax tier table', async () => {
     const { service, quotations } = setup();
     await service.send(42, 10);
-    expect(quotations.send).toHaveBeenCalledWith(expect.anything(), 10);
+    // Không lãi, cờ dưới sàn hay ghi chú xe; chỉ giá/khách theo phương án và bậc.
+    expect(quotations.send).toHaveBeenCalledWith(expect.anything(), 10, {
+      currency: 'USD',
+      options: [{ code: 'A', name: 'Báo giá' }],
+      rows: [{ min: 10, max: 14, foc: 0, cells: [{ code: 'A', price_per_person: 160.72 }] }],
+    });
   });
   it('rejects creating a version under another seller identity', async () => {
     const { service, quotations } = setup();
