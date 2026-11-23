@@ -17,6 +17,8 @@ import type { CreateQuotationBody, QuotationListQuery, UpdateQuotationBody } fro
 import { quotationHistoryRepository as history, versionSummary } from './quotation-history.repository.js';
 import { quotationPricingContextRepository } from './quotation-pricing-context.repository.js';
 import { repriceQuotation } from './quotation-repricing.js';
+import { quotationPaxTiers } from './quotation-pax-tiers.js';
+import { paxTierPriceSnapshot } from './quotation-pax-tier-snapshot.js';
 
 /** Trường header làm đổi kết quả quy tắc giá → tính lại cả báo giá (SPEC §6.6). */
 const PRICING_HEADER_FIELDS = [
@@ -137,7 +139,9 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
         const supplement = await singleSupplementState(trx, repos, id);
         if (supplement.manual === null && supplement.auto > 0)
           await deps.quotations.update(trx, id, { singleRoomSupplement: supplement.auto });
-        await deps.quotations.send(trx, id);
+        // UC-Q02: chốt bảng giá bậc ngay lúc gửi; báo giá đã gửi đọc lại từ export_snapshot.
+        const tierPrices = paxTierPriceSnapshot(await quotationPaxTiers(trx, id));
+        await deps.quotations.send(trx, id, tierPrices);
       }),
     confirm: (actorId: number, id: number) =>
       lifecycle(actorId, id, async (trx) => {
