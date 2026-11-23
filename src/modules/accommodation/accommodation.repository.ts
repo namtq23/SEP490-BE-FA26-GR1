@@ -64,6 +64,8 @@ export const accommodationRepository = {
         'r.id',
         'r.hotelId',
         'r.name',
+        'r.nameEn',
+        'r.nameZh',
         'r.maxOccupancy',
         'r.bedType',
         'r.isRoh',

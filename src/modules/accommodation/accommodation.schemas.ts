@@ -10,6 +10,8 @@ export const RoomTypeSchema = z
     id: z.number().int(),
     hotelId: z.number().int(),
     name: z.string(),
+    nameEn: z.string().nullable().openapi({ description: 'Tên tiếng Anh (cho bản in song ngữ)' }),
+    nameZh: z.string().nullable().openapi({ description: 'Tên tiếng Trung (cho bản in song ngữ)' }),
     maxOccupancy: z.number().int(),
     bedType: z.string().nullable(),
     isRoh: z.boolean().openapi({ description: 'Run-of-house' }),
@@ -82,6 +84,8 @@ export type UpdateHotelBody = z.output<typeof UpdateHotelBodySchema>;
 export const CreateRoomTypeBodySchema = z
   .object({
     name: z.string().trim().min(1).max(100).openapi({ example: 'Deluxe Twin' }),
+    nameEn: z.string().trim().max(100).nullish().openapi({ example: 'Deluxe Twin' }),
+    nameZh: z.string().trim().max(100).nullish().openapi({ example: '豪华双床房' }),
     maxOccupancy: z.number().int().positive().openapi({ example: 2 }),
     bedType: z.string().trim().max(100).nullish().openapi({ example: 'Twin' }),
     isRoh: z.boolean().default(false),

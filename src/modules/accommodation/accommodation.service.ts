@@ -88,6 +88,8 @@ export function createAccommodationService(deps: AccommodationServiceDeps) {
         id: r.id,
         hotelId: r.hotelId,
         name: r.name,
+        nameEn: r.nameEn,
+        nameZh: r.nameZh,
         maxOccupancy: r.maxOccupancy,
         bedType: r.bedType,
         isRoh: r.isRoh,
