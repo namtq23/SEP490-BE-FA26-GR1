@@ -15,6 +15,10 @@ export const ItemInputSchema = z.strictObject({
 export const DayInputSchema = z.strictObject({
   title,
   description: z.string().trim().max(20000).nullable(),
+  /** Khu vực (tỉnh/thành) của ngày. Bỏ qua = giữ nguyên; null = xoá khu vực. */
+  administrativeAreaId: z.number().int().positive().nullable().optional(),
+  /** Số đêm nghỉ lại cuối ngày (0 = không nghỉ đêm). Bỏ qua = giữ nguyên. */
+  nights: z.number().int().min(0).max(60).optional(),
   items: z
     .array(ItemInputSchema)
     .max(100)
@@ -98,6 +102,10 @@ export const DaySchema = z.object({
   dayNumber: z.number().int(),
   title: z.string().nullable(),
   description: z.string().nullable(),
+  administrativeAreaId: z.number().int().nullable(),
+  /** Tên khu vực để hiển thị (null khi chưa chọn). */
+  areaName: z.string().nullable(),
+  nights: z.number().int(),
   items: z.array(ItemSchema),
 });
 export const TourSchema = z.object({

@@ -21,7 +21,15 @@ export const quotationDisplayRepository = {
     db
       .selectFrom('tourDay as d')
       .innerJoin('quotation as q', 'q.tourId', 'd.tourId')
-      .select(['d.dayNumber', 'd.title', 'd.description'])
+      .leftJoin('administrativeArea as ar', 'ar.id', 'd.administrativeAreaId')
+      .select([
+        'd.dayNumber',
+        'd.title',
+        'd.description',
+        'd.administrativeAreaId',
+        'd.nights',
+        'ar.name as areaName',
+      ])
       .where('q.id', '=', quotationId)
       .orderBy('d.dayNumber')
       .execute(),

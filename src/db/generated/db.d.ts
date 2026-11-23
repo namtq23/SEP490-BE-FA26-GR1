@@ -710,9 +710,11 @@ export interface Tour {
 }
 
 export interface TourDay {
+  administrativeAreaId: number | null;
   dayNumber: number;
   description: string | null;
   id: Generated<number>;
+  nights: Generated<number>;
   title: string | null;
   tourId: number;
 }

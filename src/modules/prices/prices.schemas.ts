@@ -152,6 +152,12 @@ export const PriceRepositoryQuerySchema = PaginationQuerySchema.extend({
   search: z.string().trim().max(200).optional(),
   serviceCategory: ServiceCategorySchema.optional(),
   supplierId: z.coerce.number().int().positive().optional(),
+  administrativeAreaId: z.coerce
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .openapi({ description: 'Khu vực (tỉnh/thành) của NCC, vd khu vực của ngày trong lịch trình' }),
   marketSegmentId: z.coerce
     .number()
     .int()

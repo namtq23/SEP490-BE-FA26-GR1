@@ -214,7 +214,13 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
     saveDay: (
       actorId: number,
       quotationId: number,
-      input: { dayNumber: number; title: string; description: string | null },
+      input: {
+        dayNumber: number;
+        title: string;
+        description: string | null;
+        administrativeAreaId?: number | null;
+        nights?: number;
+      },
     ) =>
       mutate(actorId, quotationId, async (trx) => {
         if ((await deps.quotations.listCostEstimates(trx, quotationId)).length) {
@@ -226,6 +232,7 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
           input.dayNumber,
           input.title,
           input.description,
+          { administrativeAreaId: input.administrativeAreaId, nights: input.nights },
         );
       }),
 

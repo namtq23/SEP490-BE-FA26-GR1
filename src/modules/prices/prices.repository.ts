@@ -122,6 +122,7 @@ export const pricesRepository = {
       );
     if (q.serviceCategory) base = base.where('p.serviceCategory', '=', q.serviceCategory);
     if (q.supplierId) base = base.where('p.supplierId', '=', q.supplierId);
+    if (q.administrativeAreaId) base = base.where('sup.administrativeAreaId', '=', q.administrativeAreaId);
     if (q.roomTypeId) base = base.where('p.roomTypeId', '=', q.roomTypeId);
     if (q.ids) base = base.where('p.id', 'in', q.ids);
     if (q.serviceItemIds) {
