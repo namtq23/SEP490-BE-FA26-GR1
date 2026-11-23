@@ -254,6 +254,45 @@ describe('E2E: quotation pricing rules (BE-RUL)', () => {
       .expect(400);
   });
 
+  it('suggests thresholds and solves the markup for a target price, then applies it (UC-Q08)', async () => {
+    const get = () => as('sale')(api().get(`/api/v1/quotations/${s.quotationId}`)).expect(200);
+    const before = (await get()).body;
+    const suggestions = await as('sale')(api().get(`/api/v1/quotations/${s.quotationId}/pricing/suggestions`)).expect(200);
+    expect(suggestions.body.pricePerPerson).toBe(before.pricePerPerson);
+    expect(typeof suggestions.body.note).toBe('string');
+    for (const x of suggestions.body.suggestions) {
+      expect(x.savingPerPerson).toBeGreaterThan(0);
+      expect(x.pricePerPerson.to).toBeLessThan(x.pricePerPerson.from);
+      expect(x.reasons.length).toBeGreaterThan(0);
+    }
+
+    // Giá/khách hiện tại 2296 ÷ 20 khách = 114,8 (giá vốn 102,5) → mục tiêu 118, làm tròn lên bội 5 = 120.
+    const plan = await as('sale')(api().post(`/api/v1/quotations/${s.quotationId}/pricing/target`))
+      .send({ targetPricePerPerson: 118, roundTo: 5 })
+      .expect(200);
+    expect(plan.body).toMatchObject({ feasible: true, requestedPricePerPerson: 120, roundTo: 5 });
+    expect(plan.body.current.markupPercent).toBe(12);
+    expect(plan.body.proposed.pricePerPerson).toBeGreaterThanOrEqual(120);
+    expect(plan.body.proposed.pricePerPerson).toBeLessThan(120.01);
+
+    // Áp dụng bằng PATCH markup: giá thật của báo giá khớp bản xem trước.
+    const applied = await as('sale')(api().patch(`/api/v1/quotations/${s.quotationId}`))
+      .send({ markupPercent: plan.body.proposed.markupPercent })
+      .expect(200);
+    expect(applied.body.pricePerPerson).toBe(plan.body.proposed.pricePerPerson);
+    await as('sale')(api().patch(`/api/v1/quotations/${s.quotationId}`)).send({ markupPercent: 12 }).expect(200);
+    expect((await get()).body.pricePerPerson).toBe(before.pricePerPerson);
+
+    const unreachable = await as('sale')(api().post(`/api/v1/quotations/${s.quotationId}/pricing/target`))
+      .send({ targetPricePerPerson: 1_000_000 })
+      .expect(200);
+    expect(unreachable.body).toMatchObject({ feasible: false, reason: 'UNREACHABLE' });
+    await as('sale')(api().post(`/api/v1/quotations/${s.quotationId}/pricing/target`)).send({}).expect(400);
+    await as('sale')(api().post(`/api/v1/quotations/${s.quotationId}/pricing/target`))
+      .send({ roundTo: 7 })
+      .expect(400);
+  });
+
   it('computes the single-room supplement from the price (UC-Q05) and lets Sale override it', async () => {
     const pricing = () =>
       as('sale')(api().get(`/api/v1/quotations/${s.quotationId}/pricing`))
