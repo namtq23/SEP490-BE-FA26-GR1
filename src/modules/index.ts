@@ -12,6 +12,7 @@ import { visaModule } from './visa/visa.routes.js';
 import { diningModule } from './dining/dining.routes.js';
 import { attractionsModule } from './attractions/attractions.routes.js';
 import { partnersModule } from './partners/partners.routes.js';
+import { tourRequestsModule } from './tour-requests/tour-requests.routes.js';
 import { toursModule } from './tours/tours.routes.js';
 import { reportsModule } from './reports/reports.routes.js';
 import { costEstimatesModule } from './cost-estimates/cost-estimates.routes.js';
@@ -33,6 +34,7 @@ export const modules: AppModule[] = [
   diningModule,
   attractionsModule,
   partnersModule,
+  tourRequestsModule,
   toursModule,
   reportsModule,
   costEstimatesModule,

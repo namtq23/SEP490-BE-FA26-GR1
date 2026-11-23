@@ -62,7 +62,11 @@ export function createToursService({
       return toPage(rows, total, query);
     },
     create: (actorId: number, input: CreateTour) =>
-      runInTx(actorId, async (trx) => get(actorId, await repo.create(trx, actorId, input), trx)),
+      runInTx(actorId, async (trx) => {
+        if (input.tourRequestId != null && !(await repo.tourRequest(trx, input.tourRequestId)))
+          throw new BusinessRuleError('Yêu cầu tour không tồn tại.');
+        return get(actorId, await repo.create(trx, actorId, input), trx);
+      }),
     /** Seller nào xem được tour mẫu cũng nhân bản được; bản sao thuộc về người bấm và sửa độc lập. */
     duplicate: (actorId: number, id: number, input: DuplicateTour) =>
       runInTx(actorId, async (trx) => {

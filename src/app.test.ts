@@ -26,6 +26,7 @@ describe('app (no DB)', () => {
       'Dining',
       'Attractions',
       'Partners',
+      'Tour requests',
       'Tours',
       'Reports',
       'Cost estimates',
