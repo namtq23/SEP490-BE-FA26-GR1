@@ -259,16 +259,30 @@ describe('E2E: price repository → quotation lifecycle', () => {
       .send({ unitPrice: 80 })
       .expect(200);
     expect(below.body).toMatchObject({ totalCostAmount: 900, totalAmount: 800 });
+    // UC-Q03: send-check báo trước đúng lý do mà POST /send sẽ chặn.
+    const check = await asSale(api().get(`/api/v1/quotations/${s.quotationId}/send-check`)).expect(200);
+    expect(check.body).toMatchObject({ quotationId: s.quotationId, canSend: false });
+    expect(check.body.blockers).toContainEqual(
+      expect.objectContaining({ code: 'SALE_BELOW_COST', data: { gap: 100 } }),
+    );
     const blocked = await asSale(api().post(`/api/v1/quotations/${s.quotationId}/send`)).expect(422);
     expect(blocked.body.message).toMatch(/Giá bán thấp hơn giá vốn/);
     await asSale(api().patch(`/api/v1/quotations/${s.quotationId}/items/${itemId}`))
       .send({ unitPrice: 108 })
       .expect(200);
+    const ready = await asSale(api().get(`/api/v1/quotations/${s.quotationId}/send-check`)).expect(200);
+    expect(ready.body).toMatchObject({ canSend: true, blockers: [] });
+    expect(ready.body.passes.map((p: { code: string }) => p.code)).toContain('PRICES_MATCH');
   });
 
   it('sends (snapshot frozen, no cost) then confirms; sent quotations are locked', async () => {
     const sent = await asSale(api().post(`/api/v1/quotations/${s.quotationId}/send`)).expect(200);
     expect(sent.body.status).toBe('SENT');
+    const afterSend = await asSale(api().get(`/api/v1/quotations/${s.quotationId}/send-check`)).expect(200);
+    expect(afterSend.body).toMatchObject({
+      canSend: false,
+      blockers: [{ code: 'NOT_SENDABLE', message: 'Báo giá đã gửi' }],
+    });
     const snap = await asSale(api().get(`/api/v1/quotations/${s.quotationId}/snapshot`)).expect(200);
     expect(snap.body.final).toBe(true);
     expect(snap.body.snapshot.total).toBe(1080);
