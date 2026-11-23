@@ -7,6 +7,8 @@ import { pricesRepository } from '../prices/prices.repository.js';
 import { quotationItemRoutes } from './quotation-items.routes.js';
 import { quotationPricingRoutes } from './quotation-pricing.routes.js';
 import { createQuotationPricingService } from './quotation-pricing.service.js';
+import { quotationSendCheckRoutes } from './quotation-send-check.routes.js';
+import { createSendCheckService } from './quotation-send-check.service.js';
 import { quotationItemsRepository } from './quotation-items.repository.js';
 import { quotationVersioningRepository } from './quotation-versioning.repository.js';
 import { createQuotationItemsService } from './quotation-items.service.js';
@@ -30,6 +32,7 @@ export const quotationsModule: AppModule = {
   routes: (ctx) => {
     const repos = { quotations: quotationsRepository, items: quotationItemsRepository };
     const base = { db: ctx.db, runInTx: ctx.runInTx, ...repos };
+    const pricing = createQuotationPricingService(base);
     const c = createQuotationsController(
       createQuotationsService({ ...base, versioning: quotationVersioningRepository }),
       createQuotationItemsService({ ...base, prices: pricesRepository }),
@@ -72,7 +75,8 @@ export const quotationsModule: AppModule = {
         handler: c.update,
       }),
       ...quotationItemRoutes(c),
-      ...quotationPricingRoutes(createQuotationPricingService(base)),
+      ...quotationPricingRoutes(pricing),
+      ...quotationSendCheckRoutes(createSendCheckService({ ...base, pricing })),
       defineRoute({
         method: 'post',
         path: '/quotations/:id/send',
