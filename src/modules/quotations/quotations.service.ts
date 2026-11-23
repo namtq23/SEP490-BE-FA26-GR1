@@ -206,6 +206,11 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
     ) =>
       runInTx(actorId, async (trx) => {
         const q = await requireQuotation(trx, repos, id);
+        // UC-Q06: dự toán lập sau khi khách xác nhận (DB cho phép cả bản nháp — chặn ở đây cho rõ nghiệp vụ).
+        if (q.status !== 'CONFIRMED')
+          throw new BusinessRuleError('Chỉ lập dự toán cho báo giá đã được khách xác nhận.');
+        if ((await deps.quotations.listCostEstimates(trx, id)).length)
+          throw new BusinessRuleError('Báo giá này đã có dự toán. Dự toán là bản chốt, không lập lại.');
         const estimateNumber = input.estimateNumber ?? `DT-${q.quotationNumber}-v${q.versionNumber}`;
         const estimateId = await deps.quotations.generateCostEstimate(
           trx,

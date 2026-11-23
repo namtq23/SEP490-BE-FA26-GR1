@@ -424,22 +424,55 @@ describe('E2E: price repository → quotation lifecycle', () => {
     const intact = await asSale(api().get(`/api/v1/quotations/${s.v2Id}`)).expect(200);
     for (const option of intact.body.options) expect(option.itemIds).toEqual([itemId]);
 
-    const est = await asSale(api().post(`/api/v1/quotations/${s.v2Id}/cost-estimates`))
+    // UC-Q06: bản nháp chưa được khách xác nhận → không lập dự toán, và vẫn sửa được.
+    const draftEstimate = await asSale(api().post(`/api/v1/quotations/${s.v2Id}/cost-estimates`))
+      .send({})
+      .expect(422);
+    expect(draftEstimate.body.message).toMatch(/đã được khách xác nhận/);
+    await asSale(api().get(`/api/v1/quotations/${s.v2Id}/cost-estimates`)).expect(200, []);
+  });
+
+  it('builds the cost estimate of a confirmed quotation once, with lines by supplier (UC-Q06)', async () => {
+    const est = await asSale(api().post(`/api/v1/quotations/${s.quotationId}/cost-estimates`))
       .send({})
       .expect(201);
     expect(est.body).toMatchObject({ estimatedCost: 900, estimatedReceipts: 1080, estimatedDifference: 180 });
 
-    const locked = await asSale(api().patch(`/api/v1/quotations/${s.v2Id}`))
-      .send({ isNoShopping: true })
+    const detail = await asSale(
+      api().get(`/api/v1/quotations/${s.quotationId}/cost-estimates/${est.body.id}`),
+    ).expect(200);
+    expect(detail.body).toMatchObject({
+      id: est.body.id,
+      quotationId: s.quotationId,
+      versionNumber: 1,
+      payingGuestCount: 20,
+      focGuestCount: 1,
+      currencyCode: 'USD',
+      estimatedCost: 900,
+      estimatedReceipts: 1080,
+      estimatedDifference: 180,
+    });
+    expect(detail.body.estimateNumber).toMatch(/^DT-BG-/);
+    expect(detail.body.lines).toEqual([
+      expect.objectContaining({
+        dayNumber: 1,
+        categoryCode: 'ACCOMMODATION',
+        supplierId: s.supplierId,
+        quantity: 10,
+        occurrenceCount: 1,
+        unit: 'ROOM',
+        unitPrice: 90,
+        totalAmount: 900,
+      }),
+    ]);
+    expect(JSON.stringify(detail.body)).not.toMatch(/sellingUnitPrice/);
+
+    const again = await asSale(api().post(`/api/v1/quotations/${s.quotationId}/cost-estimates`))
+      .send({})
       .expect(422);
-    expect(locked.body.message).toMatch(/dự toán/);
-    await asSale(api().put(`/api/v1/quotations/${s.v2Id}/itinerary/day`))
-      .send({ dayNumber: 1, title: 'Không được lưu', description: null })
-      .expect(422);
-    await asSale(api().delete(`/api/v1/quotations/${s.v2Id}/items/${itemId}`)).expect(422);
-    const retained = await asSale(api().get(`/api/v1/quotations/${s.v2Id}`)).expect(200);
-    expect(retained.body.items).toHaveLength(1);
-    for (const option of retained.body.options) expect(option.itemIds).toEqual([itemId]);
+    expect(again.body.message).toMatch(/đã có dự toán/);
+    // Dự toán thuộc báo giá khác → 404, không lộ dữ liệu chéo.
+    await asSale(api().get(`/api/v1/quotations/${s.v2Id}/cost-estimates/${est.body.id}`)).expect(404);
   });
 
   it('lists quotations filtered by creator and status', async () => {
