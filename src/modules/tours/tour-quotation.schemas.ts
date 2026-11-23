@@ -33,6 +33,9 @@ export type QuoteFromTour = z.infer<typeof QuoteFromTourSchema>;
 export const PricePreviewQuerySchema = z.object({
   startDate: isoDate(),
   marketSegmentId: z.coerce.number().int().positive(),
+  // Gợi ý số lượng theo đoàn: chỉ tính khi có đủ hai số khách (trả tiền + FOC).
+  payingGuestCount: z.coerce.number().int().min(1).max(10000).optional(),
+  focGuestCount: z.coerce.number().int().min(0).max(10000).optional(),
 });
 export type PricePreviewQuery = z.infer<typeof PricePreviewQuerySchema>;
 export const PricePreviewSchema = z.array(
@@ -48,6 +51,20 @@ export const PricePreviewSchema = z.array(
         currencyCode: z.string(),
         pricingUnit: z.string(),
         supplierName: z.string().nullable(),
+      })
+      .nullable(),
+    // Số lượng gợi ý theo đoàn; null khi thiếu số khách hoặc không gợi ý được (đơn vị lạ, xe chưa có giá…).
+    suggestion: z
+      .object({
+        // quantity null = không gợi ý được cho dòng này — seller tự nhập.
+        quantity: z.number().positive().nullable(),
+        reason: z.string(),
+        vehicle: z
+          .object({
+            seats: z.number().int(),
+            neededSeats: z.number().int(),
+          })
+          .nullable(),
       })
       .nullable(),
   }),

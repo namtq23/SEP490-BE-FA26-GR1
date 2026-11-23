@@ -39,6 +39,19 @@ export const tourQuotationRepository = {
     // Multiple eligible prices require an explicit Seller choice; never guess a rate.
     return rows.length === 1 ? rows[0] : undefined;
   },
+  /** Giá xe cùng tuyến (mọi loại xe) còn hiệu lực ngày + phân khúc, kèm số chỗ — để gợi ý loại xe đủ chỗ. */
+  async vehicleChoices(db: Executor, routeId: number, date: string, segmentId: number) {
+    return db
+      .selectFrom('vPriceRepository as sp')
+      .innerJoin('vehicleType as vt', 'vt.id', 'sp.vehicleTypeId')
+      .select(['vt.seatCapacity as seats'])
+      .where('sp.vehicleRouteId', '=', routeId)
+      .where('sp.validFrom', '<=', date)
+      .where('sp.validTo', '>=', date)
+      .where((eb) => eb.or([eb('sp.marketSegmentId', '=', segmentId), eb('sp.marketSegmentId', 'is', null)]))
+      .orderBy('vt.seatCapacity')
+      .execute();
+  },
   partner: (db: Executor, id: number) =>
     db.selectFrom('partnerAgent').select('id').where('id', '=', id).executeTakeFirst(),
   segment: (db: Executor, id: number) =>
