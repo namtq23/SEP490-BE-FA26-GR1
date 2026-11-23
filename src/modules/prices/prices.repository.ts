@@ -51,7 +51,9 @@ export const pricesRepository = {
    * màn hồ sơ NCC. Cảnh điểm và visa nhập trực tiếp áp mọi thị trường: bỏ ô phân khúc/phụ lục cũ.
    */
   listBySupplier(db: Executor, supplierId: number) {
-    const owner = sql<number | null>`coalesce(h.supplier_id, vr.supplier_id, vs.supplier_id, r.supplier_id, a.supplier_id)`;
+    const owner = sql<
+      number | null
+    >`coalesce(h.supplier_id, vr.supplier_id, vs.supplier_id, r.supplier_id, a.supplier_id)`;
     const serviceName = sql<string | null>`coalesce(
       h.name || ' – ' || rt.name, vr.name, vs.name, r.name || ' – ' || mp.name, a.name || ' – ' || tt.name)`;
     return db
@@ -121,6 +123,31 @@ export const pricesRepository = {
     if (q.serviceCategory) base = base.where('p.serviceCategory', '=', q.serviceCategory);
     if (q.supplierId) base = base.where('p.supplierId', '=', q.supplierId);
     if (q.roomTypeId) base = base.where('p.roomTypeId', '=', q.roomTypeId);
+    if (q.ids) base = base.where('p.id', 'in', q.ids);
+    if (q.serviceItemIds) {
+      const items = q.serviceItemIds;
+      const column = {
+        ACCOMMODATION: 'p.roomTypeId',
+        TRANSPORT: 'p.vehicleRouteId',
+        VISA: 'p.visaServiceId',
+        DINING: 'p.menuPackageId',
+        ATTRACTION: 'p.ticketTypeId',
+      } as const;
+      const categories = (Object.keys(column) as (keyof typeof column)[]).filter((c) =>
+        items.some((i) => i.category === c),
+      );
+      base = base.where((eb) =>
+        eb.or(
+          categories.map((c) =>
+            eb(
+              column[c],
+              'in',
+              items.filter((i) => i.category === c).map((i) => i.id),
+            ),
+          ),
+        ),
+      );
+    }
     if (q.date) base = base.where('p.validFrom', '<=', q.date).where('p.validTo', '>=', q.date);
     if (q.marketSegmentId) {
       const segmentId = q.marketSegmentId;

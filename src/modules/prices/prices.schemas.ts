@@ -115,7 +115,39 @@ export const ServicePriceListQuerySchema = PaginationQuerySchema.extend({
 export type ServicePriceListQuery = z.output<typeof ServicePriceListQuerySchema>;
 
 // ---------------- Kho giá (v_price_repository) ----------------
+const MAX_LOOKUP = 100;
+const REPOSITORY_CATEGORIES = ['ACCOMMODATION', 'TRANSPORT', 'VISA', 'DINING', 'ATTRACTION'] as const;
+type RepositoryCategory = (typeof REPOSITORY_CATEGORIES)[number];
+
+/** Danh sách id ngăn cách bằng dấu phẩy ("1,2,3"), bỏ trùng, tối đa MAX_LOOKUP phần tử. */
+const idList = (description: string, example: string) =>
+  z
+    .string()
+    .regex(/^[1-9]\d*(,[1-9]\d*)*$/, 'Danh sách id dạng 1,2,3')
+    .transform((v) => [...new Set(v.split(',').map(Number))])
+    .refine((v) => v.length <= MAX_LOOKUP, `Tối đa ${MAX_LOOKUP} id mỗi lần`)
+    .openapi({ description, example, type: 'string' });
+
+/** "ACCOMMODATION:12,TRANSPORT:3" → [{ category, id }]: loại dịch vụ + id loại phòng / tuyến xe / visa / gói ăn / loại vé. */
+const serviceItemList = z
+  .string()
+  .regex(/^[A-Z]+:[1-9]\d*(,[A-Z]+:[1-9]\d*)*$/, 'Danh sách dạng LOẠI:id,LOẠI:id')
+  .transform((v) => [...new Set(v.split(','))].map((x) => x.split(':') as [string, string]))
+  .refine((v) => v.length <= MAX_LOOKUP, `Tối đa ${MAX_LOOKUP} dịch vụ mỗi lần`)
+  .refine(
+    (v) => v.every(([c]) => (REPOSITORY_CATEGORIES as readonly string[]).includes(c)),
+    `Loại dịch vụ phải thuộc ${REPOSITORY_CATEGORIES.join(' | ')}`,
+  )
+  .transform((v) => v.map(([category, id]) => ({ category: category as RepositoryCategory, id: Number(id) })))
+  .openapi({
+    description: 'Mọi ô giá (mọi phân khúc, mùa) của các dịch vụ này',
+    example: 'ACCOMMODATION:12,TRANSPORT:3',
+    type: 'string',
+  });
+
 export const PriceRepositoryQuerySchema = PaginationQuerySchema.extend({
+  ids: idList('Chỉ các ô giá có id này (so sánh, thêm vào báo giá)', '101,102').optional(),
+  serviceItemIds: serviceItemList.optional(),
   countryId: z.coerce.number().int().positive().optional(),
   search: z.string().trim().max(200).optional(),
   serviceCategory: ServiceCategorySchema.optional(),
