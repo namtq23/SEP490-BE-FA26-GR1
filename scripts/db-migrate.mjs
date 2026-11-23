@@ -62,6 +62,7 @@ async function needsBaselineFake(url) {
 const RENAMED = [
   ['0014_visa_exemption_any_nationality', '0015_visa_exemption_any_nationality'],
   ['0013_visa_airport_tier_exemption', '0014_visa_airport_tier_exemption'],
+  ['0023_multilingual_service_names', '0024_multilingual_service_names'],
 ];
 
 async function renameLegacyMigrations(url) {

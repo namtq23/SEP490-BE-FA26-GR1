@@ -188,6 +188,17 @@ export interface MenuPackage {
   restaurantId: number;
 }
 
+export interface Notification {
+  createdAt: Generated<Timestamp>;
+  dedupeKey: string;
+  id: Generated<number>;
+  kind: string;
+  link: string | null;
+  readAt: Timestamp | null;
+  recipientId: number;
+  title: string;
+}
+
 export interface PartnerAgent {
   code: string;
   contactName: string | null;
@@ -387,6 +398,10 @@ export interface Quotation {
   singleRoomSupplement: Numeric | null;
   startDate: string;
   status: Generated<string>;
+  /**
+   * Lý do của trạng thái hiện tại (vì sao đang ở trạng thái này). Khi huỷ thì trùng cancel_reason.
+   */
+  statusReason: string | null;
   totalAmount: Generated<Numeric>;
   totalCostAmount: Generated<Numeric>;
   tourId: number;
@@ -507,6 +522,16 @@ export interface QuotationPaxTier {
   maxPayingGuests: number;
   minPayingGuests: number;
   quotationId: number;
+}
+
+export interface QuotationStatusHistory {
+  changedAt: Generated<Timestamp>;
+  changedBy: number | null;
+  fromStatus: string | null;
+  id: Generated<number>;
+  quotationId: number;
+  reason: string | null;
+  toStatus: string;
 }
 
 export interface QuotationTerm {
@@ -919,6 +944,7 @@ export interface DB {
   hotel: Hotel;
   marketSegment: MarketSegment;
   menuPackage: MenuPackage;
+  notification: Notification;
   partnerAgent: PartnerAgent;
   partnerServiceRestriction: PartnerServiceRestriction;
   permission: Permission;
@@ -939,6 +965,7 @@ export interface DB {
   quotationOption: QuotationOption;
   quotationOptionItem: QuotationOptionItem;
   quotationPaxTier: QuotationPaxTier;
+  quotationStatusHistory: QuotationStatusHistory;
   quotationTerm: QuotationTerm;
   reference: Reference;
   referenceHistory: ReferenceHistory;
