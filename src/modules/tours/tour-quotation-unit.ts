@@ -11,7 +11,7 @@ const units = new Map([
   ['DOAN', 'GROUP'],
 ]);
 
-function normalizeUnit(unit: string) {
+export function normalizeUnit(unit: string) {
   const key = unit
     .trim()
     .toUpperCase()

@@ -13,6 +13,7 @@ import { resolveItemPricing } from '../quotations/quotation-pricing.js';
 import { repriceQuotation } from '../quotations/quotation-repricing.js';
 import type { PricePreviewQuery, QuoteFromTour } from './tour-quotation.schemas.js';
 import { classifyPreview } from './tour-price-preview.js';
+import { suggestServiceQuantity } from './tour-quotation-suggestion.js';
 import { quotationDraftsRepository as drafts } from './quotation-drafts.repository.js';
 import { tourQuoteUnitsMatch } from './tour-quotation-unit.js';
 
@@ -37,6 +38,8 @@ export function createTourQuotationService(db: Executor, runInTx: TxRunner) {
       if (!(await repo.segment(db, query.marketSegmentId)))
         throw new BusinessRuleError('Phân khúc không còn sử dụng.');
       const days = await tours.days(db, id);
+      const hasGuests = query.payingGuestCount !== undefined && query.focGuestCount !== undefined;
+      const persons = hasGuests ? query.payingGuestCount! + query.focGuestCount! : null;
       const result = [];
       for (const day of days)
         for (const item of day.items) {
@@ -49,11 +52,22 @@ export function createTourQuotationService(db: Executor, runInTx: TxRunner) {
             item.visaServiceId,
           ].some((v) => v !== null);
           const rows = linked ? await repo.eligiblePrices(db, item, date, query.marketSegmentId) : [];
+          const suggestion =
+            persons !== null && persons > 0
+              ? suggestServiceQuantity(
+                  item,
+                  persons,
+                  item.serviceCategory === 'TRANSPORT' && item.vehicleRouteId !== null
+                    ? await repo.vehicleChoices(db, item.vehicleRouteId, date, query.marketSegmentId)
+                    : [],
+                )
+              : null;
           result.push({
             tourItemId: item.id,
             dayNumber: day.dayNumber,
             date,
             ...classifyPreview(linked, rows),
+            suggestion,
           });
         }
       return result;
