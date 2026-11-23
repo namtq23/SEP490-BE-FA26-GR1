@@ -723,6 +723,7 @@ export interface TourItem {
   description: string;
   id: Generated<number>;
   itemOrder: number;
+  meals: Generated<string[]>;
   menuPackageId: number | null;
   quantity: Numeric | null;
   roomTypeId: number | null;

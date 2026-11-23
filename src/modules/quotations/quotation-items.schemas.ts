@@ -10,6 +10,7 @@ export const QuotationItemSchema = z
     id: z.number().int(),
     dayNumber: z.number().int().nullable(),
     serviceCategory: z.string().nullable(),
+    meals: z.array(z.string()).openapi({ description: 'Bữa dịch vụ đảm nhận: B sáng, L trưa, D tối (UC-T03)' }),
     supplierId: z.number().int().nullable(),
     supplierName: z.string().nullable(),
     supplierNameEn: z.string().nullable().openapi({ description: 'Tên NCC tiếng Anh (bản gửi khách EN)' }),

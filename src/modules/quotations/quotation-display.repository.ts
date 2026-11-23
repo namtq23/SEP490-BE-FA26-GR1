@@ -80,6 +80,7 @@ export const quotationDisplayRepository = {
         'pc.validTo as contractValidTo',
       ])
       .select(sql<string | null>`coalesce(ti.service_category, s.service_category)`.as('serviceCategory'))
+      .select(sql<string[]>`coalesce(ti.meals, '{}')`.as('meals'))
       .select(localizedName('en').as('nameEn'))
       .select(localizedName('zh').as('nameZh'))
       .select(
