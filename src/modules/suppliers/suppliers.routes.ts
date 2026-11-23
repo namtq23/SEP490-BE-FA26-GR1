@@ -75,7 +75,7 @@ export const suppliersModule: AppModule = {
       defineRoute({
         method: 'post',
         path: '/suppliers/:id/deactivate',
-        summary: 'Ngừng dùng NCC (ẩn giá khỏi kho giá)',
+        summary: 'Ngừng dùng NCC (ẩn giá khỏi kho giá). Quản lý / Nhân viên giá: chỉ NCC bộ phận mình',
         permissions: canWrite,
         request: byId,
         response: { status: 200, schema: S.SupplierSchema },
@@ -84,7 +84,7 @@ export const suppliersModule: AppModule = {
       defineRoute({
         method: 'post',
         path: '/suppliers/:id/activate',
-        summary: 'Dùng lại NCC',
+        summary: 'Dùng lại NCC. Quản lý / Nhân viên giá: chỉ NCC bộ phận mình',
         permissions: canWrite,
         request: byId,
         response: { status: 200, schema: S.SupplierSchema },

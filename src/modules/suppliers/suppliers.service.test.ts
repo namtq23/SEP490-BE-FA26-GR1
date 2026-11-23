@@ -399,4 +399,17 @@ describe('suppliers.service', () => {
       await expect(service.remove(7, 99)).rejects.toBeInstanceOf(NotFoundError);
     });
   });
+
+  it('ngừng dùng NCC ngoài bộ phận → chặn trước khi ghi', async () => {
+    const repo = { findById: vi.fn().mockResolvedValue(supplier), update: vi.fn() };
+    const service = createSuppliersService({
+      db: fakeDb,
+      runInTx: fakeTxRunner().runInTx,
+      repo: repo as unknown as SuppliersRepository,
+      assertScope: vi.fn().mockRejectedValue(new ForbiddenError('ngoài bộ phận')),
+    });
+    await expect(service.deactivate(7, 3)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(service.activate(7, 3)).rejects.toBeInstanceOf(ForbiddenError);
+    expect(repo.update).not.toHaveBeenCalled();
+  });
 });

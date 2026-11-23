@@ -19,7 +19,7 @@ export interface SuppliersServiceDeps {
   repo: SuppliersRepository;
   /** Truy vấn phụ cho cột Hạng/quy mô, HĐ, Cập nhật của danh sách (mặc định: repository thật). */
   listExtras?: ListExtras;
-  /** Kiểm tra NCC thuộc bộ phận người thao tác (xoá NCC). Mặc định: không giới hạn (test). */
+  /** Kiểm tra NCC thuộc bộ phận người thao tác (xoá, ngừng dùng, dùng lại). Mặc định: không giới hạn (test). */
   assertScope?: (actorId: number, serviceCategory: string) => Promise<void>;
 }
 
@@ -97,7 +97,10 @@ export function createSuppliersService(deps: SuppliersServiceDeps) {
     ]);
   }
 
+  /** Ngừng dùng / dùng lại: chỉ NCC thuộc bộ phận người thao tác (Quản lý, Nhân viên giá). */
   async function setStatus(actorId: number, id: number, status: 'ACTIVE' | 'INACTIVE') {
+    const supplier = await requireSupplier(id);
+    await assertScope(actorId, supplier.serviceCategory);
     return runInTx(actorId, async (trx) => {
       const row = await repo.update(trx, id, { status });
       if (!row) throw new NotFoundError('nhà cung cấp', id);
