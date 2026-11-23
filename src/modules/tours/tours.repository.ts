@@ -93,10 +93,12 @@ export const toursRepository = {
     db.selectFrom('tour').select('id').where('id', '=', id).forUpdate().executeTakeFirst(),
   async days(db: Executor, tourId: number) {
     const days = await db
-      .selectFrom('tourDay')
-      .selectAll()
-      .where('tourId', '=', tourId)
-      .orderBy('dayNumber')
+      .selectFrom('tourDay as d')
+      .leftJoin('administrativeArea as a', 'a.id', 'd.administrativeAreaId')
+      .selectAll('d')
+      .select('a.name as areaName')
+      .where('d.tourId', '=', tourId)
+      .orderBy('d.dayNumber')
       .execute();
     if (!days.length) return [];
     // Kèm tên NCC đã gắn (qua hạng phòng/tuyến xe/visa/menu/vé) để màn soạn ngày hiện rõ dịch vụ thuộc NCC nào.
@@ -190,7 +192,14 @@ export const toursRepository = {
     for (const day of days) {
       const copy = await db
         .insertInto('tourDay')
-        .values({ tourId: row.id, dayNumber: day.dayNumber, title: day.title, description: day.description })
+        .values({
+          tourId: row.id,
+          dayNumber: day.dayNumber,
+          title: day.title,
+          description: day.description,
+          administrativeAreaId: day.administrativeAreaId,
+          nights: day.nights,
+        })
         .returning('id')
         .executeTakeFirstOrThrow();
       await db

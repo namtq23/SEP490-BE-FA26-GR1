@@ -5,6 +5,19 @@ import { tourResourcesRepository } from './tour-resources.repository.js';
 
 export const tourDaysRepository = {
   async save(db: Executor, tourId: number, dayNumber: number, input: DayInput) {
+    if (input.administrativeAreaId) {
+      const area = await db
+        .selectFrom('administrativeArea')
+        .select('id')
+        .where('id', '=', input.administrativeAreaId)
+        .executeTakeFirst();
+      if (!area) throw new BusinessRuleError('Khu vực không tồn tại.');
+    }
+    // Khu vực / số đêm: không gửi = giữ nguyên giá trị đang có.
+    const optional = {
+      ...(input.administrativeAreaId !== undefined && { administrativeAreaId: input.administrativeAreaId }),
+      ...(input.nights !== undefined && { nights: input.nights }),
+    };
     const day = await db
       .insertInto('tourDay')
       .values({
@@ -12,11 +25,13 @@ export const tourDaysRepository = {
         dayNumber,
         title: input.title || null,
         description: input.description || null,
+        ...optional,
       })
       .onConflict((oc) =>
         oc.columns(['tourId', 'dayNumber']).doUpdateSet({
           title: input.title || null,
           description: input.description || null,
+          ...optional,
         }),
       )
       .returning('id')
@@ -75,13 +90,13 @@ export const tourDaysRepository = {
   },
   /**
    * Sắp lại nội dung các ngày theo `order` (order[i] = số ngày cũ đứng ở vị trí i+1). Dòng tour_day
-   * giữ nguyên số ngày (DB không cho đánh số lại ngày đã có dịch vụ); chỉ tiêu đề, nội dung và dịch
-   * vụ được chuyển sang ngày mới. Dịch vụ đổi `tour_day_id` trong cùng tour — trigger cho phép.
+   * giữ nguyên số ngày (DB không cho đánh số lại ngày đã có dịch vụ); chỉ tiêu đề, nội dung, khu vực,
+   * số đêm và dịch vụ được chuyển sang ngày mới. Dịch vụ đổi `tour_day_id` trong cùng tour — trigger cho phép.
    */
   async reorder(db: Executor, tourId: number, order: number[]) {
     const days = await db
       .selectFrom('tourDay')
-      .select(['id', 'dayNumber', 'title', 'description'])
+      .select(['id', 'dayNumber', 'title', 'description', 'administrativeAreaId', 'nights'])
       .where('tourId', '=', tourId)
       .orderBy('dayNumber')
       .execute();
@@ -114,7 +129,12 @@ export const tourDaysRepository = {
       if (source === target.dayNumber) continue;
       await db
         .updateTable('tourDay')
-        .set({ title: from.title, description: from.description })
+        .set({
+          title: from.title,
+          description: from.description,
+          administrativeAreaId: from.administrativeAreaId,
+          nights: from.nights,
+        })
         .where('id', '=', target.id)
         .execute();
       const moving = itemsOf(from.id);
@@ -132,7 +152,7 @@ export const tourDaysRepository = {
         )
         .execute();
   },
-  /** Xoá trắng một ngày (dịch vụ, tiêu đề, nội dung) trước khi bỏ ngày đó khỏi tour. */
+  /** Xoá trắng một ngày (dịch vụ, tiêu đề, nội dung, khu vực, số đêm) trước khi bỏ ngày đó khỏi tour. */
   async clear(db: Executor, tourId: number, dayNumber: number) {
     const day = await db
       .selectFrom('tourDay')
@@ -144,7 +164,7 @@ export const tourDaysRepository = {
     await db.deleteFrom('tourItem').where('tourDayId', '=', day.id).execute();
     await db
       .updateTable('tourDay')
-      .set({ title: null, description: null })
+      .set({ title: null, description: null, administrativeAreaId: null, nights: 0 })
       .where('id', '=', day.id)
       .execute();
   },

@@ -100,6 +100,13 @@ describe('Kho giá: tra theo id (UC-K04) — SQL', () => {
     expect(p).toEqual(expect.arrayContaining([7, 8, 9]));
   });
 
+  it('lọc theo khu vực của NCC (UC-T04), dùng tham số', async () => {
+    const { sql, params: p } = await run({ administrativeAreaId: '12' });
+    expect(sql).toContain('"sup"."administrative_area_id" = $');
+    expect(p).toContain(12);
+    expect((await run({ supplierId: '3' })).sql).not.toContain('administrative_area_id');
+  });
+
   it('không có ids/serviceItemIds thì không thêm điều kiện id', async () => {
     const { sql } = await run({ supplierId: '3' });
     expect(sql).not.toContain('"p"."id" in');

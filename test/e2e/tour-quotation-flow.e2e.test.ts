@@ -140,6 +140,68 @@ describe('Tour → private group → quotation', () => {
       // Tour mẫu đã dùng tạo báo giá thì không được xoá (DELETE /tours/:id trả 409).
       expect(await toursRepository.derivedQuotationCount(trx, s.tourId)).toBe(2);
     }));
+  it('copies day area and nights into each program and edits them per quotation (UC-T04)', async () =>
+    scenario(async (trx) => {
+      const s = await setup(trx);
+      const country = await trx.selectFrom('country').select('id').executeTakeFirstOrThrow();
+      const [hn, hl] = await Promise.all(
+        ['Hà Nội T04', 'Hạ Long T04'].map((name, i) =>
+          trx
+            .insertInto('administrativeArea')
+            .values({
+              countryId: country.id,
+              code: `T04-FLOW-${i}-${Date.now()}`,
+              name,
+              areaType: 'PROVINCE',
+            })
+            .returning('id')
+            .executeTakeFirstOrThrow(),
+        ),
+      );
+      await trx
+        .updateTable('tourDay')
+        .set({ administrativeAreaId: hn!.id, nights: 1 })
+        .where('tourId', '=', s.tourId)
+        .where('dayNumber', '=', 1)
+        .execute();
+      const a = await s.tours.create(2, s.tourId, s.input);
+      const b = await s.tours.create(2, s.tourId, s.input);
+      expect(a.itinerary[0]).toMatchObject({
+        administrativeAreaId: hn!.id,
+        areaName: 'Hà Nội T04',
+        nights: 1,
+      });
+      expect(a.itinerary[1]).toMatchObject({ administrativeAreaId: null, areaName: null, nights: 0 });
+      await s.edit.saveDay(2, a.id, {
+        dayNumber: 1,
+        title: 'A',
+        description: null,
+        administrativeAreaId: hl!.id,
+        nights: 2,
+      });
+      expect((await s.quotes.get(a.id)).itinerary[0]).toMatchObject({ areaName: 'Hạ Long T04', nights: 2 });
+      // Không gửi khu vực / số đêm: giữ nguyên.
+      await s.edit.saveDay(2, a.id, { dayNumber: 1, title: 'A2', description: null });
+      expect((await s.quotes.get(a.id)).itinerary[0]).toMatchObject({
+        title: 'A2',
+        areaName: 'Hạ Long T04',
+        nights: 2,
+      });
+      // Báo giá khác và tour mẫu không bị ảnh hưởng.
+      expect((await s.quotes.get(b.id)).itinerary[0]).toMatchObject({ areaName: 'Hà Nội T04', nights: 1 });
+      expect((await toursRepository.days(trx, s.tourId))[0]).toMatchObject({
+        areaName: 'Hà Nội T04',
+        nights: 1,
+      });
+      await expect(
+        s.edit.saveDay(2, a.id, {
+          dayNumber: 1,
+          title: 'A',
+          description: null,
+          administrativeAreaId: 999999999,
+        }),
+      ).rejects.toThrow('Khu vực không tồn tại');
+    }));
   it('deletes an unsent draft quotation (soft) and stops counting it against the template', async () =>
     scenario(async (trx) => {
       const s = await setup(trx);

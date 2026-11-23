@@ -137,6 +137,10 @@ export const SaveQuotationDaySchema = z.object({
   dayNumber: z.number().int().positive(),
   title: z.string().trim().max(200),
   description: z.string().nullable(),
+  /** Khu vực của ngày (UC-T04). Bỏ qua = giữ nguyên; null = xoá. */
+  administrativeAreaId: z.number().int().positive().nullable().optional(),
+  /** Số đêm nghỉ lại cuối ngày. Bỏ qua = giữ nguyên. */
+  nights: z.number().int().min(0).max(60).optional(),
 });
 export const OptionParamsSchema = z.object({
   id: z.coerce.number().int().positive(),

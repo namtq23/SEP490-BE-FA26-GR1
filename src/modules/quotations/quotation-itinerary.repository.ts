@@ -43,7 +43,14 @@ export async function cloneQuotationTour(db: Executor, tourId: number, actorId: 
   for (const day of days) {
     const added = await db
       .insertInto('tourDay')
-      .values({ tourId: copy.id, dayNumber: day.dayNumber, title: day.title, description: day.description })
+      .values({
+        tourId: copy.id,
+        dayNumber: day.dayNumber,
+        title: day.title,
+        description: day.description,
+        administrativeAreaId: day.administrativeAreaId,
+        nights: day.nights,
+      })
       .returning('id')
       .executeTakeFirstOrThrow();
     const items = await db.selectFrom('tourItem').selectAll().where('tourDayId', '=', day.id).execute();
@@ -79,8 +86,22 @@ export const quotationItineraryRepository = {
     dayNumber: number,
     title: string,
     description: string | null,
+    /** Khu vực / số đêm của ngày; bỏ qua = giữ nguyên (UC-T04). */
+    extra: { administrativeAreaId?: number | null; nights?: number } = {},
   ) {
     const tourId = await privateTour(db, quotationId);
+    if (extra.administrativeAreaId) {
+      const area = await db
+        .selectFrom('administrativeArea')
+        .select('id')
+        .where('id', '=', extra.administrativeAreaId)
+        .executeTakeFirst();
+      if (!area) throw new BusinessRuleError('Khu vực không tồn tại.');
+    }
+    const optional = {
+      ...(extra.administrativeAreaId !== undefined && { administrativeAreaId: extra.administrativeAreaId }),
+      ...(extra.nights !== undefined && { nights: extra.nights }),
+    };
     const tour = await db
       .selectFrom('tour')
       .select('durationDays')
@@ -104,8 +125,8 @@ export const quotationItineraryRepository = {
     }
     await db
       .insertInto('tourDay')
-      .values({ tourId, dayNumber, title, description })
-      .onConflict((oc) => oc.columns(['tourId', 'dayNumber']).doUpdateSet({ title, description }))
+      .values({ tourId, dayNumber, title, description, ...optional })
+      .onConflict((oc) => oc.columns(['tourId', 'dayNumber']).doUpdateSet({ title, description, ...optional }))
       .execute();
   },
   async linkItem(
