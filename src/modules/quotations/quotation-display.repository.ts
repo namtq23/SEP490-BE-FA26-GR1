@@ -1,6 +1,20 @@
 import { sql } from 'kysely';
 import type { Executor } from '../../db/database.js';
 
+/**
+ * Tên dịch vụ theo ngôn ngữ in, ghép từ tài nguyên liên kết (khách sạn · hạng phòng, nhà hàng · gói ăn,
+ * điểm tham quan · loại vé, tuyến xe, dịch vụ visa). NULL khi thiếu bất kỳ phần nào → FE in tiếng Việt
+ * và báo "chưa có bản dịch", thay vì in nửa Việt nửa Anh.
+ */
+function localizedName(lang: 'en' | 'zh') {
+  const col = (alias: string) => sql.raw(`${alias}.name_${lang}`);
+  const pair = (a: string, b: string) =>
+    sql`case when ${col(a)} is not null and ${col(b)} is not null then ${col(a)} || ' · ' || ${col(b)} end`;
+  return sql<
+    string | null
+  >`coalesce(${pair('h', 'rt')}, ${col('vr')}, ${col('vs')}, ${pair('r', 'mp')}, ${pair('a', 'tt')})`;
+}
+
 /** Display metadata comes from linked itinerary/resources, never from parsing service names. */
 export const quotationDisplayRepository = {
   itinerary: (db: Executor, quotationId: number) =>
@@ -50,12 +64,16 @@ export const quotationDisplayRepository = {
         'td.dayNumber',
         's.id as supplierId',
         's.name as supplierName',
+        's.nameEn as supplierNameEn',
+        's.chineseName as supplierNameZh',
         'sp.validFrom',
         'sp.validTo',
         'pc.contractNumber',
         'pc.validTo as contractValidTo',
       ])
       .select(sql<string | null>`coalesce(ti.service_category, s.service_category)`.as('serviceCategory'))
+      .select(localizedName('en').as('nameEn'))
+      .select(localizedName('zh').as('nameZh'))
       .select(
         sql<boolean>`sp.id is null or (
         sp.is_active and sp.pricing_unit = qi.unit

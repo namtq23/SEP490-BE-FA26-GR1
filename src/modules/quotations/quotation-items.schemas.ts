@@ -12,6 +12,16 @@ export const QuotationItemSchema = z
     serviceCategory: z.string().nullable(),
     supplierId: z.number().int().nullable(),
     supplierName: z.string().nullable(),
+    supplierNameEn: z.string().nullable().openapi({ description: 'Tên NCC tiếng Anh (bản gửi khách EN)' }),
+    supplierNameZh: z
+      .string()
+      .nullable()
+      .openapi({ description: 'Tên NCC tiếng Trung (bản gửi khách 中文)' }),
+    nameEn: z.string().nullable().openapi({ description: 'Tên dịch vụ tiếng Anh; null nếu thiếu bản dịch' }),
+    nameZh: z
+      .string()
+      .nullable()
+      .openapi({ description: 'Tên dịch vụ tiếng Trung; null nếu thiếu bản dịch' }),
     validFrom: z.string().nullable(),
     validTo: z.string().nullable(),
     contractNumber: z.string().nullable(),
