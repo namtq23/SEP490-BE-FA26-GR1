@@ -490,7 +490,13 @@ CREATE TABLE bbk_travel.tour_item (
  service_price_id BIGINT REFERENCES bbk_travel.service_price(id) ON DELETE RESTRICT,   -- giá gợi ý
  quantity NUMERIC(12,2) CHECK (quantity > 0),
  unit VARCHAR(50),
- UNIQUE (tour_day_id, item_order)
+ meals TEXT[] NOT NULL DEFAULT '{}',                                                   -- bữa B/L/D (0027)
+ UNIQUE (tour_day_id, item_order),
+ CONSTRAINT tour_item_meals_check CHECK (
+  meals <@ ARRAY['B','L','D']::TEXT[]
+  AND (cardinality(meals) = 0
+       OR service_category = 'DINING'
+       OR (service_category = 'ACCOMMODATION' AND meals <@ ARRAY['B']::TEXT[])))
 );
 
 -- -----------------------------------------------------------------------------

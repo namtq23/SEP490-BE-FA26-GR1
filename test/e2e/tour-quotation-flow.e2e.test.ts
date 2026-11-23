@@ -202,6 +202,18 @@ describe('Tour → private group → quotation', () => {
         }),
       ).rejects.toThrow('Khu vực không tồn tại');
     }));
+  it('carries the meals of a template item into the program and returns them in the detail (UC-T03)', async () =>
+    scenario(async (trx) => {
+      const s = await setup(trx);
+      await trx
+        .updateTable('tourItem')
+        .set({ meals: ['L', 'D'] })
+        .where('id', '=', s.itemId)
+        .execute();
+      const q = await s.tours.create(2, s.tourId, s.input);
+      expect(q.items[0]!.meals).toEqual(['L', 'D']);
+      expect((await s.quotes.get(q.id)).items[0]!.meals).toEqual(['L', 'D']);
+    }));
   it('deletes an unsent draft quotation (soft) and stops counting it against the template', async () =>
     scenario(async (trx) => {
       const s = await setup(trx);

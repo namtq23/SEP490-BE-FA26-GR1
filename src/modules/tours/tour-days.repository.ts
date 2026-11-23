@@ -2,6 +2,7 @@ import type { Executor } from '../../db/database.js';
 import { BusinessRuleError } from '../../shared/errors/index.js';
 import type { DayInput } from './tours.schemas.js';
 import { tourResourcesRepository } from './tour-resources.repository.js';
+import { normalizeMeals } from './tour-meals.js';
 
 export const tourDaysRepository = {
   async save(db: Executor, tourId: number, dayNumber: number, input: DayInput) {
@@ -54,7 +55,7 @@ export const tourDaysRepository = {
           .execute();
     }
     for (let i = 0; i < input.items.length; i++) {
-      const { id, resource, ...item } = input.items[i]!;
+      const { id, resource, meals, ...item } = input.items[i]!;
       const old = existing.find((r) => r.id === id);
       // Resource-backed items preserve their category and resource IDs; replacing them requires a dedicated source picker.
       if (
@@ -73,7 +74,20 @@ export const tourDaysRepository = {
       )
         throw new BusinessRuleError('Không đổi loại dịch vụ đang liên kết dữ liệu NCC.');
       const refs = resource ? await tourResourcesRepository.resolve(db, resource, item.serviceCategory) : {};
-      const value = { ...item, ...refs, unit: item.unit || null, itemOrder: i + 1 };
+      // Bữa ăn: không gửi = giữ nguyên bữa đang có (nhưng bỏ bữa không còn hợp lệ nếu đổi loại dịch vụ).
+      const mealValue =
+        meals !== undefined
+          ? normalizeMeals(item.serviceCategory, meals)
+          : old
+            ? normalizeMeals(item.serviceCategory, old.meals)
+            : undefined;
+      const value = {
+        ...item,
+        ...refs,
+        unit: item.unit || null,
+        itemOrder: i + 1,
+        ...(mealValue !== undefined && { meals: mealValue }),
+      };
       if (id !== undefined)
         await db
           .updateTable('tourItem')

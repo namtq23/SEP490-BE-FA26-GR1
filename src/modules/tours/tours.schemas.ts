@@ -1,6 +1,7 @@
 import { z } from '../../docs/zod.js';
 import { PaginationQuerySchema, paginatedSchema } from '../../shared/http/pagination.js';
 import { ResourceInputSchema } from './tour-resources.schemas.js';
+import { MEAL_CODES, mealsAllowed } from './tour-meals.js';
 
 export const category = z.enum(['ACCOMMODATION', 'TRANSPORT', 'VISA', 'DINING', 'ATTRACTION']);
 const title = z.string().trim().max(200);
@@ -11,6 +12,11 @@ export const ItemInputSchema = z.strictObject({
   quantity: z.number().positive().max(9999999999.99).nullable(),
   unit: z.string().trim().max(50).nullable(),
   resource: ResourceInputSchema.optional(),
+  /**
+   * Bữa dịch vụ đảm nhận: B sáng · L trưa · D tối (UC-T03). Nhà hàng: bất kỳ; khách sạn: chỉ B (ăn sáng gồm
+   * trong giá phòng). Bỏ qua = giữ nguyên bữa đang có.
+   */
+  meals: z.array(z.enum(MEAL_CODES)).max(3).optional(),
 });
 export const DayInputSchema = z.strictObject({
   title,
@@ -27,6 +33,10 @@ export const DayInputSchema = z.strictObject({
         new Set(rows.flatMap((r) => (r.id === undefined ? [] : [r.id]))).size ===
         rows.filter((r) => r.id !== undefined).length,
       'Một dịch vụ không thể xuất hiện hai lần.',
+    )
+    .refine(
+      (rows) => rows.every((r) => r.meals === undefined || mealsAllowed(r.serviceCategory, r.meals)),
+      'Bữa ăn chỉ áp dụng cho nhà hàng (sáng/trưa/tối) và khách sạn (ăn sáng).',
     ),
 });
 const description = z
@@ -86,6 +96,7 @@ export const DayParamSchema = z.object({
 export const ItemSchema = ItemInputSchema.extend({
   id: z.number().int(),
   itemOrder: z.number().int(),
+  meals: z.array(z.enum(MEAL_CODES)),
   roomTypeId: z.number().nullable(),
   vehicleRouteId: z.number().nullable(),
   vehicleTypeId: z.number().nullable(),

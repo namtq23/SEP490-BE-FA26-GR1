@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Executor } from '../../db/database.js';
 import { BusinessRuleError } from '../../shared/errors/index.js';
+import { normalizeMeals } from '../tours/tour-meals.js';
 import type { ResourceInput } from '../tours/tour-resources.repository.js';
 import { quotationSource } from './quotation-source.repository.js';
 
@@ -191,6 +192,8 @@ export const quotationItineraryRepository = {
         quantity: input.quantity,
         unit: input.unit ?? current?.unit,
         serviceCategory: category,
+        // Đổi NCC/dịch vụ cùng loại thì giữ bữa ăn của dòng cũ (UC-T03).
+        meals: current && current.serviceCategory === category ? normalizeMeals(category, current.meals ?? []) : [],
         servicePriceId: input.servicePriceId === undefined ? current?.servicePriceId : input.servicePriceId,
         roomTypeId: resource?.roomTypeId,
         vehicleRouteId: resource?.vehicleRouteId,
