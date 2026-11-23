@@ -81,6 +81,31 @@ const WarningSchema = z
   })
   .openapi('PricingWarning');
 
+const SingleSupplementSchema = z
+  .object({
+    auto: z.number().openapi({
+      description:
+        'Tự tính cho phương án đang chọn: Σ phụ thu phòng đơn các đêm của khách sạn × (1 + markup), theo tiền báo giá',
+    }),
+    manual: z
+      .number()
+      .nullable()
+      .openapi({ description: 'Sale nhập tay (PATCH singleRoomSupplement); null = dùng số tự tính' }),
+    effective: z.number().openapi({ description: 'Số áp dụng = manual nếu có, không thì auto' }),
+    source: z.enum(['AUTO', 'MANUAL', 'LOCKED']).openapi({
+      description: 'LOCKED: báo giá đã gửi, số đã chốt lúc gửi',
+    }),
+    byOption: z.array(
+      z.object({
+        optionId: z.number().int(),
+        code: z.string(),
+        isSelected: z.boolean(),
+        auto: z.number(),
+      }),
+    ),
+  })
+  .openapi('SingleSupplement');
+
 export const QuotationPricingSchema = z
   .object({
     quotationId: z.number().int(),
@@ -89,6 +114,7 @@ export const QuotationPricingSchema = z
     marginFloorPct: z.number().nullable(),
     items: z.array(PricingItemSchema),
     totals: TotalsSchema,
+    singleSupplement: SingleSupplementSchema,
     rules: z.array(
       z.object({
         ruleId: z.number().int(),
@@ -149,7 +175,7 @@ export const PricingPreviewBodySchema = HeaderOverrideSchema.extend({
 }).openapi('PricingPreviewBody');
 export type PricingPreviewBody = z.output<typeof PricingPreviewBodySchema>;
 
-export const PricingPreviewSchema = QuotationPricingSchema.omit({ drift: true })
+export const PricingPreviewSchema = QuotationPricingSchema.omit({ drift: true, singleSupplement: true })
   .extend({
     compare: z.object({
       pricePerPerson: fromTo,

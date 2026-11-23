@@ -18,6 +18,7 @@ export const quotationPricingContextRepository = {
         'exchangeRateBaseCurrency',
         'exchangeRate',
         'markupPercent',
+        'singleRoomSupplement',
         'sentAt',
       ])
       .where('id', '=', quotationId)
@@ -73,6 +74,8 @@ export const quotationPricingContextRepository = {
         'qi.focMode',
         'sp.focPaidQuantity',
         'sp.focFreeQuantity',
+        'sp.singleSupplement',
+        'sp.currencyCode as priceCurrencyCode',
         'qi.baseCostUnitPrice',
         'qi.salePriceMode',
         'qi.unitPrice',

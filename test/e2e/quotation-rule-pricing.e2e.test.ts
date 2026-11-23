@@ -91,6 +91,7 @@ describe('E2E: quotation pricing rules (BE-RUL)', () => {
         marketSegmentId: s.segmentId,
         roomTypeId: s.roomTypeId,
         unitPrice: 100,
+        singleSupplement: 20,
         currencyCode: 'USD',
         pricingUnit: 'ROOM',
         validFrom: addDays(30),
@@ -222,6 +223,23 @@ describe('E2E: quotation pricing rules (BE-RUL)', () => {
     });
     expect(res.body.rules.map((r: { state: string }) => r.state)).toEqual(['ON', 'ON']);
     expect(res.body.drift).toEqual([]);
+  });
+
+  it('computes the single-room supplement from the price (UC-Q05) and lets Sale override it', async () => {
+    const pricing = () =>
+      as('sale')(api().get(`/api/v1/quotations/${s.quotationId}/pricing`))
+        .expect(200)
+        .then((r) => r.body.singleSupplement);
+    // 20/đêm × 2 đêm = 40, nhân (1 + markup 12%) = 44,8.
+    expect(await pricing()).toMatchObject({ auto: 44.8, manual: null, effective: 44.8, source: 'AUTO' });
+    await as('sale')(api().patch(`/api/v1/quotations/${s.quotationId}`))
+      .send({ singleRoomSupplement: 55 })
+      .expect(200);
+    expect(await pricing()).toMatchObject({ auto: 44.8, manual: 55, effective: 55, source: 'MANUAL' });
+    await as('sale')(api().patch(`/api/v1/quotations/${s.quotationId}`))
+      .send({ singleRoomSupplement: null })
+      .expect(200);
+    expect(await pricing()).toMatchObject({ manual: null, effective: 44.8, source: 'AUTO' });
   });
 
   it('disables a rule on a line only with a reason, and re-enables it for the whole quotation', async () => {
