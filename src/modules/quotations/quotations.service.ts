@@ -1,3 +1,4 @@
+import { singleSupplementState } from './quotation-single-supplement.js';
 import { randomBytes } from 'node:crypto';
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
@@ -132,6 +133,10 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
           throw new BusinessRuleError(
             'Có giá không phù hợp với ngày dùng, phân khúc, đơn vị hoặc dịch vụ. Chọn lại giá trước khi gửi.',
           );
+        // Phụ thu phòng đơn tự tính được chốt vào báo giá lúc gửi (bản chụp và bản in lấy số này).
+        const supplement = await singleSupplementState(trx, repos, id);
+        if (supplement.manual === null && supplement.auto > 0)
+          await deps.quotations.update(trx, id, { singleRoomSupplement: supplement.auto });
         await deps.quotations.send(trx, id);
       }),
     confirm: (actorId: number, id: number) =>

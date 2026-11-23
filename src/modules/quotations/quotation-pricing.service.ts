@@ -28,6 +28,7 @@ import type {
 import { driftOf, itemView, ruleSummary, storedResult } from './quotation-pricing-view.js';
 import { repriceQuotation } from './quotation-repricing.js';
 import { quotationPaxTiers } from './quotation-pax-tiers.js';
+import { singleSupplementState } from './quotation-single-supplement.js';
 import { quotationSource } from './quotation-source.repository.js';
 
 export interface QuotationPricingServiceDeps extends QuotationRepos {
@@ -142,6 +143,7 @@ export function createQuotationPricingService(deps: QuotationPricingServiceDeps)
         marginFloorPct: loaded.input.marginFloorPct,
         items: items.map((r, i) => itemView(r, loaded.items[i]!, loaded.input.items[i]!.included)),
         totals,
+        singleSupplement: await singleSupplementState(db, repos, quotationId, loaded),
         rules: ruleSummary(included),
         warnings,
         drift,

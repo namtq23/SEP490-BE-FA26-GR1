@@ -7,6 +7,7 @@ import type { QuotationsRepository } from './quotations.repository.js';
 import { createQuotationsService, generateQuotationNumber } from './quotations.service.js';
 import type * as HistoryModule from './quotation-history.repository.js';
 import { quotationHistoryRepository } from './quotation-history.repository.js';
+import { singleSupplementState } from './quotation-single-supplement.js';
 vi.mock('./quotation-itinerary.repository.js', () => ({
   cloneQuotationTour: vi.fn().mockResolvedValue({ tourId: 99, mapping: new Map() }),
 }));
@@ -26,6 +27,7 @@ vi.mock('./quotation-pricing-context.repository.js', () => ({
   },
 }));
 vi.mock('./quotation-repricing.js', () => ({ repriceQuotation: vi.fn() }));
+vi.mock('./quotation-single-supplement.js', () => ({ singleSupplementState: vi.fn() }));
 vi.mock('./quotation-display.repository.js', () => ({
   quotationDisplayRepository: {
     itinerary: vi.fn().mockResolvedValue([]),
@@ -164,10 +166,43 @@ describe('quotations.service', () => {
     );
   });
 
+  const supplement = (over: { auto: number; manual: number | null }) =>
+    vi.mocked(singleSupplementState).mockResolvedValue({
+      ...over,
+      effective: over.manual ?? over.auto,
+      source: over.manual === null ? 'AUTO' : 'MANUAL',
+      byOption: [],
+    });
+
   it('sends through the DB function inside a transaction', async () => {
+    supplement({ auto: 0, manual: null });
     const { service, quotations } = setup();
     await service.send(42, 10);
     expect(quotations.send).toHaveBeenCalledWith(expect.anything(), 10);
+  });
+
+  it('chốt phụ thu phòng đơn tự tính vào báo giá trước khi gửi', async () => {
+    supplement({ auto: 37.5, manual: null });
+    const { service, quotations } = setup();
+    await service.send(42, 10);
+    expect(quotations.update).toHaveBeenCalledWith(expect.anything(), 10, { singleRoomSupplement: 37.5 });
+    const update = vi.mocked(quotations.update).mock.invocationCallOrder[0]!;
+    expect(update).toBeLessThan(vi.mocked(quotations.send).mock.invocationCallOrder[0]!);
+  });
+
+  it('giữ nguyên số Sale đã nhập tay khi gửi', async () => {
+    supplement({ auto: 37.5, manual: 20 });
+    const { service, quotations } = setup();
+    await service.send(42, 10);
+    expect(quotations.update).not.toHaveBeenCalled();
+    expect(quotations.send).toHaveBeenCalled();
+  });
+
+  it('không ghi gì khi không có phụ thu tự tính', async () => {
+    supplement({ auto: 0, manual: null });
+    const { service, quotations } = setup();
+    await service.send(42, 10);
+    expect(quotations.update).not.toHaveBeenCalled();
   });
   it('rejects creating a version under another seller identity', async () => {
     const { service, quotations } = setup();
