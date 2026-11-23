@@ -172,7 +172,7 @@ export function createSuppliersService(deps: SuppliersServiceDeps) {
     /** Ngừng dùng NCC: giá của NCC sẽ không còn trong kho giá (v_price_repository lọc status). */
     deactivate: (actorId: number, id: number) => setStatus(actorId, id, 'INACTIVE'),
     /**
-     * Xoá NCC tạo nhầm / chưa dùng. Đã có hợp đồng, bảng giá hoặc quy tắc giá → 409 (gợi ý "Ngừng dùng"
+     * Xoá NCC tạo nhầm / chưa dùng. Đã có hợp đồng, bảng giá hoặc quy tắc giá → 409 (gợi ý "Ngừng"
      * để giữ lịch sử giá và báo giá cũ). Dịch vụ đã có giá / nằm trong tour → DB chặn → 409.
      */
     async remove(actorId: number, id: number) {
@@ -182,7 +182,7 @@ export function createSuppliersService(deps: SuppliersServiceDeps) {
         const usage = await repo.usage(trx, id);
         if (usage.contracts || usage.priceSheets || usage.pricingRules)
           throw new ConflictError(
-            'Nhà cung cấp đã có hợp đồng, bảng giá hoặc quy tắc giá — không xoá được. Dùng "Ngừng dùng" để ẩn khỏi kho giá.',
+            'Nhà cung cấp đã có hợp đồng, bảng giá hoặc quy tắc giá — không xoá được. Dùng "Ngừng" để ẩn khỏi kho giá.',
             usage,
           );
         try {
@@ -190,7 +190,7 @@ export function createSuppliersService(deps: SuppliersServiceDeps) {
         } catch (err) {
           if (isForeignKeyViolation(err))
             throw new ConflictError(
-              'Dịch vụ của nhà cung cấp đã được dùng trong giá, tour hoặc báo giá — không xoá được. Dùng "Ngừng dùng".',
+              'Dịch vụ của nhà cung cấp đã được dùng trong giá, tour hoặc báo giá — không xoá được. Dùng "Ngừng".',
             );
           throw err;
         }
