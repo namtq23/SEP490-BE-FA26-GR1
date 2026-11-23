@@ -8,6 +8,7 @@ import { visaPriceRoutes } from './visa-prices.routes.js';
 import { supplierPriceRoutes } from './supplier-prices.routes.js';
 import { directSheetRoutes } from './direct-sheets.routes.js';
 import { contractRoutes } from './contracts.routes.js';
+import { priceEffectiveRoutes } from './price-effective.routes.js';
 import { priceSheetRoutes } from './price-sheets.routes.js';
 import { createPricesController } from './prices.controller.js';
 import { pricesRepository } from './prices.repository.js';
@@ -38,6 +39,7 @@ export const pricesModule: AppModule = {
       ...attractionPriceRoutes(ctx),
       ...visaPriceRoutes(ctx),
       ...supplierPriceRoutes(ctx),
+      ...priceEffectiveRoutes(ctx),
       // ---- Giá dịch vụ ----
       defineRoute({
         method: 'get',
