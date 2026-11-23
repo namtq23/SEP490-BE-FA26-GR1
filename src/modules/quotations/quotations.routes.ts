@@ -5,6 +5,8 @@ import { Permission } from '../../shared/permissions.js';
 import { API_PREFIX, type AppModule } from '../module.js';
 import { pricesRepository } from '../prices/prices.repository.js';
 import { quotationItemRoutes } from './quotation-items.routes.js';
+import { quotationPricingRoutes } from './quotation-pricing.routes.js';
+import { createQuotationPricingService } from './quotation-pricing.service.js';
 import { quotationItemsRepository } from './quotation-items.repository.js';
 import { quotationVersioningRepository } from './quotation-versioning.repository.js';
 import { createQuotationItemsService } from './quotation-items.service.js';
@@ -70,6 +72,7 @@ export const quotationsModule: AppModule = {
         handler: c.update,
       }),
       ...quotationItemRoutes(c),
+      ...quotationPricingRoutes(createQuotationPricingService(base)),
       defineRoute({
         method: 'post',
         path: '/quotations/:id/send',

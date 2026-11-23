@@ -23,6 +23,10 @@ const ITEM_COPY_COLUMNS = [
   'unitPrice',
   'currencyCode',
   'isApplied',
+  'baseCostUnitPrice',
+  'markupPercent',
+  'salePriceMode',
+  'focMode',
 ] as const;
 
 /** Sao chép dữ liệu con của báo giá sang phiên bản mới. */

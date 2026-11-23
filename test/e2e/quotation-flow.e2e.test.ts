@@ -252,6 +252,20 @@ describe('E2E: price repository → quotation lifecycle', () => {
       .expect(200);
   });
 
+  it('blocks sending while the selling total is below cost (BE-RUL-01)', async () => {
+    const detail = await asSale(api().get(`/api/v1/quotations/${s.quotationId}`)).expect(200);
+    const itemId = detail.body.items[0].id;
+    const below = await asSale(api().patch(`/api/v1/quotations/${s.quotationId}/items/${itemId}`))
+      .send({ unitPrice: 80 })
+      .expect(200);
+    expect(below.body).toMatchObject({ totalCostAmount: 900, totalAmount: 800 });
+    const blocked = await asSale(api().post(`/api/v1/quotations/${s.quotationId}/send`)).expect(422);
+    expect(blocked.body.message).toMatch(/Giá bán thấp hơn giá vốn/);
+    await asSale(api().patch(`/api/v1/quotations/${s.quotationId}/items/${itemId}`))
+      .send({ unitPrice: 108 })
+      .expect(200);
+  });
+
   it('sends (snapshot frozen, no cost) then confirms; sent quotations are locked', async () => {
     const sent = await asSale(api().post(`/api/v1/quotations/${s.quotationId}/send`)).expect(200);
     expect(sent.body.status).toBe('SENT');
@@ -298,6 +312,22 @@ describe('E2E: price repository → quotation lifecycle', () => {
     await asSale(api().post(`/api/v1/quotations/${s.v2Id}/versions`))
       .send({ reason: '   ' })
       .expect(400);
+    // Mốc "đặt trước N ngày" giữ theo bản gốc; dòng sao chép giữ giá vốn gốc và chế độ giá.
+    const dates = await ctx.database.db
+      .selectFrom('quotation')
+      .select(['id', 'pricingDate'])
+      .where('id', 'in', [s.quotationId!, s.v2Id!])
+      .execute();
+    expect(new Set(dates.map((d) => d.pricingDate)).size).toBe(1);
+    const copied = await ctx.database.db
+      .selectFrom('quotationItem')
+      .select(['quotationId', 'baseCostUnitPrice', 'salePriceMode', 'focMode'])
+      .where('quotationId', 'in', [s.quotationId!, s.v2Id!])
+      .execute();
+    const [original, copy] = copied;
+    expect(copied).toHaveLength(2);
+    expect(original).toMatchObject({ ...copy, quotationId: original?.quotationId });
+    expect(original?.baseCostUnitPrice).toBe(90);
     expect(v2.body.items).toHaveLength(1);
     expect(v2.body.paxTiers).toHaveLength(2);
     expect(v2.body.terms).toHaveLength(1);

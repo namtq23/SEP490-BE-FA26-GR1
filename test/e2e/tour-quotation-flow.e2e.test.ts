@@ -163,7 +163,7 @@ describe('Tour → private group → quotation', () => {
         sourceUnitPrice: 0,
         sourceCurrencyCode: 'USD',
         conversionRate: 1,
-        costUnitPrice: 0,
+        baseCostUnitPrice: 0,
         unitPrice: 0,
         isApplied: true,
       });
@@ -181,7 +181,7 @@ describe('Tour → private group → quotation', () => {
         sourceUnitPrice: 10,
         sourceCurrencyCode: 'USD',
         conversionRate: 1,
-        costUnitPrice: 10,
+        baseCostUnitPrice: 10,
         unitPrice: 12,
         isApplied: true,
       });
@@ -363,7 +363,7 @@ describe('Tour → private group → quotation', () => {
         sourceUnitPrice: 11,
         sourceCurrencyCode: 'USD',
         conversionRate: 1,
-        costUnitPrice: 11,
+        baseCostUnitPrice: 11,
       });
       expect(manual.items[0]).toMatchObject({ supplierId: b.supplierId, servicePriceId: null });
       const sent = await s.quotes.send(2, q.id);

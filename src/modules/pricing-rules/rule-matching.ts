@@ -1,6 +1,5 @@
 import type { RuleDto } from './pricing-rules.schemas.js';
-
-type Condition = RuleDto['conditions'][number];
+import { conditionMatches, type RuleCondition as Condition, type RuleFacts } from './rule-conditions.js';
 
 /** Ngữ cảnh một bảng giá để xét quy tắc (spec quy-tac-gia §6). */
 export interface SheetContext {
@@ -30,11 +29,12 @@ const ids = (c: Condition) => (c.values ?? []).map(Number);
  * Trạng thái, loại dịch vụ, NCC, hiệu lực đã được lọc ở truy vấn ứng viên.
  */
 function scopeSegments(rule: RuleDto, ctx: SheetContext): number[] | null {
+  // Bảng giá chỉ biết phạm vi (hạng sao, mùa, khu vực); phân khúc là danh sách nên xét riêng bên dưới.
+  const facts: RuleFacts = { starTierIds: ctx.starTierIds, seasonId: ctx.seasonId, regionId: ctx.regionId };
   let segments = ctx.segmentIds;
   for (const c of rule.conditions) {
-    if (c.attribute === 'star_tier' && !ids(c).some((id) => ctx.starTierIds.includes(id))) return null;
-    if (c.attribute === 'season' && !ids(c).includes(ctx.seasonId)) return null;
-    if (c.attribute === 'region' && (ctx.regionId === null || !ids(c).includes(ctx.regionId))) return null;
+    if (c.attribute !== 'segment' && SCOPE.has(c.attribute) && conditionMatches(c, facts) === false)
+      return null;
     if (c.attribute === 'segment') {
       const wanted = ids(c);
       segments = segments.filter((id) => wanted.includes(id));

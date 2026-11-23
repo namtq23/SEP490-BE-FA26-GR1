@@ -288,6 +288,20 @@ export interface PriceSheetCell {
   visaServiceId: number | null;
 }
 
+export interface PricingEvent {
+  code: string;
+  disabled: Generated<boolean>;
+  id: Generated<number>;
+  name: string;
+}
+
+export interface PricingEventRange {
+  dateFrom: string;
+  dateTo: string;
+  eventId: number;
+  id: Generated<number>;
+}
+
 export interface PricingRule {
   code: string;
   createdAt: Generated<Timestamp>;
@@ -358,6 +372,10 @@ export interface Quotation {
   partnerAgentId: number;
   payingGuestCount: number;
   pricePerPerson: Generated<Numeric>;
+  /**
+   * Mốc xét điều kiện days_before của quy tắc giá: ngày tạo bản gốc, phiên bản sau sao chép. Không sửa qua API.
+   */
+  pricingDate: Generated<string>;
   quotationNumber: string;
   sentAt: Timestamp | null;
   singleRoomSupplement: Numeric | null;
@@ -389,6 +407,10 @@ export interface QuotationDraft {
 }
 
 export interface QuotationItem {
+  /**
+   * Giá vốn/đv trước quy tắc giá (tiền báo giá). cost_unit_price = gốc + điều chỉnh đang bật.
+   */
+  baseCostUnitPrice: Numeric;
   conversionRate: Numeric | null;
   /**
    * Số lượng chịu giá vốn mỗi lần, sau FOC của NCC.
@@ -401,15 +423,27 @@ export interface QuotationItem {
   costUnitPrice: Numeric;
   currencyCode: string;
   description: string | null;
+  /**
+   * AUTO = engine tính supplier_foc_quantity theo ô giá/quy tắc FOC; MANUAL = Sale nhập.
+   */
+  focMode: Generated<string>;
   id: Generated<number>;
   isApplied: Generated<boolean>;
   itemOrder: number;
   itemType: Generated<string>;
+  /**
+   * Markup engine dùng cho dòng (quy tắc MARKUP hoặc markup báo giá). NULL khi giá bán MANUAL.
+   */
+  markupPercent: Numeric | null;
   name: string;
   occurrenceCount: Generated<Numeric>;
   priceSource: Generated<string>;
   quantity: Numeric;
   quotationId: number;
+  /**
+   * AUTO = giá bán theo quy tắc; MANUAL = Sale nhập, engine không ghi đè.
+   */
+  salePriceMode: Generated<string>;
   /**
    * Số lượng tính giá bán mỗi lần.
    */
@@ -422,6 +456,32 @@ export interface QuotationItem {
   tourItemId: number | null;
   unit: string;
   unitPrice: Numeric;
+}
+
+export interface QuotationItemAdjustment {
+  computedAt: Generated<Timestamp>;
+  decidedAt: Timestamp | null;
+  decidedBy: number | null;
+  disabledReason: string | null;
+  focFreeQuantity: number | null;
+  focPaidQuantity: number | null;
+  focQuantity: Numeric | null;
+  hitOccurrences: Numeric;
+  id: Generated<number>;
+  isEnabled: Generated<boolean>;
+  kind: string;
+  pricingRuleId: number;
+  quotationId: number;
+  quotationItemId: number;
+  ruleCode: string;
+  ruleName: string;
+  serviceDates: string[];
+  source: string;
+  totalDelta: Numeric | null;
+  unitDelta: Numeric | null;
+  valueAmount: Numeric | null;
+  valueCurrency: string | null;
+  valueMode: string | null;
 }
 
 export interface QuotationOption {
@@ -849,6 +909,8 @@ export interface DB {
   priceSheet: PriceSheet;
   priceSheetApprovalHistory: PriceSheetApprovalHistory;
   priceSheetCell: PriceSheetCell;
+  pricingEvent: PricingEvent;
+  pricingEventRange: PricingEventRange;
   pricingRule: PricingRule;
   pricingRuleApplication: PricingRuleApplication;
   pricingRuleCondition: PricingRuleCondition;
@@ -856,6 +918,7 @@ export interface DB {
   quotationApplication: QuotationApplication;
   quotationDraft: QuotationDraft;
   quotationItem: QuotationItem;
+  quotationItemAdjustment: QuotationItemAdjustment;
   quotationOption: QuotationOption;
   quotationOptionItem: QuotationOptionItem;
   quotationPaxTier: QuotationPaxTier;

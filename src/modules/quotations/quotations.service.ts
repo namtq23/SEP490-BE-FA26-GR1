@@ -14,6 +14,21 @@ import type { QuotationVersioningRepository } from './quotation-versioning.repos
 import { cloneQuotationTour } from './quotation-itinerary.repository.js';
 import type { CreateQuotationBody, QuotationListQuery, UpdateQuotationBody } from './quotations.schemas.js';
 import { quotationHistoryRepository as history, versionSummary } from './quotation-history.repository.js';
+import { quotationPricingContextRepository } from './quotation-pricing-context.repository.js';
+import { repriceQuotation } from './quotation-repricing.js';
+
+/** Trường header làm đổi kết quả quy tắc giá → tính lại cả báo giá (SPEC §6.6). */
+const PRICING_HEADER_FIELDS = [
+  'startDate',
+  'endDate',
+  'payingGuestCount',
+  'focGuestCount',
+  'marketSegmentId',
+  'markupPercent',
+  'currencyCode',
+  'exchangeRate',
+  'exchangeRateBaseCurrency',
+] as const;
 
 export interface QuotationsServiceDeps extends QuotationRepos {
   db: Executor;
@@ -103,6 +118,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
           input = { ...input, endDate };
         }
         await deps.quotations.update(trx, id, input);
+        if (PRICING_HEADER_FIELDS.some((k) => input[k] !== undefined)) await repriceQuotation(trx, id);
         return detail(id, trx);
       }),
 
@@ -169,9 +185,13 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
           isNoShopping: src.isNoShopping,
           singleRoomSupplement: src.singleRoomSupplement,
           validUntil: input.validUntil ?? src.validUntil,
+          // Mốc "đặt trước N ngày" theo bản gốc, để sửa báo giá không làm mất ưu đãi đặt sớm.
+          pricingDate: src.pricingDate,
           status: 'DRAFT',
         });
         await deps.versioning.copyChildren(trx, id, newId, isolated.mapping);
+        // Giữ nguyên số đã chốt và quyết định bật/tắt; không tính lại (SPEC §6.6).
+        await quotationPricingContextRepository.copyAdjustments(trx, id, newId);
         return detail(newId, trx);
       }),
 

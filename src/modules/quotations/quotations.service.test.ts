@@ -19,6 +19,13 @@ vi.mock('./quotation-history.repository.js', async (importOriginal) => ({
     select: vi.fn(),
   },
 }));
+vi.mock('./quotation-pricing-context.repository.js', () => ({
+  quotationPricingContextRepository: {
+    adjustments: vi.fn().mockResolvedValue([]),
+    copyAdjustments: vi.fn(),
+  },
+}));
+vi.mock('./quotation-repricing.js', () => ({ repriceQuotation: vi.fn() }));
 vi.mock('./quotation-display.repository.js', () => ({
   quotationDisplayRepository: {
     itinerary: vi.fn().mockResolvedValue([]),

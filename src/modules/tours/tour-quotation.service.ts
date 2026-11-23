@@ -10,6 +10,7 @@ import { quotationItemsRepository as items } from '../quotations/quotation-items
 import { loadQuotationDetail } from '../quotations/quotation-detail.js';
 import { generateQuotationNumber } from '../quotations/quotations.service.js';
 import { resolveItemPricing } from '../quotations/quotation-pricing.js';
+import { repriceQuotation } from '../quotations/quotation-repricing.js';
 import type { PricePreviewQuery, QuoteFromTour } from './tour-quotation.schemas.js';
 import { classifyPreview } from './tour-price-preview.js';
 import { quotationDraftsRepository as drafts } from './quotation-drafts.repository.js';
@@ -136,6 +137,7 @@ export function createTourQuotationService(db: Executor, runInTx: TxRunner) {
                 sourceCurrencyCode: null,
                 conversionRate: null,
                 costUnitPrice: 0,
+                baseCostUnitPrice: 0,
                 unitPrice: 0,
                 currencyCode: input.currencyCode,
               };
@@ -152,8 +154,11 @@ export function createTourQuotationService(db: Executor, runInTx: TxRunner) {
             servicePriceId: priced ? price.id : null,
             priceSource: priced ? 'REPOSITORY' : 'REQUESTED',
             isApplied: !!priced,
+            // FOC đã nhập ở form tour giữ nguyên; không nhập thì theo ô giá / quy tắc FOC.
+            focMode: config.supplierFocQuantity > 0 ? 'MANUAL' : 'AUTO',
           });
         }
+        await repriceQuotation(trx, qid);
         if (flightInfo) await repo.flight(trx, qid, flightInfo);
         // Đã thành báo giá thật → bỏ nháp form của người tạo cho tour này.
         await drafts.remove(trx, actorId, id);

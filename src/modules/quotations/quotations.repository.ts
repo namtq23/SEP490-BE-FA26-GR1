@@ -31,6 +31,7 @@ const HEADER_COLUMNS = [
   'q.pricePerPerson',
   'q.singleRoomSupplement',
   'q.validUntil',
+  'q.pricingDate',
   'q.createdAt',
   'q.sentAt',
   'q.confirmedAt',
