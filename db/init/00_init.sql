@@ -1175,14 +1175,19 @@ CREATE FUNCTION bbk_travel.snapshot_quotation(p_id BIGINT) RETURNS JSONB LANGUAG
  WHERE q.id = p_id;
 $$;
 
-CREATE FUNCTION bbk_travel.send_quotation(p_id BIGINT) RETURNS VOID LANGUAGE plpgsql AS $$
+-- UC-Q02 (0023): nhận bảng giá theo bậc do engine tính lúc gửi và chốt vào export_snapshot.
+CREATE FUNCTION bbk_travel.send_quotation(p_id BIGINT, p_pax_tier_prices JSONB DEFAULT NULL) RETURNS VOID LANGUAGE plpgsql AS $$
 DECLARE q bbk_travel.quotation%ROWTYPE;
 BEGIN
  SELECT * INTO STRICT q FROM bbk_travel.quotation WHERE id = p_id FOR UPDATE;
  IF q.sent_at IS NOT NULL THEN RAISE EXCEPTION 'Báo giá đã gửi'; END IF;
  PERFORM bbk_travel.validate_quotation(p_id);
- UPDATE bbk_travel.quotation SET export_snapshot = bbk_travel.snapshot_quotation(p_id),
-  status = 'SENT', sent_at = clock_timestamp() WHERE id = p_id;
+ UPDATE bbk_travel.quotation SET
+  export_snapshot = bbk_travel.snapshot_quotation(p_id)
+   || CASE WHEN p_pax_tier_prices IS NULL THEN '{}'::jsonb
+           ELSE jsonb_build_object('pax_tier_prices', p_pax_tier_prices) END,
+  status = 'SENT', sent_at = clock_timestamp()
+ WHERE id = p_id;
 END $$;
 
 CREATE FUNCTION bbk_travel.confirm_quotation(p_id BIGINT) RETURNS VOID LANGUAGE plpgsql AS $$

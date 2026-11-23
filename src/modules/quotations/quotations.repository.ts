@@ -3,6 +3,7 @@ import type { DB, Executor } from '../../db/database.js';
 import { offsetOf } from '../../shared/http/pagination.js';
 import { compact, hasKeys } from '../../shared/object.js';
 import type { QuotationListQuery } from './quotations.schemas.js';
+import type { PaxTierPriceSnapshot } from './quotation-pax-tier-snapshot.js';
 
 const HEADER_COLUMNS = [
   'q.id',
@@ -110,8 +111,10 @@ export const quotationsRepository = {
   },
 
   // ---- Vòng đời: gọi function trong DB (kiểm tra + snapshot nằm ở DB) ----
-  async send(db: Executor, id: number) {
-    await sql`select bbk_travel.send_quotation(${id})`.execute(db);
+  /** Gửi + chốt bảng giá bậc vào export_snapshot (NULL = bản cũ, không có bảng giá). */
+  async send(db: Executor, id: number, paxTierPrices?: PaxTierPriceSnapshot | null) {
+    const payload = paxTierPrices ? JSON.stringify(paxTierPrices) : null;
+    await sql`select bbk_travel.send_quotation(${id}, ${payload}::jsonb)`.execute(db);
   },
   async confirm(db: Executor, id: number) {
     await sql`select bbk_travel.confirm_quotation(${id})`.execute(db);
