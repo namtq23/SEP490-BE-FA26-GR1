@@ -25,6 +25,9 @@ const creatorName = () =>
     FROM bbk_travel.app_user u WHERE u.id = t.created_by)`.as('createdByName');
 
 export const toursRepository = {
+  /** Kiểm tra yêu cầu tour đối tác tồn tại trước khi gắn vào tour mới (UC-T02). */
+  tourRequest: (db: Executor, id: number) =>
+    db.selectFrom('tourRequest').select('id').where('id', '=', id).executeTakeFirst(),
   async list(db: Executor, viewerId: number, query: TourListQuery) {
     let base = templates(db, viewerId);
     if (query.search)
@@ -141,6 +144,7 @@ export const toursRepository = {
         description: input.description ?? null,
         durationDays: input.durationDays,
         createdBy: actorId,
+        tourRequestId: input.tourRequestId ?? null,
       })
       .returning('id')
       .executeTakeFirstOrThrow();

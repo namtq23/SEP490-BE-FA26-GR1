@@ -51,6 +51,8 @@ export const CreateTourSchema = z
     description: description.optional(),
     durationDays: z.number().int().min(1).max(60),
     dayTitles: z.array(title).min(1).max(60),
+    /** Yêu cầu tour đối tác sinh ra tour này (UC-T02) — bỏ trống khi lập tour mẫu thường. */
+    tourRequestId: z.number().int().positive().nullable().optional(),
   })
   .refine((v) => v.dayTitles.length === v.durationDays, 'Cần đủ tiêu đề cho từng ngày.');
 export const DuplicateTourSchema = z.strictObject({

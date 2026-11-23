@@ -19,6 +19,7 @@ function setup() {
     creators: vi.fn().mockResolvedValue([]),
     copyCodes: vi.fn().mockResolvedValue([]),
     setStatus: vi.fn(),
+    tourRequest: vi.fn().mockResolvedValue({ id: 1 }),
   } satisfies Record<keyof ToursRepository, unknown>;
   const dayRepo = { save: vi.fn(), reorder: vi.fn(), clear: vi.fn() };
   const tx = fakeTxRunner();
