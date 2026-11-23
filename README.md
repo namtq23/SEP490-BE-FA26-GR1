@@ -52,7 +52,7 @@ docker compose --profile demo run --rm seed-demo
 
 Nạp `db/demo/02_seed_demo.sql` (NCC, giá, tour 3 ngày, báo giá `DEMO-RP3-Q001` có 2 phương án, dự toán). Chạy lại an toàn. Tài khoản DEMO bị `LOCKED`, không đăng nhập được.
 
-Hoặc `npm run db:seed:demo` để nạp tất cả file trong `db/demo/` — gồm `06_seed_restaurant.sql`: NCC nhà hàng `NH-HOASEN` (có địa chỉ chi nhánh riêng với địa chỉ trên hợp đồng), 2 suất ăn `Set 10 USD` / `Set 15 USD` kèm danh sách món trong `menu_package.menu_items` (jsonb), HĐ năm và một bảng giá nhà hàng đã duyệt (giá/pax, không chia phân khúc thị trường). Mỗi file có bản `_down.sql` để xoá lại.
+Hoặc `npm run db:seed:demo` để nạp tất cả file trong `db/demo/` — gồm `06_seed_restaurant.sql`: NCC nhà hàng `NH-002` (có địa chỉ chi nhánh riêng với địa chỉ trên hợp đồng), 2 suất ăn `Set 10 USD` / `Set 15 USD` kèm danh sách món trong `menu_package.menu_items` (jsonb), HĐ năm và một bảng giá nhà hàng đã duyệt (giá/pax, không chia phân khúc thị trường). Mỗi file có bản `_down.sql` để xoá lại.
 
 ### Migration (tự chạy khi `docker compose up`)
 

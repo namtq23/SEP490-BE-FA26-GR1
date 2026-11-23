@@ -7,6 +7,7 @@ import { createSuppliersController } from './suppliers.controller.js';
 import { suppliersRepository } from './suppliers.repository.js';
 import * as S from './suppliers.schemas.js';
 import { createSuppliersService } from './suppliers.service.js';
+import { createSupplierScope } from './supplier-scope.js';
 
 const canRead = [Permission.SupplierView, Permission.SupplierManage];
 const canWrite = [Permission.SupplierManage];
@@ -17,7 +18,12 @@ export const suppliersModule: AppModule = {
   basePath: API_PREFIX,
   routes: (ctx) => {
     const c = createSuppliersController(
-      createSuppliersService({ db: ctx.db, runInTx: ctx.runInTx, repo: suppliersRepository }),
+      createSuppliersService({
+        db: ctx.db,
+        runInTx: ctx.runInTx,
+        repo: suppliersRepository,
+        assertScope: createSupplierScope(ctx.db),
+      }),
     );
     return [
       defineRoute({
@@ -69,7 +75,7 @@ export const suppliersModule: AppModule = {
       defineRoute({
         method: 'post',
         path: '/suppliers/:id/deactivate',
-        summary: 'Ngừng dùng NCC (ẩn giá khỏi kho giá)',
+        summary: 'Ngừng dùng NCC (ẩn giá khỏi kho giá). Quản lý / Nhân viên giá: chỉ NCC bộ phận mình',
         permissions: canWrite,
         request: byId,
         response: { status: 200, schema: S.SupplierSchema },
@@ -78,11 +84,21 @@ export const suppliersModule: AppModule = {
       defineRoute({
         method: 'post',
         path: '/suppliers/:id/activate',
-        summary: 'Dùng lại NCC',
+        summary: 'Dùng lại NCC. Quản lý / Nhân viên giá: chỉ NCC bộ phận mình',
         permissions: canWrite,
         request: byId,
         response: { status: 200, schema: S.SupplierSchema },
         handler: c.activate,
+      }),
+      defineRoute({
+        method: 'delete',
+        path: '/suppliers/:id',
+        summary:
+          'Xoá NCC chưa có hợp đồng / bảng giá / quy tắc giá (409 nếu đã có — dùng deactivate). Quản lý: chỉ NCC bộ phận mình',
+        permissions: [Permission.SupplierDelete],
+        request: byId,
+        response: { status: 204 },
+        handler: c.remove,
       }),
       defineRoute({
         method: 'get',

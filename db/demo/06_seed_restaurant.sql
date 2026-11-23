@@ -18,7 +18,7 @@ ON CONFLICT (code) DO UPDATE
        season_type = EXCLUDED.season_type, disabled = false;
 
 INSERT INTO supplier (code, name, chinese_name, service_category, tax_code, address, status, country_id)
-VALUES ('NH-HOASEN', 'Công ty TNHH Nhà hàng Hoa Sen', '莲花餐厅', 'DINING', '0401234567',
+VALUES ('NH-002', 'Công ty TNHH Nhà hàng Hoa Sen', '莲花餐厅', 'DINING', '0401234567',
         'Tầng 2, Vĩnh Trung Plaza, 255-257 Hùng Vương, Thanh Khê, Đà Nẵng',
         'ACTIVE', (SELECT id FROM country WHERE code = 'VN'))
 ON CONFLICT (code) DO UPDATE
@@ -27,7 +27,7 @@ ON CONFLICT (code) DO UPDATE
 
 DO $$
 DECLARE
-  v_sup    BIGINT := (SELECT id FROM supplier WHERE code = 'NH-HOASEN');
+  v_sup    BIGINT := (SELECT id FROM supplier WHERE code = 'NH-002');
   v_nv     BIGINT := (SELECT id FROM app_user WHERE employee_code = 'NV-NH');
   v_ql     BIGINT := (SELECT id FROM app_user WHERE employee_code = 'QL-NH');
   v_season BIGINT := (SELECT id FROM season   WHERE code = 'DONG2627');

@@ -155,6 +155,44 @@ export const suppliersRepository = {
       .executeTakeFirst();
     return res.numDeletedRows > 0n;
   },
+
+  /** Dữ liệu giá đang gắn với NCC — còn thì không cho xoá (dùng "Ngừng dùng" để giữ lịch sử). */
+  async usage(db: Executor, supplierId: number) {
+    const count = (table: 'priceContract' | 'priceSheet' | 'pricingRule') =>
+      db
+        .selectFrom(table)
+        .where('supplierId', '=', supplierId)
+        .select((eb) => eb.fn.countAll<string>().as('n'))
+        .executeTakeFirstOrThrow()
+        .then((r) => Number(r.n));
+    const [contracts, priceSheets, pricingRules] = await Promise.all([
+      count('priceContract'),
+      count('priceSheet'),
+      count('pricingRule'),
+    ]);
+    return { contracts, priceSheets, pricingRules };
+  },
+
+  /**
+   * Xoá NCC cùng danh mục dịch vụ chưa dùng (hạng phòng, loại vé, suất ăn, tuyến xe, dịch vụ visa).
+   * Liên hệ xoá theo ON DELETE CASCADE. Dịch vụ đã có giá / nằm trong tour → DB ném 23503 (service bắt).
+   */
+  async removeEmpty(db: Executor, supplierId: number): Promise<boolean> {
+    const hotels = db.selectFrom('hotel').where('supplierId', '=', supplierId).select('id');
+    const attractions = db.selectFrom('attraction').where('supplierId', '=', supplierId).select('id');
+    const restaurants = db.selectFrom('restaurant').where('supplierId', '=', supplierId).select('id');
+    await db.deleteFrom('roomType').where('hotelId', 'in', hotels).execute();
+    await db.deleteFrom('hotel').where('supplierId', '=', supplierId).execute();
+    await db.deleteFrom('ticketType').where('attractionId', 'in', attractions).execute();
+    await db.deleteFrom('attraction').where('supplierId', '=', supplierId).execute();
+    await db.deleteFrom('menuPackage').where('restaurantId', 'in', restaurants).execute();
+    await db.deleteFrom('partnerServiceRestriction').where('restaurantId', 'in', restaurants).execute();
+    await db.deleteFrom('restaurant').where('supplierId', '=', supplierId).execute();
+    await db.deleteFrom('vehicleRoute').where('supplierId', '=', supplierId).execute();
+    await db.deleteFrom('visaService').where('supplierId', '=', supplierId).execute();
+    const res = await db.deleteFrom('supplier').where('id', '=', supplierId).executeTakeFirst();
+    return Number(res.numDeletedRows) > 0;
+  },
 };
 
 export type SuppliersRepository = typeof suppliersRepository;

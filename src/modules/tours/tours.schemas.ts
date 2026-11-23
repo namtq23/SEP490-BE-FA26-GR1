@@ -89,6 +89,9 @@ export const ItemSchema = ItemInputSchema.extend({
   menuPackageId: z.number().nullable(),
   ticketTypeId: z.number().nullable(),
   servicePriceId: z.number().nullable(),
+  /** NCC đã gắn với dịch vụ (null = chưa gắn NCC). */
+  supplierId: z.number().int().nullable(),
+  supplierName: z.string().nullable(),
 });
 export const DaySchema = z.object({
   id: z.number().int(),
