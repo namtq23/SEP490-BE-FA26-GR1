@@ -61,6 +61,8 @@ export interface Attraction {
   address: string | null;
   id: Generated<number>;
   name: string;
+  nameEn: string | null;
+  nameZh: string | null;
   status: Generated<string>;
   supplierCategory: Generated<string>;
   supplierId: number;
@@ -152,6 +154,8 @@ export interface Hotel {
   equivalentTier: string | null;
   id: Generated<number>;
   name: string;
+  nameEn: string | null;
+  nameZh: string | null;
   starRating: number | null;
   supplierCategory: Generated<string>;
   supplierId: number;
@@ -179,6 +183,8 @@ export interface MenuPackage {
   menuItems: Json | null;
   minimumGuests: number | null;
   name: string;
+  nameEn: string | null;
+  nameZh: string | null;
   restaurantId: number;
 }
 
@@ -540,6 +546,8 @@ export interface Restaurant {
   cuisineType: string | null;
   id: Generated<number>;
   name: string;
+  nameEn: string | null;
+  nameZh: string | null;
   status: Generated<string>;
   supplierCategory: Generated<string>;
   supplierId: number;
@@ -563,6 +571,8 @@ export interface RoomType {
   isRoh: Generated<boolean>;
   maxOccupancy: number;
   name: string;
+  nameEn: string | null;
+  nameZh: string | null;
 }
 
 export interface Season {
@@ -635,6 +645,7 @@ export interface Supplier {
   countryId: number | null;
   id: Generated<number>;
   name: string;
+  nameEn: string | null;
   serviceCategory: string;
   status: Generated<string>;
   taxCode: string | null;
@@ -657,6 +668,8 @@ export interface TicketType {
   eligibilityConditions: string | null;
   id: Generated<number>;
   name: string;
+  nameEn: string | null;
+  nameZh: string | null;
   visitorCategory: string | null;
 }
 
@@ -778,6 +791,8 @@ export interface VehicleRoute {
   distanceKm: Numeric | null;
   id: Generated<number>;
   name: string;
+  nameEn: string | null;
+  nameZh: string | null;
   origin: string;
   standardHours: Numeric | null;
   supplierCategory: Generated<string>;
@@ -818,6 +833,8 @@ export interface VisaService {
   countryId: number | null;
   id: Generated<number>;
   name: string;
+  nameEn: string | null;
+  nameZh: string | null;
   processingDays: number | null;
   processNotes: string | null;
   serviceLevel: string | null;
