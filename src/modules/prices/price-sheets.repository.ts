@@ -69,6 +69,21 @@ export const serviceTypeOfCategory = (category: string): PriceSheetServiceType =
     VISA: 'visa',
   })[category] as PriceSheetServiceType;
 
+/**
+ * FE coi NCC lưu trú = 1 khách sạn, luôn dùng khách sạn đầu (sắp theo tên, xem hotel.api.ts#firstHotel
+ * và accommodation.repository.ts#listHotels của FE/BE). BE/DB cho phép N khách sạn/NCC — nếu không giới
+ * hạn về đúng khách sạn này thì `progress.total` tính luôn cả hạng phòng của khách sạn khác, trong khi
+ * FE chỉ hiện (và cho điền giá) hạng phòng của khách sạn đầu → không bao giờ gửi duyệt được.
+ */
+const firstHotelId = (db: Executor, supplierId: number) =>
+  db
+    .selectFrom('hotel as fh')
+    .select('fh.id')
+    .where('fh.supplierId', '=', supplierId)
+    .orderBy('fh.name')
+    .orderBy('fh.id')
+    .limit(1);
+
 export const priceSheetsRepository = {
   updateContractDocument: (db: Executor, contractId: number, documentUrl: string | null) =>
     db.updateTable('priceContract').set({ documentUrl }).where('id', '=', contractId).execute(),
@@ -161,7 +176,8 @@ export const priceSheetsRepository = {
         return db
           .selectFrom('roomType as i')
           .innerJoin('hotel as h', 'h.id', 'i.hotelId')
-          .where('h.supplierId', '=', supplierId);
+          .where('h.supplierId', '=', supplierId)
+          .where('h.id', '=', firstHotelId(db, supplierId));
       case 'vehicle':
         return db.selectFrom('vehicleRoute as i').where('i.supplierId', '=', supplierId);
       case 'restaurant':
@@ -186,6 +202,7 @@ export const priceSheetsRepository = {
           .selectFrom('roomType as i')
           .innerJoin('hotel as h', 'h.id', 'i.hotelId')
           .where('h.supplierId', '=', supplierId)
+          .where('h.id', '=', firstHotelId(db, supplierId))
           .select(['i.id', 'i.name', 'i.bedType', 'i.isRoh', 'i.maxOccupancy'])
           .orderBy('i.id')
           .execute();
