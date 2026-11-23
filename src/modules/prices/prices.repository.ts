@@ -176,10 +176,33 @@ export const pricesRepository = {
       where st.stars = h.star_rating and st.equivalent_tier = coalesce(h.equivalent_tier, 'STANDARD') limit 1)`;
     const [rows, count] = await Promise.all([
       base
+        // UC-K03: bảng giá đã duyệt cùng HĐ × phụ lục × mùa — ưu tiên bản có hiệu lực từ trước ngày giá.
+        .leftJoinLateral(
+          (eb) =>
+            eb
+              .selectFrom('priceSheet as ps')
+              .select(['ps.id', 'ps.version'])
+              .whereRef('ps.supplierId', '=', 'p.supplierId')
+              .whereRef('ps.priceContractId', '=', 'p.priceContractId')
+              .whereRef('ps.seasonId', '=', 'p.seasonId')
+              .where(sql<boolean>`ps.contract_addendum_id is not distinct from p.contract_addendum_id`)
+              .where('ps.status', 'in', ['APPROVED', 'EXPIRED'])
+              .orderBy(sql`(ps.effective_from is null or ps.effective_from <= p.valid_from)`, 'desc')
+              .orderBy('ps.version', 'desc')
+              .limit(1)
+              .as('sheet'),
+          (join) => join.onTrue(),
+        )
         .selectAll('p')
+        .select(['sheet.id as priceSheetId', 'sheet.version as sheetVersion'])
         .select(serviceName.as('serviceName'))
         .select(starTierId.as('starTierId'))
-        .select(['sup.countryId', 'sup.vehicleRegionId', 'pc.contractNumber', 'pc.validTo as contractValidTo'])
+        .select([
+          'sup.countryId',
+          'sup.vehicleRegionId',
+          'pc.contractNumber',
+          'pc.validTo as contractValidTo',
+        ])
         .orderBy('p.supplierName')
         .orderBy('p.validFrom')
         .orderBy('p.id')

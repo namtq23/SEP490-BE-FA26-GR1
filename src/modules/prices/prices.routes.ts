@@ -10,6 +10,7 @@ import { directSheetRoutes } from './direct-sheets.routes.js';
 import { contractRoutes } from './contracts.routes.js';
 import { priceEffectiveRoutes } from './price-effective.routes.js';
 import { priceSheetRoutes } from './price-sheets.routes.js';
+import { priceSheetVersionRoutes } from './price-sheet-versions.routes.js';
 import { createPricesController } from './prices.controller.js';
 import { pricesRepository } from './prices.repository.js';
 import * as S from './prices.schemas.js';
@@ -34,6 +35,7 @@ export const pricesModule: AppModule = {
     return [
       ...contractRoutes(ctx),
       ...directSheetRoutes(ctx),
+      ...priceSheetVersionRoutes(ctx),
       ...priceSheetRoutes(ctx),
       ...approvalRoutes(ctx),
       ...attractionPriceRoutes(ctx),
