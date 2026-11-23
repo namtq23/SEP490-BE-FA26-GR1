@@ -225,6 +225,35 @@ describe('E2E: quotation pricing rules (BE-RUL)', () => {
     expect(res.body.drift).toEqual([]);
   });
 
+  it('Kho giá: giá thực khớp giá vốn của dòng báo giá cùng ngữ cảnh (UC-K01)', async () => {
+    const line = (await as('sale')(api().get(`/api/v1/quotations/${s.quotationId}`)).expect(200)).body.items[0];
+    const res = await as('sale')(api().post('/api/v1/prices/repository/effective'))
+      .send({
+        priceIds: [s.priceId, 999999],
+        startDate: start,
+        nights: 2,
+        marketSegmentId: s.segmentId,
+        payingGuestCount: 20,
+      })
+      .expect(200);
+    expect(res.body.missingPriceIds).toEqual([999999]);
+    const [item] = res.body.items;
+    // Cùng ngữ cảnh với báo giá: NET 100, phụ thu +15 đêm 2, early bird −5 → 102,5 (khớp costUnitPrice của dòng).
+    expect(item).toMatchObject({ priceId: s.priceId, netPrice: 100, effectiveUnitPrice: 102.5, adjustmentTotal: 2.5 });
+    expect(item.effectiveUnitPrice).toBe(line.costUnitPrice);
+    expect(item.adjustments.map((a: { ruleId: number }) => a.ruleId).sort()).toEqual(
+      [s.surchargeId, s.earlyId].sort(),
+    );
+    // Lùi 2 ngày: không đêm nào trúng quy tắc thứ trong tuần, chỉ còn early bird (−5) → 95.
+    const other = await as('sale')(api().post('/api/v1/prices/repository/effective'))
+      .send({ priceIds: [s.priceId], startDate: nextDay(start, 2), nights: 2, marketSegmentId: s.segmentId })
+      .expect(200);
+    expect(other.body.items[0].effectiveUnitPrice).toBe(95);
+    await as('sale')(api().post('/api/v1/prices/repository/effective'))
+      .send({ priceIds: [], startDate: start })
+      .expect(400);
+  });
+
   it('computes the single-room supplement from the price (UC-Q05) and lets Sale override it', async () => {
     const pricing = () =>
       as('sale')(api().get(`/api/v1/quotations/${s.quotationId}/pricing`))
