@@ -123,6 +123,32 @@ describe('GET /me/work — real owner-scoped version queues', () => {
         const other = await quote('OTHER', 1, otherId);
         const removed = await quote('DELETED', 1);
         await trx.updateTable('quotation').set({ deletedAt: new Date() }).where('id', '=', removed).execute();
+        const addPending = (id: number) =>
+          trx
+            .insertInto('quotationItem')
+            .values({
+              quotationId: id,
+              itemOrder: 2,
+              name: 'Waiting supplier',
+              priceSource: 'REQUESTED',
+              quantity: 20,
+              unit: 'PERSON',
+              costQuantity: 20,
+              saleQuantity: 20,
+              sourceUnitPrice: null,
+              sourceCurrencyCode: null,
+              conversionRate: null,
+              baseCostUnitPrice: 0,
+              costUnitPrice: 0,
+              unitPrice: 0,
+              currencyCode: 'USD',
+              isApplied: false,
+            })
+            .execute();
+        await addPending(latestDraft);
+        await addPending(olderDraft);
+        await addPending(other);
+
         const work = await get();
         expect(work.drafts.meta.total).toBe(baseline.drafts.meta.total + 2);
         const drafts = work.drafts.data.map((q) => q.id);
@@ -132,12 +158,27 @@ describe('GET /me/work — real owner-scoped version queues', () => {
         expect(work.waiting.data.map((q) => q.id)).toContain(sent);
         expect(work.departures.map((q) => q.id)).toContain(applied);
         expect(work.monthlyQuotationCount).toBe(baseline.monthlyQuotationCount + 2);
+        expect(work.pendingPrices.meta.total).toBe(baseline.pendingPrices.meta.total + 1);
+        expect(work.pendingPrices.data.find((p) => p.quotation.id === latestDraft)).toMatchObject({
+          itemName: 'Waiting supplier',
+        });
+        expect(work.pendingPrices.data.some((p) => [olderDraft, other].includes(p.quotation.id))).toBe(false);
+        expect(work.ruleAlerts.data.some((p) => p.quotation.id === latestDraft)).toBe(true);
+        const baseUsd = baseline.monthlyFinance.currencies.find((c) => c.currencyCode === 'USD');
+        expect(work.monthlyFinance.confirmedCount).toBe(baseline.monthlyFinance.confirmedCount + 1);
+        expect(work.monthlyFinance.currencies.find((c) => c.currencyCode === 'USD')).toMatchObject({
+          revenue: (baseUsd?.revenue ?? 0) + 240,
+          cost: (baseUsd?.cost ?? 0) + 200,
+          grossProfit: (baseUsd?.grossProfit ?? 0) + 40,
+        });
         const first = await get({ pageSize: 1 });
         const second = await get({ pageSize: 1, draftPage: 2 });
         expect(first.drafts.data).toHaveLength(1);
         expect(second.drafts.data[0]?.id).not.toBe(first.drafts.data[0]?.id);
         expect(second.drafts.meta.total).toBe(work.drafts.meta.total);
         expect(second.waiting.meta.page).toBe(1);
+        expect(second.pendingPrices.meta.page).toBe(1);
+        expect((await get({ pendingPage: 100000 })).pendingPrices.data).toEqual([]);
         const outside = await get({ draftPage: 100000 });
         expect(outside.drafts.data).toEqual([]);
         expect(outside.drafts.meta.total).toBe(work.drafts.meta.total);
@@ -148,6 +189,25 @@ describe('GET /me/work — real owner-scoped version queues', () => {
         const closed = await get();
         expect(closed.waiting.data.map((q) => q.id)).not.toContain(newDraft);
         expect(closed.drafts.data.map((q) => q.id)).not.toContain(newDraft);
+        // A newer confirmed version alone must not be counted or replace the applied one.
+        const newerConfirmed = await quote('APPLIED', 4);
+        await trx
+          .updateTable('quotationItem')
+          .set({ unitPrice: 24 })
+          .where('quotationId', '=', newerConfirmed)
+          .execute();
+        await quotationsRepository.send(trx, newerConfirmed);
+        await quotationsRepository.confirm(trx, newerConfirmed);
+        const beforeApply = await get();
+        expect(beforeApply.monthlyFinance.currencies.find((c) => c.currencyCode === 'USD')?.revenue).toBe(
+          (baseUsd?.revenue ?? 0) + 240,
+        );
+        await quotationHistoryRepository.select(trx, `MW-${suffix}-APPLIED`, 4, ownerId);
+        const afterApply = await get();
+        expect(afterApply.monthlyFinance.confirmedCount).toBe(baseline.monthlyFinance.confirmedCount + 1);
+        expect(afterApply.monthlyFinance.currencies.find((c) => c.currencyCode === 'USD')?.revenue).toBe(
+          (baseUsd?.revenue ?? 0) + 480,
+        );
         throw rollback;
       });
     } catch (error) {

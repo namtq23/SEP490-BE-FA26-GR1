@@ -2,6 +2,7 @@ import type { Executor } from '../../db/database.js';
 import { toPage } from '../../shared/http/pagination.js';
 import type { MeWorkRepository } from './me-work.repository.js';
 import type { MeWorkQuery, WorkQuotation, WorkQuotationRow } from './me-work.schemas.js';
+import { workOverview } from './work-overview.service.js';
 
 export const SOON_EXPIRING_DAYS = 3;
 const DAY_MS = 86400000;
@@ -35,11 +36,17 @@ export function workQuotation(row: WorkQuotationRow, asOf: string): WorkQuotatio
   };
 }
 
-export function createMeWorkService(deps: { db: Executor; repo: MeWorkRepository; now?: () => Date }) {
+export function createMeWorkService(deps: {
+  db: Executor;
+  repo: MeWorkRepository;
+  now?: () => Date;
+  overview?: typeof workOverview;
+}) {
   return {
     async get(ownerId: number, query: MeWorkQuery) {
       const asOf = vietnamDate((deps.now ?? (() => new Date()))());
       const snapshot = await deps.repo.snapshot(deps.db, ownerId, query, asOf);
+      const overview = await (deps.overview ?? workOverview)(deps.db, ownerId, query, asOf, snapshot);
       const map = (rows: WorkQuotationRow[]) => rows.map((row) => workQuotation(row, asOf));
       return {
         asOf,
@@ -54,6 +61,7 @@ export function createMeWorkService(deps: { db: Executor; repo: MeWorkRepository
           pageSize: query.pageSize,
         }),
         departures: map(snapshot.departures),
+        ...overview,
       };
     },
   };

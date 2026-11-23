@@ -54,6 +54,7 @@ describe('seller work dates and pagination', () => {
       db: fakeDb,
       repo,
       now: () => new Date('2026-11-22T18:00:00Z'),
+      overview: vi.fn(),
     });
     const query = MeWorkQuerySchema.parse({ draftPage: 2 });
     const result = await service.get(2, query);

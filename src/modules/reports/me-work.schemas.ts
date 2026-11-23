@@ -1,10 +1,13 @@
 import { z } from '../../docs/zod.js';
 import { paginatedSchema } from '../../shared/http/pagination.js';
+import { WorkOverviewSchemas } from './work-overview.schemas.js';
 
 export const MeWorkQuerySchema = z
   .object({
     draftPage: z.coerce.number().int().min(1).max(100000).default(1),
     waitingPage: z.coerce.number().int().min(1).max(100000).default(1),
+    pendingPage: z.coerce.number().int().min(1).max(100000).default(1),
+    rulePage: z.coerce.number().int().min(1).max(100000).default(1),
     pageSize: z.coerce.number().int().min(1).max(50).default(10),
   })
   .strict();
@@ -42,5 +45,6 @@ export const MeWorkSchema = z
     drafts: paginatedSchema(WorkQuotationSchema, 'MyDraftQuotations'),
     waiting: paginatedSchema(WorkQuotationSchema, 'MyWaitingQuotations'),
     departures: z.array(WorkQuotationSchema),
+    ...WorkOverviewSchemas,
   })
   .openapi('SellerMyWork');

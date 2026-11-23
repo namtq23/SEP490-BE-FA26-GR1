@@ -9,6 +9,8 @@ export interface WorkSnapshot {
   draftTotal: number;
   waitingTotal: number;
   monthlyQuotationCount: number;
+  draftCandidates: WorkQuotationRow[];
+  reminders: { expiredOffers: number; expiringOffers: number; overdueDrafts: number; departingSoon: number };
 }
 
 export const meWorkRepository = {
@@ -64,6 +66,13 @@ export const meWorkRepository = {
         coalesce((select jsonb_agg(d order by start_date, id) from departures d), '[]'::jsonb) as departures,
         (select count(*)::int from drafts) as draft_total,
         (select count(*)::int from waiting) as waiting_total,
+        coalesce((select jsonb_agg(d order by start_date, id) from drafts d), '[]'::jsonb) as draft_candidates,
+        jsonb_build_object(
+          'expired_offers', (select count(*) from waiting where valid_until < ${asOf}::date),
+          'expiring_offers', (select count(*) from waiting where valid_until between ${asOf}::date and ${asOf}::date + 3),
+          'overdue_drafts', (select count(*) from drafts where start_date < ${asOf}::date),
+          'departing_soon', (select count(*) from departures where start_date <= ${asOf}::date + 7)
+        ) as reminders,
         (select count(*)::int from families
           where (first_created at time zone 'Asia/Ho_Chi_Minh')::date >= date_trunc('month', ${asOf}::date)::date
             and (first_created at time zone 'Asia/Ho_Chi_Minh')::date <
