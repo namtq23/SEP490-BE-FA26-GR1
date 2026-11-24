@@ -369,6 +369,7 @@ export interface Quotation {
   archivedAt: Timestamp | null;
   cancelledAt: Timestamp | null;
   cancelReason: string | null;
+  completedAt: Timestamp | null;
   confirmedAt: Timestamp | null;
   createdAt: Generated<Timestamp>;
   createdBy: number;
@@ -382,6 +383,10 @@ export interface Quotation {
   exchangeRateBaseCurrency: string;
   exportSnapshot: Json | null;
   focGuestCount: Generated<number>;
+  /**
+   * UC-D01: bước vận hành sau xác nhận. NULL khi status khác CONFIRMED hoặc chưa xác nhận.
+   */
+  fulfilmentStage: string | null;
   id: Generated<number>;
   isNoShopping: Generated<boolean>;
   marketSegmentId: number;
@@ -535,6 +540,16 @@ export interface QuotationPaxTier {
   maxPayingGuests: number;
   minPayingGuests: number;
   quotationId: number;
+}
+
+export interface QuotationStageHistory {
+  actorId: number;
+  createdAt: Generated<Timestamp>;
+  fromStage: string | null;
+  id: Generated<number>;
+  quotationId: number;
+  reason: string | null;
+  toStage: string;
 }
 
 export interface QuotationStatusHistory {
@@ -699,6 +714,42 @@ export interface SupplierContact {
   position: string | null;
   supplierId: number;
   zaloWechat: string | null;
+}
+
+export interface SurveyCriteria {
+  code: string;
+  detail: string | null;
+  id: Generated<number>;
+  isActive: Generated<boolean>;
+  name: string;
+  sortOrder: Generated<number>;
+  weight: Generated<number>;
+}
+
+export interface Surveys {
+  createdAt: Generated<Timestamp>;
+  generalNote: string | null;
+  id: Generated<number>;
+  reviewComment: string | null;
+  reviewedAt: Timestamp | null;
+  reviewerId: number | null;
+  status: Generated<string>;
+  submittedAt: Timestamp | null;
+  supplierId: number;
+  surveyDate: Timestamp;
+  surveyorId: number;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface SurveyScores {
+  criterionDetail: string | null;
+  criterionId: string;
+  criterionName: string | null;
+  id: Generated<number>;
+  isCustom: Generated<boolean>;
+  note: string | null;
+  score: number | null;
+  surveyId: number;
 }
 
 export interface TicketType {
@@ -944,42 +995,6 @@ export interface VQuotationOptionTotals {
   totalCostAmount: Numeric | null;
 }
 
-export interface SurveyCriteria {
-  code: string;
-  detail: string | null;
-  id: Generated<number>;
-  isActive: Generated<boolean>;
-  name: string;
-  sortOrder: Generated<number>;
-  weight: Generated<number>;
-}
-
-export interface Surveys {
-  createdAt: Generated<Timestamp>;
-  generalNote: string | null;
-  id: Generated<number>;
-  reviewComment: string | null;
-  reviewedAt: Timestamp | null;
-  reviewerId: number | null;
-  status: Generated<string>;
-  submittedAt: Timestamp | null;
-  supplierId: number;
-  surveyDate: Timestamp;
-  surveyorId: number;
-  updatedAt: Generated<Timestamp>;
-}
-
-export interface SurveyScores {
-  criterionDetail: string | null;
-  criterionId: string;
-  criterionName: string | null;
-  id: Generated<number>;
-  isCustom: Generated<boolean>;
-  note: string | null;
-  score: number | null;
-  surveyId: number;
-}
-
 export interface DB {
   address: Address;
   administrativeArea: AdministrativeArea;
@@ -1018,6 +1033,7 @@ export interface DB {
   quotationOption: QuotationOption;
   quotationOptionItem: QuotationOptionItem;
   quotationPaxTier: QuotationPaxTier;
+  quotationStageHistory: QuotationStageHistory;
   quotationStatusHistory: QuotationStatusHistory;
   quotationTerm: QuotationTerm;
   reference: Reference;

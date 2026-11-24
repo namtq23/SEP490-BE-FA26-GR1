@@ -11,6 +11,8 @@ const HEADER_COLUMNS = [
   'q.versionNumber',
   'q.versionReason',
   'q.status',
+  'q.fulfilmentStage',
+  'q.completedAt',
   'q.tourId',
   't.name as tourName',
   't.code as tourCode',
@@ -121,6 +123,10 @@ export const quotationsRepository = {
   },
   async cancel(db: Executor, id: number, reason: string) {
     await sql`select bbk_travel.cancel_quotation(${id}, ${reason})`.execute(db);
+  },
+  /** UC-D01: đổi bước vận hành sau xác nhận. Kiểm tra thứ tự/lý do nằm trong DB function. */
+  async setFulfilmentStage(db: Executor, id: number, to: string, reason: string | null, actorId: number) {
+    await sql`select bbk_travel.set_quotation_fulfilment_stage(${id}, ${to}, ${reason}, ${actorId})`.execute(db);
   },
 
   async generateCostEstimate(

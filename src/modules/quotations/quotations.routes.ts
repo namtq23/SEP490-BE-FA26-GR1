@@ -129,6 +129,15 @@ export const quotationsModule: AppModule = {
         handler: c.cancel,
       }),
       defineRoute({
+        method: 'post',
+        path: '/quotations/:id/stage',
+        summary: 'UC-D01: đổi bước vận hành sau xác nhận (Chuẩn bị đoàn/Đang chạy/Chờ feedback/Hoàn tất)',
+        permissions: canWrite,
+        request: { ...byId, body: S.AdvanceStageBodySchema },
+        response: detail,
+        handler: c.advanceStage,
+      }),
+      defineRoute({
         method: 'get',
         path: '/quotations/:id/versions',
         summary: 'Lịch sử phiên bản và bản đang áp dụng của cùng mã báo giá',
