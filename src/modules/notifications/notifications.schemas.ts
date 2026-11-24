@@ -2,7 +2,7 @@ import { PaginationQuerySchema, paginatedSchema } from '../../shared/http/pagina
 import { z } from '../../docs/zod.js';
 
 /**
- * Thông báo cho saler (UC-Q07). `kind` cố định theo 5 sự kiện đang quét; FE map sang nhãn/route.
+ * Thông báo cho saler (UC-Q07). `kind`: 5 sự kiện quét + 3 sự kiện duyệt báo giá (ghi ngay khi thao tác); FE map sang nhãn/route.
  */
 export const NotificationKindSchema = z
   .enum([
@@ -11,6 +11,9 @@ export const NotificationKindSchema = z
     'quotation_supplier_price_expiring',
     'quotation_confirmed',
     'quotation_cancelled',
+    'quotation_approval_requested',
+    'quotation_approved',
+    'quotation_rejected',
   ])
   .openapi('NotificationKind');
 export type NotificationKind = z.output<typeof NotificationKindSchema>;

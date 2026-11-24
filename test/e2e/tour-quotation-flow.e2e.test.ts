@@ -228,7 +228,7 @@ describe('Tour → private group → quotation', () => {
     scenario(async (trx) => {
       const s = await setup(trx);
       const q = await s.tours.create(2, s.tourId, s.input);
-      await expect(s.quotes.send(2, q.id)).rejects.toThrow('chờ giá');
+      await expect(s.quotes.send({ id: 2, canSendDirect: true }, q.id)).rejects.toThrow('chờ giá');
       await expect(
         s.edit.saveDay(1, q.id, { dayNumber: 1, title: 'Not owner', description: null }),
       ).rejects.toMatchObject({ statusCode: 403 });
@@ -259,14 +259,14 @@ describe('Tour → private group → quotation', () => {
         unitPrice: 12,
         isApplied: true,
       });
-      await s.quotes.send(2, q.id);
+      await s.quotes.send({ id: 2, canSendDirect: true }, q.id);
       await s.quotes.confirm(2, q.id);
       const v2 = await s.quotes.createVersion(2, q.id, {});
       expect(v2).toMatchObject({ status: 'DRAFT', versionNumber: 2 });
       expect(await s.quotes.history(v2.id)).toMatchObject({ latestVersionId: v2.id, appliedVersionId: q.id });
       await s.edit.saveDay(2, v2.id, { dayNumber: 1, title: 'Changed only in v2', description: null });
       await s.edit.updateItem(2, v2.id, v2.items[0]!.id, { unitPrice: 14 });
-      await s.quotes.send(2, v2.id);
+      await s.quotes.send({ id: 2, canSendDirect: true }, v2.id);
       expect((await s.quotes.history(q.id)).appliedVersionId).toBe(q.id);
       await s.quotes.confirm(2, v2.id);
       const summary = await s.quotes.history(q.id);
@@ -279,7 +279,7 @@ describe('Tour → private group → quotation', () => {
       expect(v3.items[0]!.unitPrice).toBe(12);
       expect((await s.quotes.history(v3.id)).appliedVersionId).toBe(v2.id);
       // Reusing an old approval goes through a new send/confirm, preserving old history.
-      await s.quotes.send(2, v3.id);
+      await s.quotes.send({ id: 2, canSendDirect: true }, v3.id);
       await s.quotes.confirm(2, v3.id);
       expect((await s.quotes.history(q.id)).appliedVersionId).toBe(v3.id);
       expect((await s.quotes.get(v2.id)).items[0]!.unitPrice).toBe(14);
@@ -327,9 +327,9 @@ describe('Tour → private group → quotation', () => {
       const v5 = await s.quotes.createVersion(2, v3.id, {});
       expect((await s.quotes.history(v4.id)).appliedVersionId).toBe(q.id);
       await expect(s.quotes.applyVersion(2, v4.id)).rejects.toMatchObject({ statusCode: 422 });
-      await s.quotes.send(2, v4.id);
+      await s.quotes.send({ id: 2, canSendDirect: true }, v4.id);
       await expect(s.quotes.applyVersion(2, v4.id)).rejects.toMatchObject({ statusCode: 422 });
-      await s.quotes.send(2, v5.id);
+      await s.quotes.send({ id: 2, canSendDirect: true }, v5.id);
       await s.quotes.confirm(2, v5.id);
       // A sent older version may also be chosen by confirming it, irrespective of numeric order.
       await s.quotes.confirm(2, v4.id);
@@ -440,7 +440,7 @@ describe('Tour → private group → quotation', () => {
         baseCostUnitPrice: 11,
       });
       expect(manual.items[0]).toMatchObject({ supplierId: b.supplierId, servicePriceId: null });
-      const sent = await s.quotes.send(2, q.id);
+      const sent = await s.quotes.send({ id: 2, canSendDirect: true }, q.id);
       expect(sent.status).toBe('SENT');
       await expect(s.edit.updateItem(2, q.id, lineId, { servicePriceId: a.priceId })).rejects.toMatchObject({
         statusCode: 422,

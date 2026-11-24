@@ -13,6 +13,7 @@ const HEADER_COLUMNS = [
   'q.status',
   'q.fulfilmentStage',
   'q.completedAt',
+  'q.approvalStatus',
   'q.tourId',
   't.name as tourName',
   't.code as tourCode',
@@ -68,6 +69,7 @@ export const quotationsRepository = {
   async list(db: Executor, q: QuotationListQuery & { createdById?: number }) {
     let base = headerQuery(db).where('q.deletedAt', 'is', null);
     if (q.status) base = base.where('q.status', '=', q.status);
+    if (q.approvalStatus) base = base.where('q.approvalStatus', '=', q.approvalStatus);
     if (q.partnerAgentId) base = base.where('q.partnerAgentId', '=', q.partnerAgentId);
     if (q.startDateFrom) base = base.where('q.startDate', '>=', q.startDateFrom);
     if (q.startDateTo) base = base.where('q.startDate', '<=', q.startDateTo);

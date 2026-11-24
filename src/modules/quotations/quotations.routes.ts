@@ -10,6 +10,10 @@ import { createQuotationPriceAdviceService } from './quotation-price-advice.serv
 import { quotationPricingRoutes } from './quotation-pricing.routes.js';
 import { createQuotationPricingService } from './quotation-pricing.service.js';
 import { quotationSendCheckRoutes } from './quotation-send-check.routes.js';
+import { quotationApprovalRoutes } from './quotation-approval.routes.js';
+import { quotationApprovalRepository } from './quotation-approval.repository.js';
+import { createQuotationApprovalService } from './quotation-approval.service.js';
+import { notificationsRepository } from '../notifications/notifications.repository.js';
 import { quotationEmailRoutes } from './quotation-email.routes.js';
 import { quotationEmailRepository } from './quotation-email.repository.js';
 import { createQuotationEmailService } from './quotation-email.service.js';
@@ -32,13 +36,14 @@ export const quotationsModule: AppModule = {
   tag: {
     name: 'Quotations',
     description:
-      'Báo giá tour: header, dòng, phương án, vòng đời (gửi/xác nhận/huỷ), phiên bản, dự toán. Không có bước duyệt.',
+      'Báo giá tour: header, dòng, phương án, vòng đời (gửi/xác nhận/huỷ), phiên bản, dự toán. Duyệt tùy chọn: Sale không có quyền quotation.send_direct phải gửi duyệt, Quản lý duyệt rồi Sale mới gửi khách.',
   },
   basePath: API_PREFIX,
   routes: (ctx) => {
     const repos = { quotations: quotationsRepository, items: quotationItemsRepository };
     const base = { db: ctx.db, runInTx: ctx.runInTx, ...repos };
     const pricing = createQuotationPricingService(base);
+    const sendCheck = createSendCheckService({ ...base, pricing });
     const c = createQuotationsController(
       createQuotationsService({ ...base, versioning: quotationVersioningRepository }),
       createQuotationItemsService({ ...base, prices: pricesRepository }),
@@ -83,7 +88,15 @@ export const quotationsModule: AppModule = {
       ...quotationItemRoutes(c),
       ...quotationPricingRoutes(pricing),
       ...quotationPriceAdviceRoutes(createQuotationPriceAdviceService(base)),
-      ...quotationSendCheckRoutes(createSendCheckService({ ...base, pricing })),
+      ...quotationSendCheckRoutes(sendCheck),
+      ...quotationApprovalRoutes(
+        createQuotationApprovalService({
+          ...base,
+          approvals: quotationApprovalRepository,
+          sendCheck,
+          notify: notificationsRepository.insertScanned,
+        }),
+      ),
       ...quotationEmailRoutes(
         createQuotationEmailService({
           ...base,

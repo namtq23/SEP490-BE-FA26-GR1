@@ -21,7 +21,7 @@ import type {
 import { quotationHistoryRepository as history, versionSummary } from './quotation-history.repository.js';
 import { quotationPricingContextRepository } from './quotation-pricing-context.repository.js';
 import { repriceQuotation } from './quotation-repricing.js';
-import { sendQuotationInTx } from './quotation-send.js';
+import { sendQuotationInTx, type Sender } from './quotation-send.js';
 
 /** Trường header làm đổi kết quả quy tắc giá → tính lại cả báo giá (SPEC §6.6). */
 const PRICING_HEADER_FIELDS = [
@@ -136,7 +136,8 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
         return detail(id, trx);
       }),
 
-    send: (actorId: number, id: number) => lifecycle(actorId, id, (trx) => sendQuotationInTx(trx, repos, id)),
+    send: (sender: Sender, id: number) =>
+      lifecycle(sender.id, id, (trx) => sendQuotationInTx(trx, repos, id, sender)),
     confirm: (actorId: number, id: number) =>
       lifecycle(actorId, id, async (trx) => {
         const q = await requireQuotation(trx, repos, id);

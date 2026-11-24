@@ -15,6 +15,10 @@ export const FulfilmentStageSchema = z
   .enum(['CONFIRMED', 'PREPARING', 'RUNNING', 'AWAITING_FEEDBACK', 'DONE'])
   .openapi('FulfilmentStage');
 export type FulfilmentStage = z.output<typeof FulfilmentStageSchema>;
+/** Duyệt trước khi gửi — chỉ với Sale không có quyền `quotation.send_direct`. */
+export const QuotationApprovalStatusSchema = z
+  .enum(['NONE', 'PENDING', 'APPROVED', 'REJECTED'])
+  .openapi('QuotationApprovalStatus');
 
 export const QuotationSchema = z
   .object({
@@ -27,6 +31,7 @@ export const QuotationSchema = z
     status: QuotationStatusSchema,
     fulfilmentStage: FulfilmentStageSchema.nullable(),
     completedAt: dateTime(),
+    approvalStatus: QuotationApprovalStatusSchema,
     tourId: z.number().int(),
     tourName: z.string(),
     partnerAgentId: z.number().int(),
@@ -127,6 +132,9 @@ export const QuotationDetailSchema = QuotationSchema.extend({
 
 export const QuotationListQuerySchema = PaginationQuerySchema.extend({
   status: QuotationStatusSchema.optional(),
+  approvalStatus: QuotationApprovalStatusSchema.optional().openapi({
+    description: 'Lọc theo trạng thái duyệt, vd PENDING = hàng chờ duyệt của Quản lý',
+  }),
   partnerAgentId: z.coerce.number().int().positive().optional(),
   startDateFrom: isoDate().optional(),
   startDateTo: isoDate().optional(),

@@ -1,5 +1,6 @@
 import type { IdParamSchema } from '../../docs/common.schemas.js';
 import type { HandlerInput } from '../../shared/http/route.js';
+import { senderOf } from './quotation-send.js';
 import type * as I from './quotation-items.schemas.js';
 import type { QuotationItemsService } from './quotation-items.service.js';
 import type * as S from './quotations.schemas.js';
@@ -21,7 +22,7 @@ export function createQuotationsController(s: QuotationsService, items: Quotatio
     update: ({ user, params, body }: ById<typeof S.UpdateQuotationBodySchema>) =>
       s.update(user.id, params.id, body),
 
-    send: ({ user, params }: ById) => s.send(user.id, params.id),
+    send: ({ user, params }: ById) => s.send(senderOf(user), params.id),
     confirm: ({ user, params }: ById) => s.confirm(user.id, params.id),
     applyVersion: ({ user, params }: ById) => s.applyVersion(user.id, params.id),
     remove: ({ user, params }: ById<undefined>) => s.remove(user.id, params.id),

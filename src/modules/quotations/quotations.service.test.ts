@@ -8,6 +8,7 @@ import { createQuotationsService, generateQuotationNumber } from './quotations.s
 import type * as HistoryModule from './quotation-history.repository.js';
 import { quotationHistoryRepository } from './quotation-history.repository.js';
 import { singleSupplementState } from './quotation-single-supplement.js';
+import { quotationApprovalRepository as approvalRepo } from './quotation-approval.repository.js';
 vi.mock('./quotation-itinerary.repository.js', () => ({
   cloneQuotationTour: vi.fn().mockResolvedValue({ tourId: 99, mapping: new Map() }),
 }));
@@ -27,6 +28,14 @@ vi.mock('./quotation-pricing-context.repository.js', () => ({
   },
 }));
 vi.mock('./quotation-repricing.js', () => ({ repriceQuotation: vi.fn() }));
+vi.mock('./quotation-approval.repository.js', () => ({
+  quotationApprovalRepository: {
+    lock: vi.fn(async () => ({ approvalStatus: 'NONE' })),
+    setStatus: vi.fn(),
+    log: vi.fn(),
+    markSending: vi.fn(),
+  },
+}));
 vi.mock('./quotation-single-supplement.js', () => ({ singleSupplementState: vi.fn() }));
 vi.mock('./quotation-pax-tiers.js', () => ({
   quotationPaxTiers: vi.fn().mockResolvedValue({
@@ -198,7 +207,7 @@ describe('quotations.service', () => {
   it('sends through the DB function with a customer-safe pax tier table', async () => {
     supplement({ auto: 0, manual: null });
     const { service, quotations } = setup();
-    await service.send(42, 10);
+    await service.send({ id: 42, canSendDirect: true }, 10);
     // Không lãi, cờ dưới sàn hay ghi chú xe; chỉ giá/khách theo phương án và bậc.
     expect(quotations.send).toHaveBeenCalledWith(expect.anything(), 10, {
       currency: 'USD',
@@ -210,7 +219,7 @@ describe('quotations.service', () => {
   it('chốt phụ thu phòng đơn tự tính vào báo giá trước khi gửi', async () => {
     supplement({ auto: 37.5, manual: null });
     const { service, quotations } = setup();
-    await service.send(42, 10);
+    await service.send({ id: 42, canSendDirect: true }, 10);
     expect(quotations.update).toHaveBeenCalledWith(expect.anything(), 10, { singleRoomSupplement: 37.5 });
     const update = vi.mocked(quotations.update).mock.invocationCallOrder[0]!;
     expect(update).toBeLessThan(vi.mocked(quotations.send).mock.invocationCallOrder[0]!);
@@ -219,15 +228,46 @@ describe('quotations.service', () => {
   it('giữ nguyên số Sale đã nhập tay khi gửi', async () => {
     supplement({ auto: 37.5, manual: 20 });
     const { service, quotations } = setup();
-    await service.send(42, 10);
+    await service.send({ id: 42, canSendDirect: true }, 10);
     expect(quotations.update).not.toHaveBeenCalled();
+    expect(quotations.send).toHaveBeenCalled();
+  });
+
+  it('chặn gửi khi Sale không có quyền gửi thẳng và báo giá chưa duyệt', async () => {
+    supplement({ auto: 0, manual: null });
+    const { service, quotations } = setup();
+    await expect(service.send({ id: 42, canSendDirect: false }, 10)).rejects.toThrow(/Quản lý duyệt/);
+    expect(quotations.send).not.toHaveBeenCalled();
+  });
+
+  it('cho gửi bản đã duyệt dù không có quyền gửi thẳng', async () => {
+    supplement({ auto: 0, manual: null });
+    vi.mocked(approvalRepo.lock).mockResolvedValueOnce({ approvalStatus: 'APPROVED' } as never);
+    const { service, quotations } = setup();
+    await service.send({ id: 42, canSendDirect: false }, 10);
+    expect(quotations.send).toHaveBeenCalled();
+  });
+
+  it('Sale có quyền gửi thẳng gửi bản đang chờ duyệt → tự rút yêu cầu duyệt rồi gửi', async () => {
+    supplement({ auto: 0, manual: null });
+    vi.mocked(approvalRepo.lock).mockResolvedValueOnce({ approvalStatus: 'PENDING' } as never);
+    const { service, quotations } = setup();
+    await service.send({ id: 42, canSendDirect: true }, 10);
+    expect(approvalRepo.setStatus).toHaveBeenCalledWith(expect.anything(), 10, 'NONE');
+    expect(approvalRepo.log).toHaveBeenCalledWith(
+      expect.anything(),
+      10,
+      'WITHDRAW',
+      42,
+      'Gửi thẳng cho khách',
+    );
     expect(quotations.send).toHaveBeenCalled();
   });
 
   it('không ghi gì khi không có phụ thu tự tính', async () => {
     supplement({ auto: 0, manual: null });
     const { service, quotations } = setup();
-    await service.send(42, 10);
+    await service.send({ id: 42, canSendDirect: true }, 10);
     expect(quotations.update).not.toHaveBeenCalled();
   });
   it('rejects creating a version under another seller identity', async () => {
