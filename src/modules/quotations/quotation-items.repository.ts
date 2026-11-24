@@ -23,6 +23,19 @@ export const quotationItemsRepository = {
       .where('quotationId', '=', quotationId)
       .executeTakeFirst(),
 
+  /** UC-D09: dòng visa cũ = dịch vụ lịch trình loại VISA hoặc giá kho của dịch vụ visa. */
+  async isVisaItem(db: Executor, quotationId: number, itemId: number): Promise<boolean> {
+    const row = await db
+      .selectFrom('quotationItem as qi')
+      .leftJoin('tourItem as ti', 'ti.id', 'qi.tourItemId')
+      .leftJoin('servicePrice as sp', 'sp.id', 'qi.servicePriceId')
+      .select(['ti.serviceCategory', 'sp.visaServiceId'])
+      .where('qi.id', '=', itemId)
+      .where('qi.quotationId', '=', quotationId)
+      .executeTakeFirst();
+    return !!row && (row.serviceCategory === 'VISA' || row.visaServiceId !== null);
+  },
+
   async nextItemOrder(db: Executor, quotationId: number): Promise<number> {
     const row = await db
       .selectFrom('quotationItem')

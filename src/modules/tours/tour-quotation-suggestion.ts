@@ -59,8 +59,10 @@ export function suggestServiceQuantity(
         };
       return { quantity: pax, reason: '1 suất / khách', vehicle: null };
     case 'ATTRACTION':
-    case 'VISA':
       return { quantity: pax, reason: '1 / khách', vehicle: null };
+    case 'VISA':
+      // UC-D09: visa không vào báo giá; xử lý ở bước đoàn khách.
+      return none('Visa xử lý ở bước đoàn khách — không đưa vào báo giá');
     case 'TRANSPORT': {
       const need = pax + GUIDE_SEATS;
       const best = vehicles.filter((v) => v.seats >= need).sort((a, b) => a.seats - b.seats)[0];

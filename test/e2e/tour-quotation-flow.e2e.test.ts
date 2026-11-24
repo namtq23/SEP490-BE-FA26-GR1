@@ -575,7 +575,7 @@ describe('Tour → private group → quotation', () => {
       expect(pending.servicePriceId).toBeNull();
       expect(pending.unit).toBe('Bàn');
       await expect(
-        tourResourcesRepository.resolve(trx, { category: 'VISA', id: room.id }, 'ACCOMMODATION'),
+        tourResourcesRepository.resolve(trx, { category: 'DINING', id: room.id }, 'ACCOMMODATION'),
       ).rejects.toThrow('không khớp');
     }));
   it('shares templates across sellers, keeps quotes private, rejects stale selections and ineligible prices', async () =>

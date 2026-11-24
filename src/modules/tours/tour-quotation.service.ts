@@ -16,6 +16,7 @@ import { classifyPreview } from './tour-price-preview.js';
 import { suggestServiceQuantity } from './tour-quotation-suggestion.js';
 import { quotationDraftsRepository as drafts } from './quotation-drafts.repository.js';
 import { tourQuoteUnitsMatch } from './tour-quotation-unit.js';
+import { isVisa } from './visa-policy.js';
 
 export function addTourDays(date: string, offset: number) {
   const d = new Date(`${date}T00:00:00Z`);
@@ -43,6 +44,8 @@ export function createTourQuotationService(db: Executor, runInTx: TxRunner) {
       const result = [];
       for (const day of days)
         for (const item of day.items) {
+          // UC-D09: dòng visa cũ của tour không vào báo giá.
+          if (isVisa(item.serviceCategory)) continue;
           const date = addTourDays(query.startDate, day.dayNumber - 1);
           const linked = [
             item.roomTypeId,
@@ -84,23 +87,31 @@ export function createTourQuotationService(db: Executor, runInTx: TxRunner) {
           throw new BusinessRuleError('Phân khúc không còn sử dụng.');
         const days = await tours.days(trx, id);
         if (days.length !== template.durationDays) throw new BusinessRuleError('Tour chưa có đủ các ngày.');
-        const planned = days.flatMap((day) =>
-          day.items.map((item) => ({ ...item, dayNumber: day.dayNumber })),
-        );
+        const all = days.flatMap((day) => day.items.map((item) => ({ ...item, dayNumber: day.dayNumber })));
+        // UC-D09: dòng visa cũ của tour không vào báo giá (visa xử lý ở bước đoàn khách).
+        const planned = all.filter((item) => !isVisa(item.serviceCategory));
+        const visaIds = new Set(all.filter((item) => isVisa(item.serviceCategory)).map((item) => item.id));
         if (planned.some((item) => !item.serviceCategory))
           throw new BusinessRuleError('Cần phân loại tất cả dịch vụ của tour.');
         if (planned.some((item) => item.description.length > 200))
           throw new BusinessRuleError(
             'Tên dịch vụ khi lập báo giá tối đa 200 ký tự. Rút gọn tên và đưa nội dung chi tiết vào lịch trình ngày.',
           );
-        const configs = new Map(input.items.map((item) => [item.tourItemId, item]));
+        // Client cũ có thể còn gửi cấu hình cho dòng visa: bỏ qua.
+        const configs = new Map(
+          input.items.filter((item) => !visaIds.has(item.tourItemId)).map((item) => [item.tourItemId, item]),
+        );
         if (
-          configs.size !== input.items.length ||
+          new Set(input.items.map((item) => item.tourItemId)).size !== input.items.length ||
           configs.size !== planned.length ||
           planned.some((item) => !configs.has(item.id))
         )
           throw new BusinessRuleError('Danh sách dịch vụ đã thay đổi. Tải lại tour và xác nhận số lượng.');
         const cloned = await cloneQuotationTour(trx, id, actorId);
+        await repo.dropItems(
+          trx,
+          [...visaIds].map((visaId) => cloned.mapping.get(visaId)!),
+        );
         await repo.setGroupCode(trx, cloned.tourId, id, randomUUID().slice(0, 12));
         const { items: _items, flightInfo, ...header } = input;
         const qid = await quotations.insert(trx, {
