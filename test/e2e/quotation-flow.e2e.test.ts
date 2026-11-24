@@ -376,7 +376,7 @@ describe('E2E: price repository → quotation lifecycle', () => {
       .send({
         name: 'Dịch vụ xoá thử',
         dayNumber: 1,
-        serviceCategory: 'VISA',
+        serviceCategory: 'ATTRACTION', // UC-D09: visa không còn thêm vào báo giá
         quantity: 1,
         unit: 'PAX',
         priceSource: 'ESTIMATE',
@@ -391,7 +391,7 @@ describe('E2E: price repository → quotation lifecycle', () => {
       .expect(200);
     expect(moved.body.items.find((i: { id: number }) => i.id === temporaryId)).toMatchObject({
       dayNumber: 2,
-      serviceCategory: 'VISA',
+      serviceCategory: 'ATTRACTION',
     });
     const removed = await asSale(api().delete(`/api/v1/quotations/${s.v2Id}/items/${temporaryId}`)).expect(
       200,

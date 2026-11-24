@@ -243,7 +243,9 @@ export const toursRepository = {
               'i.ticketTypeId',
               'i.servicePriceId',
             ])
-            .where('i.tourDayId', '=', day.id),
+            .where('i.tourDayId', '=', day.id)
+            // UC-D09: tour mới không mang dòng visa.
+            .where((w) => w.or([w('i.serviceCategory', 'is', null), w('i.serviceCategory', '<>', 'VISA')])),
         )
         .execute();
     }
