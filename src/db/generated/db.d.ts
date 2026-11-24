@@ -149,6 +149,25 @@ export interface EstimateCategory {
   name: string;
 }
 
+export interface FeedbackCriterion {
+  code: string;
+  createdAt: Generated<Timestamp>;
+  id: Generated<number>;
+  isActive: Generated<boolean>;
+  nameEn: string;
+  nameVi: string;
+  nameZh: string;
+  sortOrder: Generated<number>;
+}
+
+export interface FeedbackForm {
+  formUrl: string;
+  prefillUrl: string | null;
+  source: string;
+  updatedAt: Generated<Timestamp>;
+  updatedBy: number;
+}
+
 export interface GroupGuest {
   documentNote: Generated<string>;
   fullName: string;
@@ -444,6 +463,7 @@ export interface Quotation {
   archivedAt: Timestamp | null;
   cancelledAt: Timestamp | null;
   cancelReason: string | null;
+  completedAt: Timestamp | null;
   confirmedAt: Timestamp | null;
   createdAt: Generated<Timestamp>;
   createdBy: number;
@@ -457,6 +477,10 @@ export interface Quotation {
   exchangeRateBaseCurrency: string;
   exportSnapshot: Json | null;
   focGuestCount: Generated<number>;
+  /**
+   * UC-D01: bước vận hành sau xác nhận. NULL khi status khác CONFIRMED hoặc chưa xác nhận.
+   */
+  fulfilmentStage: string | null;
   id: Generated<number>;
   isNoShopping: Generated<boolean>;
   marketSegmentId: number;
@@ -473,7 +497,6 @@ export interface Quotation {
   singleRoomSupplement: Numeric | null;
   startDate: string;
   status: Generated<string>;
-  statusReason: string | null;
   totalAmount: Generated<Numeric>;
   totalCostAmount: Generated<Numeric>;
   tourId: number;
@@ -510,6 +533,28 @@ export interface QuotationEmailLog {
   sentBy: number;
   subject: string;
   toEmail: string;
+}
+
+export interface QuotationFeedback {
+  bestComment: string | null;
+  contactConsent: boolean | null;
+  id: Generated<number>;
+  importedAt: Generated<Timestamp>;
+  importedBy: number;
+  improveComment: string | null;
+  nationality: string | null;
+  quotationId: number;
+  recommendScore: number | null;
+  respondentName: string | null;
+  responseHash: string;
+  source: string;
+  submittedAtText: string | null;
+}
+
+export interface QuotationFeedbackScore {
+  criterionCode: string;
+  feedbackId: number;
+  rating: number;
 }
 
 export interface QuotationItem {
@@ -609,14 +654,14 @@ export interface QuotationPaxTier {
   quotationId: number;
 }
 
-export interface QuotationStatusHistory {
-  changedAt: Generated<Timestamp>;
-  changedBy: number | null;
-  fromStatus: string | null;
+export interface QuotationStageHistory {
+  actorId: number;
+  createdAt: Generated<Timestamp>;
+  fromStage: string | null;
   id: Generated<number>;
   quotationId: number;
   reason: string | null;
-  toStatus: string;
+  toStage: string;
 }
 
 export interface QuotationTerm {
@@ -1078,6 +1123,8 @@ export interface DB {
   country: Country;
   department: Department;
   estimateCategory: EstimateCategory;
+  feedbackCriterion: FeedbackCriterion;
+  feedbackForm: FeedbackForm;
   groupGuest: GroupGuest;
   groupIntakeContent: GroupIntakeContent;
   groupIntakeDocument: GroupIntakeDocument;
@@ -1105,12 +1152,14 @@ export interface DB {
   quotationApplication: QuotationApplication;
   quotationDraft: QuotationDraft;
   quotationEmailLog: QuotationEmailLog;
+  quotationFeedback: QuotationFeedback;
+  quotationFeedbackScore: QuotationFeedbackScore;
   quotationItem: QuotationItem;
   quotationItemAdjustment: QuotationItemAdjustment;
   quotationOption: QuotationOption;
   quotationOptionItem: QuotationOptionItem;
   quotationPaxTier: QuotationPaxTier;
-  quotationStatusHistory: QuotationStatusHistory;
+  quotationStageHistory: QuotationStageHistory;
   quotationTerm: QuotationTerm;
   reference: Reference;
   referenceHistory: ReferenceHistory;

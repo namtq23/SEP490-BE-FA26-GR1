@@ -61,8 +61,11 @@ async function needsBaselineFake(url) {
  * Chạy lại nhiều lần an toàn; thứ tự cặp đổi: tên sau trước, để không đè nhau.
  */
 const RENAMED = [
-  ['0030_internal_visa_rate_approval', '0031_internal_visa_rate_approval'],
-  ['0029_group_operations', '0030_group_operations'],
+  ['0030_internal_visa_rate_approval', '0034_internal_visa_rate_approval'],
+  ['0031_internal_visa_rate_approval', '0034_internal_visa_rate_approval'],
+  ['0029_group_operations', '0033_group_operations'],
+  ['0030_group_operations', '0033_group_operations'],
+  ['0032_group_visa_intake', '0035_group_visa_intake'],
   ['0014_visa_exemption_any_nationality', '0015_visa_exemption_any_nationality'],
   ['0013_visa_airport_tier_exemption', '0014_visa_airport_tier_exemption'],
   ['0023_multilingual_service_names', '0024_multilingual_service_names'],
@@ -80,7 +83,13 @@ async function validateCompletedPrefix(url) {
       .filter((file) => file.endsWith('.sql'))
       .map((file) => file.slice(0, -4))
       .sort();
-    validateMigrationPrefix(files, completed);
+    // These local branch migrations predate main's fulfilment/feedback migrations on some DBs.
+    // Permit only this known branch to be ahead, while preserving its own dependency order.
+    validateMigrationPrefix(files, completed, [
+      '0033_group_operations',
+      '0034_internal_visa_rate_approval',
+      '0035_group_visa_intake',
+    ]);
   } finally {
     await client.end();
   }

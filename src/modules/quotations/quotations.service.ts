@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
-import { BusinessRuleError, ForbiddenError, NotFoundError } from '../../shared/errors/index.js';
+import { BusinessRuleError, ConflictError, ForbiddenError, NotFoundError } from '../../shared/errors/index.js';
 import { toPage } from '../../shared/http/pagination.js';
 import {
   loadQuotationDetail,
@@ -12,7 +12,12 @@ import {
 } from './quotation-detail.js';
 import type { QuotationVersioningRepository } from './quotation-versioning.repository.js';
 import { cloneQuotationTour } from './quotation-itinerary.repository.js';
-import type { CreateQuotationBody, QuotationListQuery, UpdateQuotationBody } from './quotations.schemas.js';
+import type {
+  CreateQuotationBody,
+  FulfilmentStage,
+  QuotationListQuery,
+  UpdateQuotationBody,
+} from './quotations.schemas.js';
 import { quotationHistoryRepository as history, versionSummary } from './quotation-history.repository.js';
 import { quotationPricingContextRepository } from './quotation-pricing-context.repository.js';
 import { repriceQuotation } from './quotation-repricing.js';
@@ -43,6 +48,14 @@ export function generateQuotationNumber(now: Date): string {
   const ymd = now.toISOString().slice(0, 10).replaceAll('-', '');
   return `BG-${ymd}-${randomBytes(2).toString('hex').toUpperCase()}`;
 }
+
+/** UC-D01: thứ tự bước vận hành sau xác nhận. */
+const NEXT_STAGE: Record<string, FulfilmentStage> = {
+  CONFIRMED: 'PREPARING',
+  PREPARING: 'RUNNING',
+  RUNNING: 'AWAITING_FEEDBACK',
+  AWAITING_FEEDBACK: 'DONE',
+};
 
 export function createQuotationsService(deps: QuotationsServiceDeps) {
   const { db, runInTx } = deps;
@@ -144,6 +157,31 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
 
     cancel: (actorId: number, id: number, reason: string) =>
       lifecycle(actorId, id, (trx) => deps.quotations.cancel(trx, id, reason)),
+
+    /** UC-D01: đổi bước vận hành (Chuẩn bị đoàn/Đang chạy/Chờ feedback/Hoàn tất), hoặc mở lại bản Hoàn tất. */
+    advanceStage: (actorId: number, id: number, to: FulfilmentStage, reason?: string) =>
+      runInTx(actorId, async (trx) => {
+        const q = await requireQuotation(trx, repos, id);
+        if (q.createdBy !== actorId)
+          throw new ForbiddenError('Chỉ người tạo được đổi bước vận hành của báo giá này.');
+        if (q.status !== 'CONFIRMED' || !q.fulfilmentStage)
+          throw new BusinessRuleError('Chỉ đổi bước vận hành khi báo giá đã được khách xác nhận.');
+
+        const isReopen = q.fulfilmentStage === 'DONE' && to === 'AWAITING_FEEDBACK';
+        const isForward = NEXT_STAGE[q.fulfilmentStage] === to;
+        if (!isForward && !isReopen)
+          throw new ConflictError(`Không thể chuyển bước vận hành từ ${q.fulfilmentStage} sang ${to}`, {
+            unmet: [`Phải đi theo đúng thứ tự: hiện đang ở ${q.fulfilmentStage}`],
+          });
+        if ((to === 'DONE' || isReopen) && !reason?.trim())
+          throw new ConflictError(
+            isReopen ? 'Phải ghi lý do khi mở lại báo giá đã hoàn tất.' : 'Phải ghi lý do khi hoàn tất báo giá.',
+            { unmet: ['Thiếu lý do'] },
+          );
+
+        await deps.quotations.setFulfilmentStage(trx, id, to, reason?.trim() ?? null, actorId);
+        return detail(id, trx);
+      }),
 
     /** Sao chép header (version+1, DRAFT) + dòng + phương án + nối dòng + điều khoản + bậc khách trong 1 transaction. */
     createVersion: (actorId: number, id: number, input: { validUntil?: string; reason?: string }) =>

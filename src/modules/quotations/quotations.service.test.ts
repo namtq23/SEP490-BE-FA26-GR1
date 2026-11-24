@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeDb, fakeTxRunner } from '../../../test/helpers/fakes.js';
-import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
+import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/errors/index.js';
 import type { QuotationItemsRepository } from './quotation-items.repository.js';
 import type { QuotationVersioningRepository } from './quotation-versioning.repository.js';
 import type { QuotationsRepository } from './quotations.repository.js';
@@ -75,6 +75,8 @@ function setup(h: object = header) {
     nextVersionNumber: vi.fn().mockResolvedValue(3),
     send: vi.fn(),
     confirm: vi.fn(),
+    cancel: vi.fn(),
+    setFulfilmentStage: vi.fn(),
     listOptionTotals: vi.fn().mockResolvedValue([]),
     listDailyTotals: vi.fn().mockResolvedValue([]),
   } as unknown as QuotationsRepository;
@@ -246,5 +248,62 @@ describe('quotations.service', () => {
     await expect(confirmed.service.applyVersion(7, 10)).rejects.toMatchObject({ statusCode: 403 });
     await confirmed.service.applyVersion(42, 10);
     expect(quotationHistoryRepository.select).toHaveBeenCalledWith(expect.anything(), 'BG-1', 1, 42);
+  });
+
+  describe('advanceStage (UC-D01)', () => {
+    const confirmed = (over: object = {}) =>
+      setup({ ...header, status: 'CONFIRMED', fulfilmentStage: 'CONFIRMED', ...over });
+
+    it('moves to the next stage in order', async () => {
+      const { service, quotations, tx } = confirmed();
+      await service.advanceStage(42, 10, 'PREPARING');
+      expect(quotations.setFulfilmentStage).toHaveBeenCalledWith(expect.anything(), 10, 'PREPARING', null, 42);
+      expect(tx.actors).toEqual([42]);
+    });
+
+    it('rejects skipping a stage', async () => {
+      const { service, quotations } = confirmed();
+      await expect(service.advanceStage(42, 10, 'RUNNING')).rejects.toThrow(ConflictError);
+      expect(quotations.setFulfilmentStage).not.toHaveBeenCalled();
+    });
+
+    it('requires a reason to mark as done', async () => {
+      const { service, quotations } = confirmed({ fulfilmentStage: 'AWAITING_FEEDBACK' });
+      await expect(service.advanceStage(42, 10, 'DONE')).rejects.toThrow(ConflictError);
+      expect(quotations.setFulfilmentStage).not.toHaveBeenCalled();
+      await service.advanceStage(42, 10, 'DONE', 'Đã nhập feedback');
+      expect(quotations.setFulfilmentStage).toHaveBeenCalledWith(
+        expect.anything(),
+        10,
+        'DONE',
+        'Đã nhập feedback',
+        42,
+      );
+    });
+
+    it('requires a reason to reopen a done quotation', async () => {
+      const { service, quotations } = confirmed({ fulfilmentStage: 'DONE' });
+      await expect(service.advanceStage(42, 10, 'AWAITING_FEEDBACK')).rejects.toThrow(ConflictError);
+      await service.advanceStage(42, 10, 'AWAITING_FEEDBACK', 'Khách báo thiếu feedback');
+      expect(quotations.setFulfilmentStage).toHaveBeenCalledWith(
+        expect.anything(),
+        10,
+        'AWAITING_FEEDBACK',
+        'Khách báo thiếu feedback',
+        42,
+      );
+    });
+
+    it('refuses to change stage before the quotation is confirmed', async () => {
+      const { service, quotations } = setup({ ...header, status: 'SENT', fulfilmentStage: null });
+      await expect(service.advanceStage(42, 10, 'PREPARING')).rejects.toThrow(BusinessRuleError);
+      expect(quotations.setFulfilmentStage).not.toHaveBeenCalled();
+    });
+
+    it('only allows the owner to change stage', async () => {
+      const { service, quotations } = confirmed();
+      await expect(service.advanceStage(7, 10, 'PREPARING')).rejects.toMatchObject({ statusCode: 403 });
+      expect(quotations.setFulfilmentStage).not.toHaveBeenCalled();
+    });
   });
 });

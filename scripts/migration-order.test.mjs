@@ -14,3 +14,9 @@ test('rejects missing earlier migrations, unknown names and duplicates', () => {
   assert.throws(() => validateMigrationPrefix(['a'], ['x']), /Unknown completed/);
   assert.throws(() => validateMigrationPrefix(['a'], ['a', 'a']), /Duplicate/);
 });
+
+test('permits only the known local branch ahead of pending main migrations', () => {
+  validateMigrationPrefix(['a', 'b', 'c', 'd'], ['a', 'c', 'd'], ['c', 'd']);
+  assert.throws(() => validateMigrationPrefix(['a', 'b', 'c', 'd'], ['a', 'd'], ['c', 'd']), /Not run/);
+  assert.throws(() => validateMigrationPrefix(['a', 'b', 'c', 'd'], ['b', 'c'], ['c', 'd']), /Not run/);
+});

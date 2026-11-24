@@ -13,6 +13,7 @@
   "outFile": "src/db/generated/db.d.ts",
   "overrides": {
     "columns": {
+      "surveys.survey_date": "Timestamp",
       "service_price.net_price": "ColumnType<number | null, never, never>",
       "quotation_item.cost_total_amount": "ColumnType<number | null, never, never>",
       "quotation_item.total_amount": "ColumnType<number | null, never, never>",
