@@ -36,7 +36,7 @@ export const quotationsModule: AppModule = {
   tag: {
     name: 'Quotations',
     description:
-      'Báo giá tour: header, dòng, phương án, vòng đời (gửi/xác nhận/huỷ), phiên bản, dự toán. Duyệt tùy chọn: Sale không có quyền quotation.send_direct phải gửi duyệt, Quản lý duyệt rồi Sale mới gửi khách.',
+      'Báo giá tour: header, dòng, phương án, vòng đời (gửi/xác nhận/huỷ), phiên bản, dự toán. Duyệt tùy chọn: Sale không có quyền quotation.send_direct phải gửi duyệt, Tổng quản duyệt rồi Sale mới gửi khách.',
   },
   basePath: API_PREFIX,
   routes: (ctx) => {
@@ -176,6 +176,16 @@ export const quotationsModule: AppModule = {
         request: { ...byId, body: S.CreateVersionBodySchema },
         response: { status: 201, schema: S.QuotationDetailSchema },
         handler: c.createVersion,
+      }),
+      defineRoute({
+        method: 'post',
+        path: '/quotations/:id/duplicate',
+        summary:
+          'Nhân bản thành báo giá mới (mã mới, v1, DRAFT) cho đoàn khác; sao chép dòng/phương án/điều khoản/bậc khách. Chỉ người tạo',
+        permissions: canWrite,
+        request: byId,
+        response: { status: 201, schema: S.QuotationDetailSchema },
+        handler: c.duplicate,
       }),
       defineRoute({
         method: 'post',

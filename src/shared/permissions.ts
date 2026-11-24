@@ -8,7 +8,7 @@ export const Permission = {
   QuotationView: 'quotation.view',
   /** Gửi báo giá cho khách không cần duyệt (mặc định Sale). */
   QuotationSendDirect: 'quotation.send_direct',
-  /** Duyệt / trả về báo giá trước khi gửi (mặc định Quản lý). */
+  /** Duyệt / trả về báo giá trước khi gửi (mặc định Tổng quản). */
   QuotationApprove: 'quotation.approve',
   PriceManage: 'price.manage',
   PriceView: 'price.view',

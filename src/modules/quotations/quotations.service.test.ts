@@ -196,6 +196,36 @@ describe('quotations.service', () => {
     );
   });
 
+  it('duplicates into a NEW quotation: new number, v1, DRAFT, fresh validity, children copied', async () => {
+    const { service, quotations, versioning, tx } = setup({
+      ...header,
+      status: 'CANCELLED',
+      sentAt: new Date(),
+      createdAt: new Date('2026-09-01T00:00:00Z'),
+      validUntil: '2026-09-15',
+      pricingDate: '2026-09-01',
+    });
+    await service.duplicate(42, 10);
+    const inserted = vi.mocked(quotations.insert).mock.calls[0]![1];
+    expect(inserted).toMatchObject({
+      quotationNumber: expect.stringMatching(/^BG-20261012-/),
+      versionNumber: 1,
+      versionReason: null,
+      status: 'DRAFT',
+      createdBy: 42,
+      validUntil: '2026-10-26', // 14 ngày hiệu lực như bản gốc, tính từ hôm nay
+    });
+    expect(inserted).not.toHaveProperty('pricingDate'); // DB đặt hôm nay
+    expect(versioning.copyChildren).toHaveBeenCalledWith(expect.anything(), 10, 11, expect.any(Map));
+    expect(tx.actors).toEqual([42]);
+  });
+
+  it('only the creator duplicates a quotation', async () => {
+    const { service, quotations } = setup();
+    await expect(service.duplicate(7, 10)).rejects.toMatchObject({ statusCode: 403 });
+    expect(quotations.insert).not.toHaveBeenCalled();
+  });
+
   const supplement = (over: { auto: number; manual: number | null }) =>
     vi.mocked(singleSupplementState).mockResolvedValue({
       ...over,
@@ -236,7 +266,7 @@ describe('quotations.service', () => {
   it('chặn gửi khi Sale không có quyền gửi thẳng và báo giá chưa duyệt', async () => {
     supplement({ auto: 0, manual: null });
     const { service, quotations } = setup();
-    await expect(service.send({ id: 42, canSendDirect: false }, 10)).rejects.toThrow(/Quản lý duyệt/);
+    await expect(service.send({ id: 42, canSendDirect: false }, 10)).rejects.toThrow(/Tổng quản duyệt/);
     expect(quotations.send).not.toHaveBeenCalled();
   });
 

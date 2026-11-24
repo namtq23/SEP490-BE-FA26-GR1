@@ -11,7 +11,7 @@ import {
   type QuotationRepos,
 } from './quotation-detail.js';
 import type { QuotationVersioningRepository } from './quotation-versioning.repository.js';
-import { cloneQuotationTour } from './quotation-itinerary.repository.js';
+import { cloneQuotation, duplicateValidUntil } from './quotation-clone.js';
 import type {
   CreateQuotationBody,
   FulfilmentStage,
@@ -19,7 +19,6 @@ import type {
   UpdateQuotationBody,
 } from './quotations.schemas.js';
 import { quotationHistoryRepository as history, versionSummary } from './quotation-history.repository.js';
-import { quotationPricingContextRepository } from './quotation-pricing-context.repository.js';
 import { repriceQuotation } from './quotation-repricing.js';
 import { sendQuotationInTx, type Sender } from './quotation-send.js';
 
@@ -191,36 +190,33 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
         if (source.createdBy !== actorId)
           throw new ForbiddenError('Chỉ người tạo được tạo phiên bản của báo giá này.');
         await history.lock(trx, source.quotationNumber);
-        const src = await deps.quotations.findRaw(trx, id);
-        if (!src) throw new NotFoundError('báo giá', id);
-        const versionNumber = await deps.quotations.nextVersionNumber(trx, src.quotationNumber);
-        const isolated = await cloneQuotationTour(trx, src.tourId, actorId);
-        const newId = await deps.quotations.insert(trx, {
-          tourId: isolated.tourId,
-          partnerAgentId: src.partnerAgentId,
-          marketSegmentId: src.marketSegmentId,
-          createdBy: actorId,
-          quotationNumber: src.quotationNumber,
-          versionNumber,
+        const newId = await cloneQuotation(trx, deps, actorId, id, {
+          quotationNumber: source.quotationNumber,
+          versionNumber: await deps.quotations.nextVersionNumber(trx, source.quotationNumber),
           versionReason: input.reason?.trim() ?? null,
-          startDate: src.startDate,
-          endDate: src.endDate,
-          payingGuestCount: src.payingGuestCount,
-          focGuestCount: src.focGuestCount,
-          currencyCode: src.currencyCode,
-          exchangeRateBaseCurrency: src.exchangeRateBaseCurrency,
-          exchangeRate: src.exchangeRate,
-          markupPercent: src.markupPercent,
-          isNoShopping: src.isNoShopping,
-          singleRoomSupplement: src.singleRoomSupplement,
-          validUntil: input.validUntil ?? src.validUntil,
+          validUntil: input.validUntil ?? source.validUntil,
           // Mốc "đặt trước N ngày" theo bản gốc, để sửa báo giá không làm mất ưu đãi đặt sớm.
-          pricingDate: src.pricingDate,
-          status: 'DRAFT',
+          pricingDate: source.pricingDate,
         });
-        await deps.versioning.copyChildren(trx, id, newId, isolated.mapping);
-        // Giữ nguyên số đã chốt và quyết định bật/tắt; không tính lại (SPEC §6.6).
-        await quotationPricingContextRepository.copyAdjustments(trx, id, newId);
+        return detail(newId, trx);
+      }),
+
+    /**
+     * Nhân bản thành báo giá MỚI (mã mới, v1, DRAFT) để làm cho đoàn khác: sao chép như tạo phiên bản,
+     * nhưng không chung lịch sử phiên bản, mốc tính giá là hôm nay, hạn báo giá giữ số ngày hiệu lực
+     * của bản gốc. Bản nguồn ở trạng thái nào cũng được (kể cả đã gửi/huỷ). Chỉ người tạo bản nguồn.
+     */
+    duplicate: (actorId: number, id: number) =>
+      runInTx(actorId, async (trx) => {
+        const source = await requireQuotation(trx, repos, id);
+        if (source.createdBy !== actorId)
+          throw new ForbiddenError('Chỉ người tạo được nhân bản báo giá này.');
+        const newId = await cloneQuotation(trx, deps, actorId, id, {
+          quotationNumber: generateQuotationNumber(now()),
+          versionNumber: 1,
+          versionReason: null,
+          validUntil: duplicateValidUntil(source, now()),
+        });
         return detail(newId, trx);
       }),
 

@@ -30,6 +30,7 @@ export function createQuotationsController(s: QuotationsService, items: Quotatio
       s.cancel(user.id, params.id, body.reason),
     advanceStage: ({ user, params, body }: ById<typeof S.AdvanceStageBodySchema>) =>
       s.advanceStage(user.id, params.id, body.to, body.reason),
+    duplicate: ({ user, params }: ById) => s.duplicate(user.id, params.id),
     createVersion: ({ user, params, body }: ById<typeof S.CreateVersionBodySchema>) =>
       s.createVersion(user.id, params.id, body),
     generateCostEstimate: ({ user, params, body }: ById<typeof S.CreateCostEstimateBodySchema>) =>

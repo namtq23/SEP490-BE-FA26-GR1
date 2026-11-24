@@ -11,7 +11,7 @@ const detail = { status: 200, schema: QuotationDetailSchema } as const;
 type Id = typeof IdParamSchema;
 type ById<B = undefined> = HandlerInput<Id, undefined, B>;
 
-/** Duyệt báo giá tùy chọn: Sale không có quyền gửi thẳng gửi duyệt, Quản lý duyệt / trả về. */
+/** Duyệt báo giá tùy chọn: Sale không có quyền gửi thẳng gửi duyệt, Tổng quản duyệt / trả về. */
 export function quotationApprovalRoutes(s: QuotationApprovalService) {
   return [
     defineRoute({
@@ -35,7 +35,7 @@ export function quotationApprovalRoutes(s: QuotationApprovalService) {
     defineRoute({
       method: 'post',
       path: '/quotations/:id/approval/approve',
-      summary: 'Duyệt báo giá đang chờ (Quản lý; không tự duyệt báo giá của mình)',
+      summary: 'Duyệt báo giá đang chờ (Tổng quản; không tự duyệt báo giá của mình)',
       permissions: [Permission.QuotationApprove],
       request: { params: IdParamSchema, body: S.ApproveQuotationBodySchema },
       response: detail,
@@ -45,7 +45,7 @@ export function quotationApprovalRoutes(s: QuotationApprovalService) {
     defineRoute({
       method: 'post',
       path: '/quotations/:id/approval/reject',
-      summary: 'Trả về báo giá đang chờ, bắt buộc lý do (Quản lý)',
+      summary: 'Trả về báo giá đang chờ, bắt buộc lý do (Tổng quản)',
       permissions: [Permission.QuotationApprove],
       request: { params: IdParamSchema, body: S.RejectQuotationBodySchema },
       response: detail,

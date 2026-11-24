@@ -1,7 +1,7 @@
 -- Up Migration
 -- Duyệt báo giá tùy chọn (specs/gui-bao-gia-truc-tiep/SPEC.md).
 --  quotation.send_direct: gửi báo giá cho khách không cần duyệt — mặc định Sale (đúng nghiệp vụ BBK).
---  quotation.approve:    duyệt / trả về báo giá trước khi gửi — mặc định Quản lý.
+--  quotation.approve:    duyệt / trả về báo giá trước khi gửi — mặc định Tổng quản.
 -- Quản trị bớt send_direct của từng Sale ở màn "Vai trò & quyền" (user_permission, 0020) → Sale đó phải
 -- gửi duyệt trước khi gửi khách. API kiểm quyền; DB giữ trạng thái duyệt và khoá/huỷ duyệt khi sửa:
 --  PENDING  → báo giá bị khoá sửa (rút lại yêu cầu trước khi sửa);
@@ -15,7 +15,7 @@ ON CONFLICT (code) DO NOTHING;
 
 INSERT INTO bbk_travel.role_permission (role_id, permission_id)
 SELECT r.id, p.id
-FROM (VALUES ('SALE', 'quotation.send_direct'), ('QUAN_LY', 'quotation.approve')) AS m(role_code, permission_code)
+FROM (VALUES ('SALE', 'quotation.send_direct'), ('TONG_QUAN', 'quotation.approve')) AS m(role_code, permission_code)
 JOIN bbk_travel.role r ON r.code = m.role_code
 JOIN bbk_travel.permission p ON p.code = m.permission_code
 ON CONFLICT DO NOTHING;

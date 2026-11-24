@@ -146,9 +146,9 @@ export interface SendCheckServiceDeps extends QuotationRepos {
 }
 
 const APPROVAL_MESSAGES: Record<string, string> = {
-  NONE: 'Cần Quản lý duyệt trước khi gửi khách: bấm "Gửi duyệt"',
-  REJECTED: 'Quản lý đã trả về báo giá: sửa theo góp ý rồi gửi duyệt lại',
-  PENDING: 'Báo giá đang chờ Quản lý duyệt',
+  NONE: 'Cần Tổng quản duyệt trước khi gửi khách: bấm "Gửi duyệt"',
+  REJECTED: 'Tổng quản đã trả về báo giá: sửa theo góp ý rồi gửi duyệt lại',
+  PENDING: 'Báo giá đang chờ Tổng quản duyệt',
 };
 
 /**
