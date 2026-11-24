@@ -3,6 +3,13 @@ import type { Executor } from '../../db/database.js';
 import { offsetOf, type PageRequest } from '../../shared/http/pagination.js';
 import type { NotificationKind } from './notifications.schemas.js';
 
+/** UC-D08: nhắc Sale khi tour kết thúc từ ngần này ngày mà chưa có feedback. */
+export const FEEDBACK_GRACE_DAYS = 3;
+/** UC-D08: nhắc nhân viên visa khi đoàn khởi hành trong ngần này ngày mà còn khách chưa xong visa. */
+export const VISA_LEAD_DAYS = 7;
+/** Trạng thái visa của khách coi là "chưa xong" (chưa có kết quả). */
+export const PENDING_VISA_STATUSES = ['MISSING', 'READY', 'PROCESSING'];
+
 export interface NewNotification {
   recipientId: number;
   kind: NotificationKind;
@@ -114,6 +121,50 @@ export const notificationsRepository = {
       .where('createdBy', '=', createdBy)
       .where('status', 'in', ['CONFIRMED', 'CANCELLED'])
       .where('deletedAt', 'is', null)
+      .execute(),
+
+  // ---- UC-D08: nhắc việc ----
+
+  /** Báo giá đang vận hành của Sale, tour kết thúc từ 3 ngày trước trở về trước, chưa có phản hồi nào. */
+  endedWithoutFeedback: (db: Executor, createdBy: number) =>
+    db
+      .selectFrom('quotation as q')
+      .select(['q.id', 'q.quotationNumber', 'q.versionNumber', 'q.endDate'])
+      .where('q.createdBy', '=', createdBy)
+      .where('q.status', '=', 'CONFIRMED')
+      .where('q.fulfilmentStage', 'in', ['RUNNING', 'AWAITING_FEEDBACK'])
+      .where('q.deletedAt', 'is', null)
+      .where(sql<boolean>`q.end_date <= current_date - ${FEEDBACK_GRACE_DAYS}::int`)
+      .where((eb) =>
+        eb.not(eb.exists(eb.selectFrom('quotationFeedback as f').select('f.id').whereRef('f.quotationId', '=', 'q.id'))),
+      )
+      .execute(),
+
+  /**
+   * Đoàn có yêu cầu visa giao cho nhân viên này (chưa xong/huỷ), khởi hành trong VISA_LEAD_DAYS ngày tới,
+   * còn khách cần visa mà chưa có kết quả (MISSING/READY/PROCESSING). Bỏ đoàn có báo giá đã huỷ.
+   */
+  groupsWithPendingVisa: (db: Executor, assignedTo: number) =>
+    db
+      .selectFrom('groupServiceRequest as r')
+      .innerJoin('travelGroup as g', 'g.id', 'r.groupId')
+      .leftJoin('quotation as q', 'q.id', 'g.quotationId')
+      .innerJoin('groupGuest as gg', 'gg.groupId', 'g.id')
+      .select((eb) => [
+        'g.id as groupId',
+        'g.name as groupName',
+        'g.startDate as startDate',
+        'r.id as requestId',
+        eb.fn.countAll<string>().as('pending'),
+      ])
+      .where('r.kind', '=', 'VISA')
+      .where('r.assignedTo', '=', assignedTo)
+      .where('r.status', 'not in', ['COMPLETED', 'CANCELLED'])
+      .where((eb) => eb.or([eb('q.id', 'is', null), eb('q.status', '!=', 'CANCELLED')]))
+      .where(sql<boolean>`g.start_date >= current_date and g.start_date <= current_date + ${VISA_LEAD_DAYS}::int`)
+      .where('gg.needsVisa', '=', true)
+      .where('gg.visaStatus', 'in', PENDING_VISA_STATUSES)
+      .groupBy(['g.id', 'g.name', 'g.startDate', 'r.id'])
       .execute(),
 };
 

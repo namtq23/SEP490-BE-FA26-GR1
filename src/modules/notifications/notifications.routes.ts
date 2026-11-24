@@ -8,7 +8,13 @@ import { quotationsRepository } from '../quotations/quotations.repository.js';
 import { NotificationListQuerySchema, NotificationPageSchema } from './notifications.schemas.js';
 import { createNotificationsService } from './notifications.service.js';
 
-const canRead = [Permission.QuotationView, Permission.QuotationManage];
+// Nhân viên visa (bộ phận Xe–Visa: price.*) cũng nhận nhắc việc của UC-D08.
+const canRead = [
+  Permission.QuotationView,
+  Permission.QuotationManage,
+  Permission.PriceManage,
+  Permission.PriceView,
+];
 
 /**
  * Thông báo cho saler (UC-Q07): báo giá sắp hết hạn, lệch quy tắc giá, giá/hợp đồng NCC sắp hết hạn
