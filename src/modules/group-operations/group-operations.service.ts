@@ -194,13 +194,11 @@ export function createOperationsService(db: Executor, tx: TxRunner) {
       tx(actor, async (ex) => {
         const a = await access(ex, actor, id, true);
         if (!a.seller) throw new ForbiddenError();
+        if (input.kind !== 'VISA') throw new BusinessRuleError('Đã ngừng tạo phiếu xe trong đoàn');
         if (a.all.some((v) => v.kind === input.kind)) throw new ConflictError('Đoàn đã có phiếu loại này');
         if (!(await r.staff(ex)).some((v) => v.id === input.assignedTo))
           throw new BusinessRuleError('Chọn nhân viên đang hoạt động thuộc Xe/Visa');
-        const details =
-          input.kind === 'VISA'
-            ? { ...input.details, rateId: null, guestIds: [] }
-            : await snapshot(ex, id, input.kind, input.details, a.group.startDate);
+        const details = { ...input.details, rateId: null, guestIds: [] };
         const row = await r.insertRequest(ex, {
           groupId: id,
           kind: input.kind,
@@ -218,6 +216,7 @@ export function createOperationsService(db: Executor, tx: TxRunner) {
         const staff = req.assignedTo === actor;
         if (!a.seller && !staff) throw new ForbiddenError();
         if (!a.seller && req.status === 'DRAFT') throw new ForbiddenError('Phiếu nháp chưa được seller gửi');
+        if (String(req.kind) === 'TRANSPORT') throw new BusinessRuleError('Phiếu xe cũ chỉ được xem');
         if (input.action === 'COMMENT') {
           await r.message(ex, id, actor, input.body);
           return get(actor, req.groupId, ex);
