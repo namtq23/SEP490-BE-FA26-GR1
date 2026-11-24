@@ -6,6 +6,11 @@ export interface MailMessage {
   to: string;
   subject: string;
   html: string;
+  /** Bản text thuần cho email client không đọc HTML. */
+  text?: string;
+  cc?: string[];
+  /** Người nhận bấm "Trả lời" sẽ gửi về địa chỉ này (vd email của Sale). */
+  replyTo?: string;
 }
 
 type SmtpEnv = Pick<Env, 'SMTP_HOST' | 'SMTP_PORT' | 'SMTP_USER' | 'SMTP_PASS' | 'SMTP_FROM'>;
@@ -29,12 +34,20 @@ export function createMailer(env: SmtpEnv, logger: Logger): Mailer {
       : undefined;
 
   return {
-    async send({ to, subject, html }) {
+    async send({ to, subject, html, text, cc, replyTo }) {
       if (!transporter) {
         logger.warn('SMTP chưa được cấu hình — bỏ qua gửi email');
         return false;
       }
-      await transporter.sendMail({ from: SMTP_FROM || SMTP_USER, to, subject, html });
+      await transporter.sendMail({
+        from: SMTP_FROM || SMTP_USER,
+        to,
+        subject,
+        html,
+        ...(text ? { text } : {}),
+        ...(cc?.length ? { cc } : {}),
+        ...(replyTo ? { replyTo } : {}),
+      });
       return true;
     },
   };

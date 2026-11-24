@@ -427,6 +427,19 @@ export interface QuotationDraft {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface QuotationEmailLog {
+  ccEmails: Generated<string[]>;
+  id: Generated<number>;
+  language: string;
+  markedSent: Generated<boolean>;
+  message: string | null;
+  quotationId: number;
+  sentAt: Generated<Timestamp>;
+  sentBy: number;
+  subject: string;
+  toEmail: string;
+}
+
 export interface QuotationItem {
   /**
    * Giá vốn/đv trước quy tắc giá (tiền báo giá). cost_unit_price = gốc + điều chỉnh đang bật.
@@ -963,6 +976,7 @@ export interface DB {
   quotation: Quotation;
   quotationApplication: QuotationApplication;
   quotationDraft: QuotationDraft;
+  quotationEmailLog: QuotationEmailLog;
   quotationItem: QuotationItem;
   quotationItemAdjustment: QuotationItemAdjustment;
   quotationOption: QuotationOption;
