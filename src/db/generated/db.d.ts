@@ -149,6 +149,25 @@ export interface EstimateCategory {
   name: string;
 }
 
+export interface FeedbackCriterion {
+  code: string;
+  createdAt: Generated<Timestamp>;
+  id: Generated<number>;
+  isActive: Generated<boolean>;
+  nameEn: string;
+  nameVi: string;
+  nameZh: string;
+  sortOrder: Generated<number>;
+}
+
+export interface FeedbackForm {
+  formUrl: string;
+  prefillUrl: string | null;
+  source: string;
+  updatedAt: Generated<Timestamp>;
+  updatedBy: number;
+}
+
 export interface Hotel {
   address: string | null;
   equivalentTier: string | null;
@@ -443,6 +462,28 @@ export interface QuotationEmailLog {
   sentBy: number;
   subject: string;
   toEmail: string;
+}
+
+export interface QuotationFeedback {
+  bestComment: string | null;
+  contactConsent: boolean | null;
+  id: Generated<number>;
+  importedAt: Generated<Timestamp>;
+  importedBy: number;
+  improveComment: string | null;
+  nationality: string | null;
+  quotationId: number;
+  recommendScore: number | null;
+  respondentName: string | null;
+  responseHash: string;
+  source: string;
+  submittedAtText: string | null;
+}
+
+export interface QuotationFeedbackScore {
+  criterionCode: string;
+  feedbackId: number;
+  rating: number;
 }
 
 export interface QuotationItem {
@@ -1008,6 +1049,8 @@ export interface DB {
   country: Country;
   department: Department;
   estimateCategory: EstimateCategory;
+  feedbackCriterion: FeedbackCriterion;
+  feedbackForm: FeedbackForm;
   hotel: Hotel;
   marketSegment: MarketSegment;
   menuPackage: MenuPackage;
@@ -1028,6 +1071,8 @@ export interface DB {
   quotationApplication: QuotationApplication;
   quotationDraft: QuotationDraft;
   quotationEmailLog: QuotationEmailLog;
+  quotationFeedback: QuotationFeedback;
+  quotationFeedbackScore: QuotationFeedbackScore;
   quotationItem: QuotationItem;
   quotationItemAdjustment: QuotationItemAdjustment;
   quotationOption: QuotationOption;
