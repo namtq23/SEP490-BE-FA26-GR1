@@ -1,4 +1,3 @@
-import { singleSupplementState } from './quotation-single-supplement.js';
 import { randomBytes } from 'node:crypto';
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
@@ -17,8 +16,7 @@ import type { CreateQuotationBody, QuotationListQuery, UpdateQuotationBody } fro
 import { quotationHistoryRepository as history, versionSummary } from './quotation-history.repository.js';
 import { quotationPricingContextRepository } from './quotation-pricing-context.repository.js';
 import { repriceQuotation } from './quotation-repricing.js';
-import { quotationPaxTiers } from './quotation-pax-tiers.js';
-import { paxTierPriceSnapshot } from './quotation-pax-tier-snapshot.js';
+import { sendQuotationInTx } from './quotation-send.js';
 
 /** Trường header làm đổi kết quả quy tắc giá → tính lại cả báo giá (SPEC §6.6). */
 const PRICING_HEADER_FIELDS = [
@@ -125,24 +123,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
         return detail(id, trx);
       }),
 
-    send: (actorId: number, id: number) =>
-      lifecycle(actorId, id, async (trx) => {
-        const rows = await deps.items.listItems(trx, id);
-        if (rows.some((i) => i.priceSource === 'REQUESTED' && i.sourceUnitPrice === null && !i.isApplied))
-          throw new BusinessRuleError('Còn dịch vụ chờ giá. Nhập/chọn giá hoặc xoá dịch vụ trước khi gửi.');
-        const review = await detail(id, trx);
-        if (review.invalidPriceItemIds.length)
-          throw new BusinessRuleError(
-            'Có giá không phù hợp với ngày dùng, phân khúc, đơn vị hoặc dịch vụ. Chọn lại giá trước khi gửi.',
-          );
-        // Phụ thu phòng đơn tự tính được chốt vào báo giá lúc gửi (bản chụp và bản in lấy số này).
-        const supplement = await singleSupplementState(trx, repos, id);
-        if (supplement.manual === null && supplement.auto > 0)
-          await deps.quotations.update(trx, id, { singleRoomSupplement: supplement.auto });
-        // UC-Q02: chốt bảng giá bậc ngay lúc gửi; báo giá đã gửi đọc lại từ export_snapshot.
-        const tierPrices = paxTierPriceSnapshot(await quotationPaxTiers(trx, id));
-        await deps.quotations.send(trx, id, tierPrices);
-      }),
+    send: (actorId: number, id: number) => lifecycle(actorId, id, (trx) => sendQuotationInTx(trx, repos, id)),
     confirm: (actorId: number, id: number) =>
       lifecycle(actorId, id, async (trx) => {
         const q = await requireQuotation(trx, repos, id);

@@ -10,6 +10,10 @@ import { createQuotationPriceAdviceService } from './quotation-price-advice.serv
 import { quotationPricingRoutes } from './quotation-pricing.routes.js';
 import { createQuotationPricingService } from './quotation-pricing.service.js';
 import { quotationSendCheckRoutes } from './quotation-send-check.routes.js';
+import { quotationEmailRoutes } from './quotation-email.routes.js';
+import { quotationEmailRepository } from './quotation-email.repository.js';
+import { createQuotationEmailService } from './quotation-email.service.js';
+import { createMailer } from '../../shared/mailer.js';
 import { createSendCheckService } from './quotation-send-check.service.js';
 import { quotationItemsRepository } from './quotation-items.repository.js';
 import { quotationVersioningRepository } from './quotation-versioning.repository.js';
@@ -80,6 +84,14 @@ export const quotationsModule: AppModule = {
       ...quotationPricingRoutes(pricing),
       ...quotationPriceAdviceRoutes(createQuotationPriceAdviceService(base)),
       ...quotationSendCheckRoutes(createSendCheckService({ ...base, pricing })),
+      ...quotationEmailRoutes(
+        createQuotationEmailService({
+          ...base,
+          mailer: createMailer(ctx.env, ctx.logger),
+          emails: quotationEmailRepository,
+          smtpConfigured: !!(ctx.env.SMTP_HOST && ctx.env.SMTP_USER && ctx.env.SMTP_PASS),
+        }),
+      ),
       defineRoute({
         method: 'post',
         path: '/quotations/:id/send',
