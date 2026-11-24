@@ -5,7 +5,7 @@ import { Permission } from '../../shared/permissions.js';
 export type ApprovalAction = 'SUBMIT' | 'WITHDRAW' | 'APPROVE' | 'REJECT' | 'RESET';
 export type ApprovalStatus = 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED';
 
-/** Duyệt báo giá trước khi gửi (migration 0029). */
+/** Duyệt báo giá trước khi gửi (migration 0037). */
 export const quotationApprovalRepository = {
   /** Khoá dòng báo giá để hai thao tác duyệt không chạy chồng nhau. */
   lock: (db: Executor, quotationId: number) =>
