@@ -1,4 +1,5 @@
 -- Up Migration
+-- (Đổi số 0031 → 0036 vì trùng 0031_quotation_feedback; chạy lại an toàn, xem RERUNNABLE_RENAMED trong scripts/db-migrate.mjs.)
 -- Một vài DB dev còn sót hàm bbk_travel.confirm_quotation(bigint, text) từ thử nghiệm cũ (ghi
 -- status_reason khi xác nhận) song song với confirm_quotation(bigint) hiện hành (migration 0030,
 -- đổi sang set fulfilment_stage). Hai hàm trùng tên nhưng tham số thứ 2 có DEFAULT nên Postgres
