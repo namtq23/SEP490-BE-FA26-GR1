@@ -13,6 +13,7 @@ import { resolveItemPricing, type PriceRef } from './quotation-pricing.js';
 import type { CreateItemBody, CreateOptionBody, UpdateItemBody } from './quotation-items.schemas.js';
 import { quotationItineraryRepository } from './quotation-itinerary.repository.js';
 import { repriceQuotation } from './quotation-repricing.js';
+import { isVisa, rejectVisa } from '../tours/visa-policy.js';
 
 export interface QuotationItemsServiceDeps extends QuotationRepos {
   db: Executor;
@@ -76,6 +77,12 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
     return price;
   }
 
+  /** Giá kho của dịch vụ visa (UC-D09). */
+  async function isVisaPrice(trx: Executor, servicePriceId: number | null | undefined) {
+    if (!servicePriceId) return false;
+    return !!(await deps.prices.findServicePrice(trx, servicePriceId))?.visaServiceId;
+  }
+
   async function assertBelongs(
     trx: Executor,
     quotationId: number,
@@ -110,6 +117,12 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
         await assertBelongs(trx, quotationId, [], input.optionIds);
         const { optionIds, dayNumber, serviceCategory, resource, baseCostUnitPrice, ...rest } = input;
         const { salePriceMode: _sale, focMode: _foc, costUnitPrice, ...fields } = rest;
+        // UC-D09: không thêm dòng visa vào báo giá (kể cả nhân đôi dòng visa cũ).
+        rejectVisa(
+          isVisa(serviceCategory) ||
+            isVisa(resource?.category) ||
+            (await isVisaPrice(trx, fields.servicePriceId)),
+        );
         if (resource && dayNumber === undefined)
           throw new BusinessRuleError('Chọn ngày lịch trình cho dịch vụ NCC.');
         if (dayNumber !== undefined)
@@ -154,6 +167,14 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
         rejectCostUnitPrice(patch.costUnitPrice);
         const current = await deps.items.findItem(trx, quotationId, itemId);
         if (!current) throw new NotFoundError('dòng báo giá', itemId);
+        // UC-D09: dòng visa cũ chỉ còn xem hoặc xoá; không đổi dòng khác sang visa.
+        if (await deps.items.isVisaItem(trx, quotationId, itemId))
+          throw new BusinessRuleError('Dòng visa cũ chỉ còn xem hoặc xoá. Visa xử lý ở bước đoàn khách.');
+        rejectVisa(
+          isVisa(patch.serviceCategory) ||
+            isVisa(patch.resource?.category) ||
+            (await isVisaPrice(trx, patch.servicePriceId)),
+        );
         const { dayNumber, serviceCategory, resource, baseCostUnitPrice, salePriceMode, focMode, ...fields } =
           patch;
         if (resource && patch.servicePriceId === undefined)

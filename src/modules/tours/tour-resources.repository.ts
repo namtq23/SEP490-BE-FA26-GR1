@@ -2,6 +2,7 @@ import type { Executor } from '../../db/database.js';
 import { BusinessRuleError } from '../../shared/errors/index.js';
 import type { z } from '../../docs/zod.js';
 import type { ResourceInputSchema } from './tour-resources.schemas.js';
+import { isVisa, rejectVisa } from './visa-policy.js';
 export type ResourceInput = z.infer<typeof ResourceInputSchema>;
 export const tourResourcesRepository = {
   async list(db: Executor, supplierId: number) {
@@ -11,6 +12,8 @@ export const tourResourcesRepository = {
       .where('id', '=', supplierId)
       .executeTakeFirst();
     if (!supplier) throw new BusinessRuleError('Nhà cung cấp không tồn tại.');
+    // UC-D09: NCC visa không còn ghép vào chương trình tour / báo giá.
+    rejectVisa(isVisa(supplier.serviceCategory));
     const category = supplier.serviceCategory;
     let rows: { id: number; name: string }[] = [];
     if (category === 'ACCOMMODATION')
@@ -45,12 +48,6 @@ export const tourResourcesRepository = {
         .select(['id', 'name'])
         .where('supplierId', '=', supplierId)
         .execute();
-    if (category === 'VISA')
-      rows = await db
-        .selectFrom('visaService')
-        .select(['id', 'name'])
-        .where('supplierId', '=', supplierId)
-        .execute();
     const vehicleTypes =
       category === 'TRANSPORT'
         ? await db
@@ -62,6 +59,7 @@ export const tourResourcesRepository = {
     return { supplier, resources: rows.sort((a, b) => a.name.localeCompare(b.name)), vehicleTypes };
   },
   async resolve(db: Executor, input: ResourceInput, category: string | null) {
+    rejectVisa(isVisa(input.category) || isVisa(category));
     if (input.category !== category) throw new BusinessRuleError('Loại dịch vụ không khớp tài nguyên NCC.');
     const refs = {
       roomTypeId: null as number | null,
@@ -92,14 +90,6 @@ export const tourResourcesRepository = {
         .where('id', '=', input.id)
         .executeTakeFirst());
       refs.ticketTypeId = input.id;
-    }
-    if (category === 'VISA') {
-      exists = !!(await db
-        .selectFrom('visaService')
-        .select('id')
-        .where('id', '=', input.id)
-        .executeTakeFirst());
-      refs.visaServiceId = input.id;
     }
     if (category === 'TRANSPORT') {
       exists = !!(await db

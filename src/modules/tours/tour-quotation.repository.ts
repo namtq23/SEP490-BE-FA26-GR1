@@ -71,6 +71,10 @@ export const tourQuotationRepository = {
       .where('validTo', '>=', date)
       .where((eb) => eb.or([eb('marketSegmentId', '=', segmentId), eb('marketSegmentId', 'is', null)]))
       .executeTakeFirst(),
+  /** UC-D09: bỏ dòng visa cũ khỏi chương trình riêng của báo giá mới tạo từ tour. */
+  async dropItems(db: Executor, itemIds: number[]) {
+    if (itemIds.length) await db.deleteFrom('tourItem').where('id', 'in', itemIds).execute();
+  },
   async setGroupCode(db: Executor, groupId: number, templateId: number, suffix: string) {
     await db
       .updateTable('tour')

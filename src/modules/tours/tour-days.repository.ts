@@ -2,6 +2,7 @@ import type { Executor } from '../../db/database.js';
 import { BusinessRuleError } from '../../shared/errors/index.js';
 import type { DayInput } from './tours.schemas.js';
 import { tourResourcesRepository } from './tour-resources.repository.js';
+import { isVisa, rejectVisa } from './visa-policy.js';
 import { normalizeMeals } from './tour-meals.js';
 
 export const tourDaysRepository = {
@@ -57,6 +58,8 @@ export const tourDaysRepository = {
     for (let i = 0; i < input.items.length; i++) {
       const { id, resource, meals, ...item } = input.items[i]!;
       const old = existing.find((r) => r.id === id);
+      // UC-D09: dòng visa cũ giữ nguyên được; không thêm mới hay đổi dòng khác sang visa.
+      rejectVisa(isVisa(item.serviceCategory) && !isVisa(old?.serviceCategory));
       // Resource-backed items preserve their category and resource IDs; replacing them requires a dedicated source picker.
       if (
         old &&
