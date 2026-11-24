@@ -36,6 +36,7 @@ export function createApp(ctx: AppContext, modules: AppModule[] = defaultModules
       exposedHeaders: ['x-request-id'],
     }),
   );
+  app.use('/api/v1/group-operations/:id/documents', express.json({ limit: '8mb' }));
   app.use(express.json({ limit: '1mb' }));
 
   const registry = createRegistry();

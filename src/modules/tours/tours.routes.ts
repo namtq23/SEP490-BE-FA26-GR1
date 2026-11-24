@@ -9,6 +9,7 @@ import { createToursService } from './tours.service.js';
 import { createToursController } from './tours.controller.js';
 import * as S from './tours.schemas.js';
 import { tourQuotationRoutes } from './tour-quotation.routes.js';
+import { groupOperationsRoutes } from '../group-operations/group-operations.routes.js';
 import { quotationDraftRoutes } from './quotation-drafts.routes.js';
 import { tourResourcesRepository } from './tour-resources.repository.js';
 import { ResourcesQuerySchema, ResourcesSchema } from './tour-resources.schemas.js';
@@ -33,6 +34,7 @@ export const toursModule: AppModule = {
     const read = [Permission.QuotationView, Permission.QuotationManage, Permission.UserAdmin];
     const write = [Permission.QuotationManage];
     return [
+      ...groupOperationsRoutes(ctx),
       defineRoute({
         method: 'get',
         path: '/tours/resources',
