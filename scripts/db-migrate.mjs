@@ -8,6 +8,7 @@ import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runner } from 'node-pg-migrate';
 import pg from 'pg';
+import { validateMigrationPrefix } from './migration-order.mjs';
 
 const DIR = 'db/migrations';
 const TABLE = 'pgmigrations';
@@ -60,10 +61,30 @@ async function needsBaselineFake(url) {
  * Chạy lại nhiều lần an toàn; thứ tự cặp đổi: tên sau trước, để không đè nhau.
  */
 const RENAMED = [
+  ['0030_internal_visa_rate_approval', '0031_internal_visa_rate_approval'],
+  ['0029_group_operations', '0030_group_operations'],
   ['0014_visa_exemption_any_nationality', '0015_visa_exemption_any_nationality'],
   ['0013_visa_airport_tier_exemption', '0014_visa_airport_tier_exemption'],
   ['0023_multilingual_service_names', '0024_multilingual_service_names'],
 ];
+
+async function validateCompletedPrefix(url) {
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    const exists = await client.query(`SELECT to_regclass('public.${TABLE}') IS NOT NULL AS present`);
+    const completed = exists.rows[0].present
+      ? (await client.query(`SELECT name FROM public.${TABLE}`)).rows.map((row) => row.name)
+      : [];
+    const files = readdirSync(DIR)
+      .filter((file) => file.endsWith('.sql'))
+      .map((file) => file.slice(0, -4))
+      .sort();
+    validateMigrationPrefix(files, completed);
+  } finally {
+    await client.end();
+  }
+}
 
 async function renameLegacyMigrations(url) {
   const client = new pg.Client({ connectionString: url });
@@ -109,7 +130,10 @@ if (action === 'create') {
     console.log(`Schema bbk_travel đã có sẵn → đánh dấu ${BASELINE} là đã chạy (không chạy lại).`);
     await run(url, { direction: 'up', count: 1, fake: true });
   }
-  await run(url, { direction: 'up' });
+  // Independent branch migrations may already have run in a different order.
+  // Require a complete filename prefix before allowing the runner to apply its pending suffix.
+  await validateCompletedPrefix(url);
+  await run(url, { direction: 'up', checkOrder: false });
 } else if (action === 'down') {
   await run(databaseUrl(), { direction: 'down', count: 1 });
 } else {
