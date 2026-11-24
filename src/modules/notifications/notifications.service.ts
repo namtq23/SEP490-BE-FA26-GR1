@@ -12,7 +12,7 @@ export interface NotificationsServiceDeps {
   pricing: QuotationPricingService;
 }
 
-const linkOf = (quotationId: number) => `/quotations/${quotationId}`;
+const linkOf = (quotationId: number) => `/quotes/${quotationId}`;
 
 /**
  * Quét 4 nguồn dữ liệu của saler (UC-Q07) và gom thành bản ghi chờ chèn. Lệch quy tắc giá dùng lại
