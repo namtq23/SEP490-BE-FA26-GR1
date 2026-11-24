@@ -90,10 +90,10 @@ describe('Group operations persisted workflow', () => {
       ).body;
       return transportQuote.items.find((i: { name: string }) => i.name === name).id;
     };
-    const transportId1 = await addLine('Xe ngày 1', 'TRANSPORT', 1);
-    const transportId2 = await addLine('Xe ngày 2', 'TRANSPORT', 2);
-    const excludedId = await addLine('Xe bỏ khỏi tổng', 'TRANSPORT', 1, false);
-    const diningId = await addLine('Ăn trưa', 'DINING', 1);
+    await addLine('Xe ngày 1', 'TRANSPORT', 1);
+    await addLine('Xe ngày 2', 'TRANSPORT', 2);
+    await addLine('Xe bỏ khỏi tổng', 'TRANSPORT', 1, false);
+    await addLine('Ăn trưa', 'DINING', 1);
     await sale.post(`/quotations/${transportQuote.id}/send`, {}).expect(200);
     transportQuote = (await sale.post(`/quotations/${transportQuote.id}/confirm`, {}).expect(200)).body;
     const rate = await nv
@@ -176,84 +176,15 @@ describe('Group operations persisted workflow', () => {
     ).body;
     const visaId = group.requests[0].id;
     expect(group.requests[0].details.rateId).toBeNull();
-    group = (
-      await sale
-        .post(`/group-operations/${gid}/requests`, {
-          kind: 'TRANSPORT',
-          assignedTo: xeId,
-          details: {
-            title: 'Xe demo',
-            deadline: '2026-12-01',
-            route: 'Hà Nội - Hạ Long',
-            vehicle: '29 chỗ',
-            passengerCount: 20,
-            guestIds: [],
-            transportAssignments: [
-              {
-                quotationItemId: transportId1,
-                pickupTime: '08:00',
-                pickupPoint: 'Sân bay',
-                dropoffPoint: 'Khách sạn',
-                note: 'Hành lý',
-              },
-              {
-                quotationItemId: transportId2,
-                pickupTime: '09:00',
-                pickupPoint: 'Khách sạn',
-                dropoffPoint: 'Sân bay',
-                note: '',
-              },
-            ],
-          },
-        })
-        .expect(200)
-    ).body;
-    const source = (await sale.get(`/group-operations/${gid}/transport-options`).expect(200)).body;
-    expect(source.lines.map((l: { quotationItemId: number }) => l.quotationItemId)).toEqual([
-      transportId1,
-      transportId2,
-    ]);
-    expect(source.lines[0].serviceDate).toBe('2026-12-10');
-    expect(source.lines[0].occurrenceCount).toBe(2);
-    expect(source.lines.every((l: object) => !('unitPrice' in l) && !('costUnitPrice' in l))).toBe(true);
-    const captured = group.requests.find((r: { kind: string }) => r.kind === 'TRANSPORT');
-    expect(captured.details.passengerCount).toBe(1);
-    expect(captured.details.transportLines).toHaveLength(2);
-    expect(captured.details.transportSource.quotationId).toBe(transportQuote.id);
-    expect(captured.details.transportLines[0]).toMatchObject({
-      quantity: 1,
-      occurrenceCount: 2,
-      pickupTime: '08:00',
-    });
-    await nv.get(`/group-operations/${gid}/transport-options`).expect(403);
-    for (const invalid of [diningId, excludedId, 999999999])
-      await sale
-        .post(`/group-operation-requests/${captured.id}/actions`, {
-          action: 'AMEND',
-          revision: captured.revision,
-          body: 'Dòng sai',
-          details: {
-            ...captured.details,
-            transportAssignments: [
-              { quotationItemId: invalid, pickupTime: '08:00', pickupPoint: 'A', dropoffPoint: 'B' },
-            ],
-          },
-        })
-        .expect(422);
+    const legacyDetails = { title: 'Xe lưu trữ', deadline: '2026-12-01', route: 'A → B' };
     await sale
-      .post(`/group-operation-requests/${captured.id}/actions`, {
-        action: 'AMEND',
-        revision: captured.revision,
-        body: 'Trùng dòng',
-        details: {
-          ...captured.details,
-          transportAssignments: [
-            captured.details.transportAssignments[0],
-            captured.details.transportAssignments[0],
-          ],
-        },
+      .post(`/group-operations/${gid}/requests`, {
+        kind: 'TRANSPORT',
+        assignedTo: xeId,
+        details: legacyDetails,
       })
       .expect(422);
+    await sale.get(`/group-operations/${gid}/transport-options`).expect(404);
     await xe.get(`/group-operations/${gid}`).expect(403);
     await sale.get('/visa-transport/requests').expect(403);
     await outside.get('/visa-transport/requests').expect(403);
@@ -345,7 +276,42 @@ describe('Group operations persisted workflow', () => {
       fullName: edit.fullName,
       nationality: 'CN',
       documentNote: edit.documentNote,
+      profile: edit.profile,
     });
+    const separateGroup = (
+      await sale
+        .post('/group-operations', {
+          name: '[MẪU TEST] Tài liệu đoàn khác',
+          tourId: tour.body.id,
+          partnerAgentId: p.body.id,
+          startDate: '2026-12-10',
+          endDate: '2026-12-11',
+          isDemo: true,
+        })
+        .expect(200)
+    ).body;
+    const separatePhoto = (
+      await sale
+        .post(`/group-operations/${separateGroup.id}/documents`, {
+          name: 'separate-portrait.jpg',
+          contentBase64: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0xff, 0xd9]).toString('base64'),
+        })
+        .expect(200)
+    ).body;
+    await nv
+      .patch(guestPath, {
+        ...edit,
+        profile: { ...edit.profile, portraitDocumentId: separatePhoto.id },
+        previous: group.guests[0],
+      })
+      .expect(422);
+    await nv
+      .patch(guestPath, {
+        ...edit,
+        profile: { ...edit.profile, exitDate: '2026-11-01' },
+        previous: group.guests[0],
+      })
+      .expect(400);
     await nv.patch(guestPath, edit).expect(409);
     await nv.patch(guestPath, { ...edit, fullName: ' ', previous: group.guests[0] }).expect(400);
     await sale.patch(guestPath, { ...edit, previous: group.guests[0] }).expect(403);
@@ -402,6 +368,21 @@ describe('Group operations persisted workflow', () => {
       .expect(422);
 
     await act(staff, { action: 'STATUS', status: 'PROCESSING' }, 422);
+    group = (
+      await nv
+        .patch(guestPath, {
+          ...edit,
+          profile: { ...edit.profile, registrationEmail: '' },
+          previous: group.guests.find((g: { id: number }) => g.id === guestId),
+        })
+        .expect(200)
+    ).body;
+    await act(staff, { action: 'GUEST', guestId, status: 'READY' }, 422);
+    group = (
+      await nv
+        .patch(guestPath, { ...edit, previous: group.guests.find((g: { id: number }) => g.id === guestId) })
+        .expect(200)
+    ).body;
     await act(seller, { action: 'CONFIRM' });
     await act(staff, { action: 'STATUS', status: 'PROCESSING' }, 422);
     await act(staff, { action: 'GUEST', guestId, status: 'READY' });
@@ -413,64 +394,37 @@ describe('Group operations persisted workflow', () => {
     await act(staff, { action: 'STATUS', status: 'COMPLETED' });
     expect(group.requests.find((r: { id: number }) => r.id === visaId).status).toBe('COMPLETED');
     expect(group.messages.length).toBeGreaterThan(5);
-    const xeRequest = group.requests.find((r: { kind: string }) => r.kind === 'TRANSPORT');
-    await api(seller)
-      .post(`/group-operation-requests/${xeRequest.id}/actions`, {
-        action: 'STATUS',
+    const legacy = await ctx.database.db
+      .insertInto('groupServiceRequest')
+      .values({
+        groupId: gid,
+        assignedTo: xeId,
+        kind: 'TRANSPORT',
         status: 'SUBMITTED',
-        revision: xeRequest.revision,
-        body: 'Gửi xe',
+        details: JSON.stringify(legacyDetails),
       })
-      .expect(200);
-    const stale = await api(transport)
-      .post(`/group-operation-requests/${xeRequest.id}/actions`, {
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await sale
+      .post(`/group-operation-requests/${legacy.id}/actions`, {
+        action: 'COMMENT',
+        body: 'Không được sửa lịch sử',
+      })
+      .expect(422);
+    await xe
+      .post(`/group-operation-requests/${legacy.id}/actions`, {
         action: 'STATUS',
         status: 'ACCEPTED',
-        revision: xeRequest.revision,
-        body: 'Bản cũ',
+        revision: 1,
+        body: 'Không được nhận phiếu cũ',
       })
-      .expect(409);
-    expect(stale.body.message).toContain('thay đổi');
-    expect((await xe.get(`/group-operations/${gid}`).expect(200)).body.guests).toEqual([]);
-    expect((await xe.get(`/group-operations/${gid}`).expect(200)).body.requests).toHaveLength(1);
-    expect(
-      (await xe.get('/visa-transport/requests').expect(200)).body.some(
-        (r: { groupId: number }) => r.groupId === gid,
-      ),
-    ).toBe(true);
-    group = (await sale.get(`/group-operations/${gid}`).expect(200)).body;
-    const xeAction = async (token: string, input: object) => {
-      const current = group.requests.find((r: { id: number }) => r.id === xeRequest.id);
-      await api(token)
-        .post(`/group-operation-requests/${xeRequest.id}/actions`, {
-          revision: current.revision,
-          body: 'Kiểm thử đổi yêu cầu',
-          ...input,
-        })
-        .expect(200);
-      group = (await sale.get(`/group-operations/${gid}`).expect(200)).body;
-    };
-    await xeAction(transport, { action: 'STATUS', status: 'ACCEPTED' });
-    await xeAction(seller, { action: 'CONFIRM' });
-    await xeAction(seller, {
-      action: 'AMEND',
-      details: {
-        ...xeRequest.details,
-        vehicle: 'Không được lấy thông tin giả',
-        passengerCount: 25,
-        transportAssignments: xeRequest.details.transportAssignments.map(
-          (a: { quotationItemId: number }) => ({ ...a, pickupTime: '10:00' }),
-        ),
-      },
-    });
-    const amended = group.requests.find((r: { id: number }) => r.id === xeRequest.id);
-    expect(amended).toMatchObject({ status: 'NEEDS_INFO', customerConfirmed: false });
-    expect(amended.details.passengerCount).toBe(1);
-    expect(amended.details.transportLines[0].pickupTime).toBe('10:00');
+      .expect(422);
+    const archived = (await xe.get(`/group-operations/${gid}`).expect(200)).body;
+    expect(archived.guests).toEqual([]);
+    expect(archived.requests).toMatchObject([{ id: legacy.id, status: 'SUBMITTED', details: legacyDetails }]);
     const unchanged = (await sale.get(`/quotations/${transportQuote.id}`).expect(200)).body;
     expect(unchanged.totalAmount).toBe(transportQuote.totalAmount);
     expect(unchanged.items).toEqual(transportQuote.items);
-    expect(group.messages.some((m: { eventType: string }) => m.eventType === 'CHANGE_DETAILS')).toBe(true);
     await nv
       .post('/group-operations/visa-rates', {
         name: '[MẪU TEST] Giá mới',

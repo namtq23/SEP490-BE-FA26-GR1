@@ -13,15 +13,6 @@ export function groupOperationsRoutes(ctx: AppContext) {
   const response = { status: 200 as const, schema: z.unknown() };
   return [
     ...groupIntakeRoutes(ctx),
-    defineRoute({
-      method: 'get',
-      path: '/group-operations/:id/transport-options',
-      summary: 'Dòng xe đã chốt đang tính trong báo giá của đoàn, không trả giá vốn',
-      permissions: [P.QuotationManage],
-      request: { params: IdParamSchema },
-      response,
-      handler: ({ user, params }) => s.transportOptions(user.id, params.id),
-    }),
     ...internalVisaRatesRoutes(ctx),
     defineRoute({
       method: 'patch',
