@@ -16,6 +16,7 @@ import {
 } from './group-operations.schemas.js';
 import type { GuestImportInput } from './group-intake.schemas.js';
 import { validateEvisaDocuments } from './evisa-profile.service.js';
+import { validateImportImages, storeImportImages } from './guest-import-images.service.js';
 
 export function createGroupGuestsService(tx: TxRunner) {
   async function editable(ex: Executor, actor: number, groupId: number) {
@@ -70,9 +71,12 @@ export function createGroupGuestsService(tx: TxRunner) {
         if (req.revision !== input.revision)
           throw new ConflictError('Danh sách đã thay đổi. Tải lại trước khi nhập file.');
         duplicate([...guests.map((g) => GuestInput.parse(g)), ...input.guests]);
+        validateImportImages(input.guests);
         for (const guest of input.guests) {
           await validateEvisaDocuments(ex, groupId, guest.profile);
-          await r.insertGuest(ex, { ...guest, profile: JSON.stringify(guest.profile), groupId });
+          const prepared = await storeImportImages(ex, actor, groupId, guest);
+          await validateEvisaDocuments(ex, groupId, prepared.profile);
+          await r.insertGuest(ex, { ...prepared, profile: JSON.stringify(prepared.profile), groupId });
         }
         await record(ex, actor, req.id, `Nhập ${input.guests.length} khách từ danh sách chuẩn hoá`);
         return { imported: input.guests.length };

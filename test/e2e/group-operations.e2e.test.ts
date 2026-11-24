@@ -337,7 +337,41 @@ describe('Group operations persisted workflow', () => {
     const rev = group.requests.find((r: { id: number }) => r.id === visaId).revision;
     const importBody = {
       revision: rev,
-      guests: [{ fullName: 'Import giả', nationality: 'TW', profile: { passportNumber: 'DEMO-IMPORT-01' } }],
+      guests: [
+        {
+          fullName: 'Import giả',
+          nationality: 'TW',
+          profile: {
+            passportNumber: 'DEMO-IMPORT-01',
+            surname: 'LI',
+            givenNames: 'WEI',
+            registrationEmail: 'demo@example.invalid',
+            preferredLanguage: 'Tiếng Trung',
+            arrivalFlight: 'DEMO-VN123',
+            arrivalTime: '2026-12-10 09:00',
+            roomPreference: 'Twin',
+            roomingWith: 'DEMO guest',
+            mealPreference: 'Ăn chay',
+            foodAllergies: 'Đậu phộng',
+            mobilityNeeds: 'Hỗ trợ cầu thang',
+            careNotes: 'Thông tin do khách cung cấp',
+            emergencyPhone: '+86000000000',
+            tourNotes: 'DEMO tour',
+          },
+          images: {
+            passport: {
+              name: 'passport.jpg',
+              contentBase64: Buffer.concat([Buffer.from([255, 216, 255]), Buffer.alloc(800000)]).toString(
+                'base64',
+              ),
+            },
+            portrait: {
+              name: 'portrait.jpg',
+              contentBase64: Buffer.from([255, 216, 255, 224, 255, 217]).toString('base64'),
+            },
+          },
+        },
+      ],
     };
     await sale.post(`/group-operations/${gid}/guests/import`, importBody).expect(403);
     await xe.post(`/group-operations/${gid}/guests/import`, importBody).expect(403);
@@ -348,7 +382,33 @@ describe('Group operations persisted workflow', () => {
       })
       .expect(422);
     expect((await nv.get(`/group-operations/${gid}`).expect(200)).body.guests).toHaveLength(1);
+    const beforeDocs = (await nv.get(`/group-operations/${gid}/documents`).expect(200)).body.length;
+    await nv
+      .post(`/group-operations/${gid}/guests/import`, {
+        ...importBody,
+        guests: [
+          ...importBody.guests,
+          {
+            fullName: 'Rollback image',
+            nationality: 'TW',
+            profile: { portraitDocumentId: separatePhoto.id },
+          },
+        ],
+      })
+      .expect(422);
+    expect((await nv.get(`/group-operations/${gid}/documents`).expect(200)).body).toHaveLength(beforeDocs);
+    expect((await nv.get(`/group-operations/${gid}`).expect(200)).body.guests).toHaveLength(1);
     await nv.post(`/group-operations/${gid}/guests/import`, importBody).expect(200);
+    const imported = (await nv.get(`/group-operations/${gid}`).expect(200)).body.guests.find(
+      (g: { fullName: string }) => g.fullName === 'Import giả',
+    );
+    expect(imported.profile.passportDocumentId).toBeGreaterThan(0);
+    expect(imported.profile).toMatchObject(importBody.guests[0]!.profile);
+    expect(imported.profile.portraitDocumentId).not.toBe(imported.profile.passportDocumentId);
+    expect(
+      (await nv.get(`/group-operations/${gid}/documents/${imported.profile.passportDocumentId}`).expect(200))
+        .body.contentBase64,
+    ).toBe(importBody.guests[0]!.images.passport.contentBase64);
     await nv.post(`/group-operations/${gid}/guests/import`, importBody).expect(409);
     group = (await sale.get(`/group-operations/${gid}`).expect(200)).body;
     await act(seller, { action: 'CONFIRM' }, 422);

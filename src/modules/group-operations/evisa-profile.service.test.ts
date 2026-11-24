@@ -32,6 +32,24 @@ const complete = {
 };
 afterEach(() => vi.restoreAllMocks());
 describe('Evisa preparation profile', () => {
+  it('preserves optional tour needs and defaults old profiles without requiring tour fields for visa readiness', () => {
+    const p = EvisaProfile.parse({
+      ...complete,
+      foodAllergies: 'Đậu phộng',
+      mealPreference: 'Ăn chay',
+      roomPreference: 'Twin',
+      arrivalFlight: 'DEMO123',
+      mobilityNeeds: 'Hỗ trợ cầu thang',
+    });
+    expect(p).toMatchObject({
+      foodAllergies: 'Đậu phộng',
+      mealPreference: 'Ăn chay',
+      roomPreference: 'Twin',
+      arrivalFlight: 'DEMO123',
+    });
+    expect(EvisaProfile.parse({}).tourNotes).toBe('');
+    expect(evisaMissingFields({ fullName: 'LI WEI', nationality: 'CHN', profile: complete })).toEqual([]);
+  });
   it('allows incomplete saved records and reports missing preparation fields', () => {
     expect(EvisaProfile.parse({})).toMatchObject({ portraitDocumentId: null, registrationEmail: '' });
     expect(evisaMissingFields({ fullName: 'LI WEI', nationality: 'CHN', profile: {} })).toContain(
