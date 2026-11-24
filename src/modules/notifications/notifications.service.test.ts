@@ -17,6 +17,8 @@ vi.mock('./notifications.repository.js', () => ({
     draftQuotations: vi.fn().mockResolvedValue([]),
     draftItemsWithExpiringSupplierPrice: vi.fn().mockResolvedValue([]),
     confirmedOrCancelled: vi.fn().mockResolvedValue([]),
+    endedWithoutFeedback: vi.fn().mockResolvedValue([]),
+    groupsWithPendingVisa: vi.fn().mockResolvedValue([]),
   },
 }));
 
@@ -79,5 +81,44 @@ describe('notifications.service (UC-Q07)', () => {
     const { s } = setup();
     await s.markRead(7, 7, 9);
     expect(repo.markRead).toHaveBeenCalledWith(expect.anything(), 9);
+  });
+
+  it('UC-D08: reminds the Sale when an ended tour still has no feedback', async () => {
+    vi.mocked(repo.endedWithoutFeedback).mockResolvedValueOnce([
+      { id: 5, quotationNumber: 'BG-5', versionNumber: 2, endDate: '2026-11-20' },
+    ]);
+    const { s } = setup();
+    await s.list(7, { page: 1, pageSize: 20 });
+    expect(repo.insertScanned).toHaveBeenCalledWith(
+      fakeDb,
+      expect.arrayContaining([
+        expect.objectContaining({
+          recipientId: 7,
+          kind: 'feedback_missing',
+          link: '/quotes/5/feedback',
+          dedupeKey: 'feedback_missing:5:2026-11-20',
+        }),
+      ]),
+    );
+  });
+
+  it('UC-D08: reminds visa staff about a group departing soon with guests still pending visa', async () => {
+    vi.mocked(repo.groupsWithPendingVisa).mockResolvedValueOnce([
+      { groupId: 3, groupName: 'Đoàn Seoul', startDate: '2026-11-28', requestId: 9, pending: '2' },
+    ]);
+    const { s } = setup();
+    await s.list(8, { page: 1, pageSize: 20 });
+    expect(repo.insertScanned).toHaveBeenCalledWith(
+      fakeDb,
+      expect.arrayContaining([
+        expect.objectContaining({
+          recipientId: 8,
+          kind: 'group_visa_pending',
+          title: 'Đoàn Seoul (đi 2026-11-28): còn 2 khách chưa xong visa',
+          link: '/visa-transport?group=3&request=9',
+          dedupeKey: 'group_visa_pending:3:2026-11-28',
+        }),
+      ]),
+    );
   });
 });

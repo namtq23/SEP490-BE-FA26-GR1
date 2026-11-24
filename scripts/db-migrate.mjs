@@ -71,6 +71,30 @@ const RENAMED = [
   ['0023_multilingual_service_names', '0024_multilingual_service_names'],
 ];
 
+/**
+ * Migration bị đánh số trùng rồi đổi số, mà nội dung chạy lại an toàn (idempotent): xoá bản ghi tên cũ để
+ * chạy lại đúng một lần dưới tên mới, thay vì đổi tên bản ghi (đổi tên sẽ vướng kiểm tra thứ tự khi DB
+ * chưa chạy các migration nằm giữa).
+ * - 0031_fix_confirm_quotation_overload trùng số với 0031_quotation_feedback → 0036 (chỉ DROP FUNCTION IF
+ *   EXISTS và lấp fulfilment_stage còn trống).
+ */
+const RERUNNABLE_RENAMED = ['0031_fix_confirm_quotation_overload'];
+
+async function forgetRerunnableMigrations(url) {
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    const { rows } = await client.query(`SELECT to_regclass('public.${TABLE}') IS NOT NULL AS has_table`);
+    if (!rows[0].has_table) return;
+    for (const name of RERUNNABLE_RENAMED) {
+      const res = await client.query(`DELETE FROM public.${TABLE} WHERE name = $1`, [name]);
+      if (res.rowCount) console.log(`Bỏ bản ghi migration ${name}: sẽ chạy lại dưới số mới`);
+    }
+  } finally {
+    await client.end();
+  }
+}
+
 async function validateCompletedPrefix(url) {
   const client = new pg.Client({ connectionString: url });
   await client.connect();
@@ -135,6 +159,7 @@ if (action === 'create') {
 } else if (action === 'up') {
   const url = databaseUrl();
   await renameLegacyMigrations(url);
+  await forgetRerunnableMigrations(url);
   if (await needsBaselineFake(url)) {
     console.log(`Schema bbk_travel đã có sẵn → đánh dấu ${BASELINE} là đã chạy (không chạy lại).`);
     await run(url, { direction: 'up', count: 1, fake: true });
