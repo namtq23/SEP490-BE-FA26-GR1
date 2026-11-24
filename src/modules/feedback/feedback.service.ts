@@ -25,15 +25,15 @@ type AnalyzedRow = ParsedFeedbackRow & { finalStatus: PreviewStatus };
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
- * Chỉ người tạo báo giá được nhập feedback, và chỉ khi báo giá đã được khách xác nhận.
- * Khi UC-D01 (giai đoạn sau chốt) merge, điều kiện trạng thái đổi sang bước "Chờ feedback".
+ * Chỉ người tạo báo giá được nhập feedback, và chỉ ở bước "Chờ feedback" của chuỗi vận hành (UC-D01):
+ * tour đã chạy xong, chưa "Hoàn tất" (hoàn tất thì báo giá bị khoá).
  */
 async function loadForWrite(db: Executor, actorId: number, quotationId: number) {
   const q = await repo.findQuotation(db, quotationId);
   if (!q) throw new NotFoundError('báo giá', quotationId);
   if (q.createdBy !== actorId) throw new ForbiddenError('Chỉ người tạo báo giá được nhập feedback.');
-  if (q.status !== 'CONFIRMED')
-    throw new BusinessRuleError('Chỉ nhập feedback cho báo giá đã được khách xác nhận.');
+  if (q.status !== 'CONFIRMED' || q.fulfilmentStage !== 'AWAITING_FEEDBACK')
+    throw new BusinessRuleError('Chỉ nhập feedback khi báo giá ở bước “Chờ feedback”.');
   return q;
 }
 

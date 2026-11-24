@@ -18,7 +18,7 @@ export const feedbackRepository = {
   findQuotation: (db: Executor, id: number) =>
     db
       .selectFrom('quotation')
-      .select(['id', 'quotationNumber', 'status', 'createdBy'])
+      .select(['id', 'quotationNumber', 'status', 'fulfilmentStage', 'createdBy'])
       .where('id', '=', id)
       .where('deletedAt', 'is', null)
       .executeTakeFirst(),

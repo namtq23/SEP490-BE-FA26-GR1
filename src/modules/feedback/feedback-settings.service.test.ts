@@ -96,6 +96,7 @@ describe('feedback-settings.service (UC-D04)', () => {
       id: 35,
       quotationNumber: 'KB-1',
       status: 'CONFIRMED',
+      fulfilmentStage: 'AWAITING_FEEDBACK',
       createdBy: 2,
     });
     vi.mocked(repo.listForms).mockResolvedValueOnce([

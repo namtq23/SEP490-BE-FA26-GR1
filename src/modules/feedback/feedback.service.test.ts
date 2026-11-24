@@ -9,7 +9,7 @@ vi.mock('./feedback-settings.repository.js', () => ({
   feedbackSettingsRepository: { listCriteria: vi.fn() },
 }));
 
-/** Tiêu chí như trong DB sau migration 0031; HOTEL đặt tắt để kiểm tra lọc. */
+/** Tiêu chí như trong DB sau migration 0032; HOTEL đặt tắt để kiểm tra lọc. */
 const criterion = (id: number, code: string, nameVi: string, isActive = true) => ({
   id,
   code,
@@ -41,7 +41,13 @@ const CSV = [
   't1,BG-0001,A,5,4,9',
 ].join('\n');
 
-const confirmed = { id: 10, quotationNumber: 'BG-0001', status: 'CONFIRMED', createdBy: 7 };
+const confirmed = {
+  id: 10,
+  quotationNumber: 'BG-0001',
+  status: 'CONFIRMED',
+  fulfilmentStage: 'AWAITING_FEEDBACK',
+  createdBy: 7,
+};
 
 const setup = () => {
   const tx = fakeTxRunner();
@@ -111,8 +117,12 @@ describe('feedback.service (UC-D04, UC-D06)', () => {
     );
   });
 
-  it('rejects import while the quotation is not confirmed', async () => {
-    vi.mocked(repo.findQuotation).mockResolvedValueOnce({ ...confirmed, status: 'SENT' });
+  it.each([
+    ['not confirmed', { status: 'SENT', fulfilmentStage: null }],
+    ['still running the tour', { status: 'CONFIRMED', fulfilmentStage: 'RUNNING' }],
+    ['already done', { status: 'CONFIRMED', fulfilmentStage: 'DONE' }],
+  ])('rejects import when the quotation is %s (UC-D01 stage)', async (_label, state) => {
+    vi.mocked(repo.findQuotation).mockResolvedValueOnce({ ...confirmed, ...state });
     await expect(setup().s.preview(7, 10, { source: 'GOOGLE_FORM', csvText: CSV })).rejects.toBeInstanceOf(
       BusinessRuleError,
     );
