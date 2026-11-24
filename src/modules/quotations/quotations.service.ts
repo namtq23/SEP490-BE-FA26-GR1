@@ -36,10 +36,17 @@ const PRICING_HEADER_FIELDS = [
   'exchangeRateBaseCurrency',
 ] as const;
 
+/** UC-D02/D03: tình trạng đoàn khách, làm điều kiện chuyển sang "Đang chạy". */
+export interface RosterReadinessReader {
+  readiness(db: Executor, quotationId: number): Promise<{ guestCount: number; expectedCount: number; visaPending: number }>;
+}
+
 export interface QuotationsServiceDeps extends QuotationRepos {
   db: Executor;
   runInTx: TxRunner;
   versioning: QuotationVersioningRepository;
+  /** Không truyền thì bỏ qua điều kiện đoàn khách (test cũ, môi trường chưa có UC-D02). */
+  roster?: RosterReadinessReader;
   now?: () => Date;
 }
 
@@ -178,6 +185,18 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
             isReopen ? 'Phải ghi lý do khi mở lại báo giá đã hoàn tất.' : 'Phải ghi lý do khi hoàn tất báo giá.',
             { unmet: ['Thiếu lý do'] },
           );
+
+        if (to === 'RUNNING' && deps.roster) {
+          const r = await deps.roster.readiness(trx, id);
+          const unmet = [
+            ...(r.guestCount !== r.expectedCount
+              ? [`Danh sách đoàn có ${r.guestCount}/${r.expectedCount} khách`]
+              : []),
+            ...(r.visaPending > 0 ? [`${r.visaPending} khách chưa được nhân viên visa chọn dịch vụ visa`] : []),
+          ];
+          if (unmet.length)
+            throw new ConflictError('Chưa đủ điều kiện chuyển sang "Đang chạy".', { unmet });
+        }
 
         await deps.quotations.setFulfilmentStage(trx, id, to, reason?.trim() ?? null, actorId);
         return detail(id, trx);

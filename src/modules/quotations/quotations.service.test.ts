@@ -4,7 +4,7 @@ import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/er
 import type { QuotationItemsRepository } from './quotation-items.repository.js';
 import type { QuotationVersioningRepository } from './quotation-versioning.repository.js';
 import type { QuotationsRepository } from './quotations.repository.js';
-import { createQuotationsService, generateQuotationNumber } from './quotations.service.js';
+import { type QuotationsServiceDeps, createQuotationsService, generateQuotationNumber } from './quotations.service.js';
 import type * as HistoryModule from './quotation-history.repository.js';
 import { quotationHistoryRepository } from './quotation-history.repository.js';
 import { singleSupplementState } from './quotation-single-supplement.js';
@@ -65,7 +65,7 @@ const header = {
   currencyCode: 'USD',
 };
 
-function setup(h: object = header) {
+function setup(h: object = header, roster?: QuotationsServiceDeps['roster']) {
   const quotations = {
     findById: vi.fn().mockResolvedValue(h),
     findRaw: vi.fn().mockResolvedValue({ ...h, tourId: 1, validUntil: '2026-11-30' }),
@@ -94,6 +94,7 @@ function setup(h: object = header) {
     quotations,
     items,
     versioning,
+    roster,
     now: () => new Date('2026-10-12T00:00:00Z'),
   });
   return { service, quotations, versioning, tx };
@@ -292,6 +293,24 @@ describe('quotations.service', () => {
         'Khách báo thiếu feedback',
         42,
       );
+    });
+
+    it('requires a full roster and every visa service before "Đang chạy" (UC-D02/D03)', async () => {
+      const readiness = vi.fn().mockResolvedValue({ guestCount: 18, expectedCount: 20, visaPending: 2 });
+      const { service, quotations } = setup(
+        { ...header, status: 'CONFIRMED', fulfilmentStage: 'PREPARING' },
+        { readiness },
+      );
+      const err = await service.advanceStage(42, 10, 'RUNNING').catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ConflictError);
+      expect((err as ConflictError).details).toEqual({
+        unmet: ['Danh sách đoàn có 18/20 khách', '2 khách chưa được nhân viên visa chọn dịch vụ visa'],
+      });
+      expect(quotations.setFulfilmentStage).not.toHaveBeenCalled();
+
+      readiness.mockResolvedValueOnce({ guestCount: 20, expectedCount: 20, visaPending: 0 });
+      await service.advanceStage(42, 10, 'RUNNING');
+      expect(quotations.setFulfilmentStage).toHaveBeenCalledWith(expect.anything(), 10, 'RUNNING', null, 42);
     });
 
     it('refuses to change stage before the quotation is confirmed', async () => {

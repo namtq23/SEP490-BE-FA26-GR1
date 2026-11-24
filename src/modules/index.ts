@@ -20,6 +20,7 @@ import { pricingRulesModule } from './pricing-rules/pricing-rules.routes.js';
 import { notificationsModule } from './notifications/notifications.routes.js';
 import { surveysModule } from './surveys/surveys.routes.js';
 import { feedbackModule } from './feedback/feedback.routes.js';
+import { guestsModule } from './guests/guests.routes.js';
 
 /** Đăng ký module: thêm module mới = thêm 1 dòng vào mảng này. */
 export const modules: AppModule[] = [
@@ -44,4 +45,5 @@ export const modules: AppModule[] = [
   notificationsModule,
   surveysModule,
   feedbackModule,
+  guestsModule,
 ];

@@ -1,4 +1,5 @@
 import { IdParamSchema } from '../../docs/common.schemas.js';
+import { guestsRepository } from '../guests/guests.repository.js';
 import { z } from '../../docs/zod.js';
 import { defineRoute } from '../../shared/http/route.js';
 import { Permission } from '../../shared/permissions.js';
@@ -40,7 +41,7 @@ export const quotationsModule: AppModule = {
     const base = { db: ctx.db, runInTx: ctx.runInTx, ...repos };
     const pricing = createQuotationPricingService(base);
     const c = createQuotationsController(
-      createQuotationsService({ ...base, versioning: quotationVersioningRepository }),
+      createQuotationsService({ ...base, versioning: quotationVersioningRepository, roster: guestsRepository }),
       createQuotationItemsService({ ...base, prices: pricesRepository }),
     );
     return [

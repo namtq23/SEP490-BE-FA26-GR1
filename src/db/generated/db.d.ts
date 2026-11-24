@@ -168,55 +168,6 @@ export interface FeedbackForm {
   updatedBy: number;
 }
 
-export interface GroupGuest {
-  documentNote: Generated<string>;
-  fullName: string;
-  groupId: number;
-  id: Generated<number>;
-  nationality: string;
-  needsVisa: Generated<boolean>;
-  profile: Generated<Json>;
-  visaStatus: Generated<string>;
-}
-
-export interface GroupIntakeContent {
-  contentBase64: string;
-  documentId: number;
-}
-
-export interface GroupIntakeDocument {
-  createdAt: Generated<Timestamp>;
-  groupId: number;
-  id: Generated<number>;
-  kind: string;
-  mimeType: string;
-  name: string;
-  sha256: string;
-  size: number;
-  uploadedBy: number;
-}
-
-export interface GroupRequestMessage {
-  authorId: number;
-  body: string;
-  createdAt: Generated<Timestamp>;
-  eventType: Generated<string>;
-  id: Generated<number>;
-  requestId: number;
-}
-
-export interface GroupServiceRequest {
-  assignedTo: number;
-  customerConfirmed: Generated<boolean>;
-  details: Generated<Json>;
-  groupId: number;
-  id: Generated<number>;
-  kind: string;
-  revision: Generated<number>;
-  status: Generated<string>;
-  updatedAt: Generated<Timestamp>;
-}
-
 export interface Hotel {
   address: string | null;
   equivalentTier: string | null;
@@ -227,32 +178,6 @@ export interface Hotel {
   starRating: number | null;
   supplierCategory: Generated<string>;
   supplierId: number;
-}
-
-export interface InternalVisaRate {
-  approvedBy: number | null;
-  createdBy: number;
-  currencyCode: Generated<string>;
-  id: Generated<number>;
-  name: string;
-  region: string;
-  reviewedAt: Timestamp | null;
-  reviewNote: string | null;
-  revision: Generated<number>;
-  status: Generated<string>;
-  submittedAt: Timestamp | null;
-  unitPrice: Numeric;
-  validFrom: string;
-  validUntil: string | null;
-}
-
-export interface InternalVisaRateEvent {
-  actorId: number;
-  createdAt: Generated<Timestamp>;
-  event: string;
-  id: Generated<number>;
-  note: string;
-  rateId: number;
 }
 
 export interface MarketSegment {
@@ -555,6 +480,25 @@ export interface QuotationFeedbackScore {
   criterionCode: string;
   feedbackId: number;
   rating: number;
+}
+
+export interface QuotationGuest {
+  createdAt: Generated<Timestamp>;
+  dateOfBirth: string | null;
+  fullName: string;
+  gender: string | null;
+  id: Generated<number>;
+  nationalityCountryId: number | null;
+  passportExpiresOn: string | null;
+  passportIssuedOn: string | null;
+  passportNumber: string | null;
+  quotationId: number;
+  sortOrder: Generated<number>;
+  specialNote: string | null;
+  specialRequests: Generated<string[]>;
+  updatedAt: Generated<Timestamp>;
+  visaServiceId: number | null;
+  visaTypeId: number | null;
 }
 
 export interface QuotationItem {
@@ -917,19 +861,6 @@ export interface TourRequest {
   startDate: string | null;
 }
 
-export interface TravelGroup {
-  createdAt: Generated<Timestamp>;
-  endDate: string;
-  id: Generated<number>;
-  isDemo: Generated<boolean>;
-  name: string;
-  partnerAgentId: number;
-  quotationId: number | null;
-  sellerId: number;
-  startDate: string;
-  tourId: number;
-}
-
 export interface UserDepartment {
   departmentId: number;
   userId: number;
@@ -1125,14 +1056,7 @@ export interface DB {
   estimateCategory: EstimateCategory;
   feedbackCriterion: FeedbackCriterion;
   feedbackForm: FeedbackForm;
-  groupGuest: GroupGuest;
-  groupIntakeContent: GroupIntakeContent;
-  groupIntakeDocument: GroupIntakeDocument;
-  groupRequestMessage: GroupRequestMessage;
-  groupServiceRequest: GroupServiceRequest;
   hotel: Hotel;
-  internalVisaRate: InternalVisaRate;
-  internalVisaRateEvent: InternalVisaRateEvent;
   marketSegment: MarketSegment;
   menuPackage: MenuPackage;
   notification: Notification;
@@ -1154,6 +1078,7 @@ export interface DB {
   quotationEmailLog: QuotationEmailLog;
   quotationFeedback: QuotationFeedback;
   quotationFeedbackScore: QuotationFeedbackScore;
+  quotationGuest: QuotationGuest;
   quotationItem: QuotationItem;
   quotationItemAdjustment: QuotationItemAdjustment;
   quotationOption: QuotationOption;
@@ -1181,7 +1106,6 @@ export interface DB {
   tourDay: TourDay;
   tourItem: TourItem;
   tourRequest: TourRequest;
-  travelGroup: TravelGroup;
   userDepartment: UserDepartment;
   userPermission: UserPermission;
   userRole: UserRole;
