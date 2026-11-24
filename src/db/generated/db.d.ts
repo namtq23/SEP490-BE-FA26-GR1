@@ -944,6 +944,42 @@ export interface VQuotationOptionTotals {
   totalCostAmount: Numeric | null;
 }
 
+export interface SurveyCriteria {
+  code: string;
+  detail: string | null;
+  id: Generated<number>;
+  isActive: Generated<boolean>;
+  name: string;
+  sortOrder: Generated<number>;
+  weight: Generated<number>;
+}
+
+export interface Surveys {
+  createdAt: Generated<Timestamp>;
+  generalNote: string | null;
+  id: Generated<number>;
+  reviewComment: string | null;
+  reviewedAt: Timestamp | null;
+  reviewerId: number | null;
+  status: Generated<string>;
+  submittedAt: Timestamp | null;
+  supplierId: number;
+  surveyDate: Timestamp;
+  surveyorId: number;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface SurveyScores {
+  criterionDetail: string | null;
+  criterionId: string;
+  criterionName: string | null;
+  id: Generated<number>;
+  isCustom: Generated<boolean>;
+  note: string | null;
+  score: number | null;
+  surveyId: number;
+}
+
 export interface DB {
   address: Address;
   administrativeArea: AdministrativeArea;
@@ -996,6 +1032,9 @@ export interface DB {
   starTier: StarTier;
   supplier: Supplier;
   supplierContact: SupplierContact;
+  surveyCriteria: SurveyCriteria;
+  surveys: Surveys;
+  surveyScores: SurveyScores;
   ticketType: TicketType;
   tour: Tour;
   tourDay: TourDay;
