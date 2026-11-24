@@ -149,6 +149,55 @@ export interface EstimateCategory {
   name: string;
 }
 
+export interface GroupGuest {
+  documentNote: Generated<string>;
+  fullName: string;
+  groupId: number;
+  id: Generated<number>;
+  nationality: string;
+  needsVisa: Generated<boolean>;
+  profile: Generated<Json>;
+  visaStatus: Generated<string>;
+}
+
+export interface GroupIntakeContent {
+  contentBase64: string;
+  documentId: number;
+}
+
+export interface GroupIntakeDocument {
+  createdAt: Generated<Timestamp>;
+  groupId: number;
+  id: Generated<number>;
+  kind: string;
+  mimeType: string;
+  name: string;
+  sha256: string;
+  size: number;
+  uploadedBy: number;
+}
+
+export interface GroupRequestMessage {
+  authorId: number;
+  body: string;
+  createdAt: Generated<Timestamp>;
+  eventType: Generated<string>;
+  id: Generated<number>;
+  requestId: number;
+}
+
+export interface GroupServiceRequest {
+  assignedTo: number;
+  customerConfirmed: Generated<boolean>;
+  details: Generated<Json>;
+  groupId: number;
+  id: Generated<number>;
+  kind: string;
+  revision: Generated<number>;
+  status: Generated<string>;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface Hotel {
   address: string | null;
   equivalentTier: string | null;
@@ -159,6 +208,32 @@ export interface Hotel {
   starRating: number | null;
   supplierCategory: Generated<string>;
   supplierId: number;
+}
+
+export interface InternalVisaRate {
+  approvedBy: number | null;
+  createdBy: number;
+  currencyCode: Generated<string>;
+  id: Generated<number>;
+  name: string;
+  region: string;
+  reviewedAt: Timestamp | null;
+  reviewNote: string | null;
+  revision: Generated<number>;
+  status: Generated<string>;
+  submittedAt: Timestamp | null;
+  unitPrice: Numeric;
+  validFrom: string;
+  validUntil: string | null;
+}
+
+export interface InternalVisaRateEvent {
+  actorId: number;
+  createdAt: Generated<Timestamp>;
+  event: string;
+  id: Generated<number>;
+  note: string;
+  rateId: number;
 }
 
 export interface MarketSegment {
@@ -398,9 +473,6 @@ export interface Quotation {
   singleRoomSupplement: Numeric | null;
   startDate: string;
   status: Generated<string>;
-  /**
-   * Lý do của trạng thái hiện tại (vì sao đang ở trạng thái này). Khi huỷ thì trùng cancel_reason.
-   */
   statusReason: string | null;
   totalAmount: Generated<Numeric>;
   totalCostAmount: Generated<Numeric>;
@@ -701,6 +773,42 @@ export interface SupplierContact {
   zaloWechat: string | null;
 }
 
+export interface SurveyCriteria {
+  code: string;
+  detail: string | null;
+  id: Generated<number>;
+  isActive: Generated<boolean>;
+  name: string;
+  sortOrder: Generated<number>;
+  weight: Generated<number>;
+}
+
+export interface Surveys {
+  createdAt: Generated<Timestamp>;
+  generalNote: string | null;
+  id: Generated<number>;
+  reviewComment: string | null;
+  reviewedAt: Timestamp | null;
+  reviewerId: number | null;
+  status: Generated<string>;
+  submittedAt: Timestamp | null;
+  supplierId: number;
+  surveyDate: Timestamp;
+  surveyorId: number;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface SurveyScores {
+  criterionDetail: string | null;
+  criterionId: string;
+  criterionName: string | null;
+  id: Generated<number>;
+  isCustom: Generated<boolean>;
+  note: string | null;
+  score: number | null;
+  surveyId: number;
+}
+
 export interface TicketType {
   attractionId: number;
   eligibilityConditions: string | null;
@@ -762,6 +870,19 @@ export interface TourRequest {
   requestCode: string;
   requirements: string | null;
   startDate: string | null;
+}
+
+export interface TravelGroup {
+  createdAt: Generated<Timestamp>;
+  endDate: string;
+  id: Generated<number>;
+  isDemo: Generated<boolean>;
+  name: string;
+  partnerAgentId: number;
+  quotationId: number | null;
+  sellerId: number;
+  startDate: string;
+  tourId: number;
 }
 
 export interface UserDepartment {
@@ -944,42 +1065,6 @@ export interface VQuotationOptionTotals {
   totalCostAmount: Numeric | null;
 }
 
-export interface SurveyCriteria {
-  code: string;
-  detail: string | null;
-  id: Generated<number>;
-  isActive: Generated<boolean>;
-  name: string;
-  sortOrder: Generated<number>;
-  weight: Generated<number>;
-}
-
-export interface Surveys {
-  createdAt: Generated<Timestamp>;
-  generalNote: string | null;
-  id: Generated<number>;
-  reviewComment: string | null;
-  reviewedAt: Timestamp | null;
-  reviewerId: number | null;
-  status: Generated<string>;
-  submittedAt: Timestamp | null;
-  supplierId: number;
-  surveyDate: Timestamp;
-  surveyorId: number;
-  updatedAt: Generated<Timestamp>;
-}
-
-export interface SurveyScores {
-  criterionDetail: string | null;
-  criterionId: string;
-  criterionName: string | null;
-  id: Generated<number>;
-  isCustom: Generated<boolean>;
-  note: string | null;
-  score: number | null;
-  surveyId: number;
-}
-
 export interface DB {
   address: Address;
   administrativeArea: AdministrativeArea;
@@ -993,7 +1078,14 @@ export interface DB {
   country: Country;
   department: Department;
   estimateCategory: EstimateCategory;
+  groupGuest: GroupGuest;
+  groupIntakeContent: GroupIntakeContent;
+  groupIntakeDocument: GroupIntakeDocument;
+  groupRequestMessage: GroupRequestMessage;
+  groupServiceRequest: GroupServiceRequest;
   hotel: Hotel;
+  internalVisaRate: InternalVisaRate;
+  internalVisaRateEvent: InternalVisaRateEvent;
   marketSegment: MarketSegment;
   menuPackage: MenuPackage;
   notification: Notification;
@@ -1040,6 +1132,7 @@ export interface DB {
   tourDay: TourDay;
   tourItem: TourItem;
   tourRequest: TourRequest;
+  travelGroup: TravelGroup;
   userDepartment: UserDepartment;
   userPermission: UserPermission;
   userRole: UserRole;
