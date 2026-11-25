@@ -189,6 +189,24 @@ export const quotationsRepository = {
     return rows[0]?.snapshot ?? null;
   },
 
+  /** Lịch sử đổi trạng thái kèm lý do (mới nhất trước) — nguồn duy nhất giữ lại mọi lý do đã nhập. */
+  listStatusHistory: (db: Executor, quotationId: number) =>
+    db
+      .selectFrom('quotationStatusHistory as h')
+      .leftJoin('appUser as u', 'u.id', 'h.changedBy')
+      .select([
+        'h.id',
+        'h.fromStatus',
+        'h.toStatus',
+        'h.reason',
+        'h.changedBy',
+        sql<string | null>`concat_ws(' ', u.last_name, u.middle_name, u.first_name)`.as('changedByName'),
+        'h.changedAt',
+      ])
+      .where('h.quotationId', '=', quotationId)
+      .orderBy('h.changedAt', 'desc')
+      .execute(),
+
   // ---- Tổng hợp từ view ----
   listOptionTotals: (db: Executor, quotationId: number) =>
     db

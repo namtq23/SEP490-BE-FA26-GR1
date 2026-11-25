@@ -78,6 +78,19 @@ export const QuotationHistorySchema = z
   })
   .openapi('QuotationHistory');
 
+/** Một lần đổi trạng thái (từ bbk_travel.quotation_status_history, mới nhất trước). */
+export const QuotationStatusEventSchema = z
+  .object({
+    id: z.number().int(),
+    fromStatus: z.string().nullable(),
+    toStatus: z.string(),
+    reason: z.string().nullable(),
+    changedBy: z.number().int().nullable(),
+    changedByName: z.string().nullable(),
+    changedAt: z.string().openapi({ format: 'date-time' }),
+  })
+  .openapi('QuotationStatusEvent');
+
 export const OptionWithTotalsSchema = z
   .object({
     id: z.number().int(),
