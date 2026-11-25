@@ -26,7 +26,13 @@ export const operationsRepository = {
         'q.quotationNumber',
         'q.versionNumber',
       ])
-      .where('r.assignedTo', '=', actor)
+      .where((eb) =>
+        eb.or([
+          eb('r.assignedTo', '=', actor),
+          // Phiếu mở: mọi nhân viên Xe–Visa đều thấy để nhận việc.
+          eb.and([eb('r.assignedTo', 'is', null), eb('r.status', '=', 'SUBMITTED')]),
+        ]),
+      )
       .where('r.status', '!=', 'DRAFT')
       .orderBy('r.updatedAt', 'desc')
       .execute();
@@ -73,7 +79,12 @@ export const operationsRepository = {
               .selectFrom('groupServiceRequest as r')
               .select('r.id')
               .whereRef('r.groupId', '=', 'g.id')
-              .where('r.assignedTo', '=', actor)
+              .where((e) =>
+                e.or([
+                  e('r.assignedTo', '=', actor),
+                  e.and([e('r.assignedTo', 'is', null), e('r.status', '=', 'SUBMITTED')]),
+                ]),
+              )
               .where('r.status', '!=', 'DRAFT'),
           ),
         ]),

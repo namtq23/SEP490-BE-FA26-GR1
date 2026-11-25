@@ -45,7 +45,8 @@ export const RequestDetails = z.object({
 });
 export const RequestInput = z.object({
   kind: z.enum(['VISA', 'TRANSPORT']),
-  assignedTo: id,
+  /** null = phiếu mở cho cả bộ phận Xe–Visa, ai nhận việc trước thì phụ trách. */
+  assignedTo: id.nullable().default(null),
   details: RequestDetails,
 });
 export const ActionInput = z.discriminatedUnion('action', [

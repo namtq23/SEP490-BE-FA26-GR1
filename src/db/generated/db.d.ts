@@ -206,7 +206,7 @@ export interface GroupRequestMessage {
 }
 
 export interface GroupServiceRequest {
-  assignedTo: number;
+  assignedTo: number | null;
   customerConfirmed: Generated<boolean>;
   details: Generated<Json>;
   groupId: number;
