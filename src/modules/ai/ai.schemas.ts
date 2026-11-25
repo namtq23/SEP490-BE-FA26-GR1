@@ -51,3 +51,57 @@ export const ParseResultSchema = z
     warnings: z.array(z.string()),
   })
   .openapi('AiParseResult');
+
+// BE-AIR-07 — gợi ý chuyến giống
+export const SuggestionsBodySchema = z
+  .strictObject({
+    /** true = tính lại kể cả khi còn kết quả lưu. */
+    refresh: z.boolean().default(false),
+    limit: z.number().int().min(1).max(5).default(3),
+  })
+  .openapi('AiSuggestionsInput');
+
+export const SuggestionAcceptParamsSchema = z.object({
+  id: z.coerce.number().int().positive(),
+  tourId: z.coerce.number().int().positive(),
+});
+
+const parts = z.object({
+  area: z.number(),
+  days: z.number(),
+  stars: z.number(),
+  market: z.number(),
+  semantic: z.number(),
+});
+export const SuggestionsResultSchema = z
+  .object({
+    requestId: z.number().int(),
+    computedAt: z.string(),
+    candidates: z.array(
+      z.object({
+        tourId: z.number().int(),
+        name: z.string(),
+        kind: z.enum(['TEMPLATE', 'CONFIRMED_PROGRAM']),
+        rank: z.number().int(),
+        score: z.number(),
+        scoreParts: parts,
+        estimate: z
+          .object({
+            pricePerPerson: z.number(),
+            currency: z.string(),
+            paying: nullableInt,
+            foc: nullableInt,
+            missingPriceCount: z.number().int(),
+            withinBudget: z.boolean().nullable(),
+            budgetGap: z.number().nullable(),
+          })
+          .nullable(),
+        estimateError: z.string().nullable().optional(),
+        reason: z.string().nullable(),
+        differences: z.array(z.string()),
+        confirmedCount: z.number().int(),
+      }),
+    ),
+    excluded: z.object({ tooFewMatches: z.boolean(), note: z.string().nullable() }),
+  })
+  .openapi('AiSuggestionsResult');
