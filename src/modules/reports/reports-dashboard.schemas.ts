@@ -87,6 +87,7 @@ const ReportQuoteRowSchema = z.object({
   partnerName: z.string(),
   segmentId: id(),
   ownerId: id(),
+  ownerName: z.string(),
   status: z.enum(['draft', 'sent', 'under_review', 'confirmed', 'cancelled']),
   createdAt: z.string(),
   sentAt: z.string().nullable(),

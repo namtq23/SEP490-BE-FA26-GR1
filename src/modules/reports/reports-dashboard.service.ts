@@ -299,6 +299,7 @@ export function createReportsDashboardService(deps: { db: Executor; repo?: Repor
             partnerName: q.partnerName,
             segmentId: String(q.marketSegmentId),
             ownerId: String(q.createdBy),
+            ownerName: q.ownerName,
             status: STATUS_MAP[q.status] as 'draft' | 'sent' | 'under_review' | 'confirmed' | 'cancelled',
             createdAt: q.createdAt,
             sentAt: q.sentAt,

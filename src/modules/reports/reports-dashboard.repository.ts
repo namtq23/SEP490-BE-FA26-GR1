@@ -8,6 +8,7 @@ export interface DashboardQuotationRow {
   status: 'DRAFT' | 'READY' | 'SENT' | 'UNDER_REVIEW' | 'CONFIRMED' | 'CANCELLED';
   marketSegmentId: number;
   createdBy: number;
+  ownerName: string;
   partnerName: string;
   currencyCode: string;
   exchangeRateBaseCurrency: string;
@@ -36,13 +37,15 @@ export const reportsDashboardRepository = {
   async quotations(db: Executor, from: string): Promise<DashboardQuotationRow[]> {
     const { rows } = await sql<DashboardQuotationRow>`
       select q.id, q.quotation_number, q.version_number, q.status, q.market_segment_id,
-        q.created_by, pa.name as partner_name, q.currency_code, q.exchange_rate_base_currency,
+        q.created_by, concat_ws(' ', owner.last_name, owner.middle_name, owner.first_name) as owner_name,
+        pa.name as partner_name, q.currency_code, q.exchange_rate_base_currency,
         q.exchange_rate, q.total_amount, q.total_cost_amount,
         to_char(q.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as created_at,
         to_char(q.sent_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as sent_at,
         to_char(q.confirmed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as confirmed_at
       from quotation q
       join partner_agent pa on pa.id = q.partner_agent_id
+      join app_user owner on owner.id = q.created_by
       where q.deleted_at is null and q.status <> 'ARCHIVED'
         and (q.created_at >= ${from}::date or q.sent_at >= ${from}::date or q.confirmed_at >= ${from}::date)
     `.execute(db);
