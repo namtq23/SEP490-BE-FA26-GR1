@@ -670,6 +670,16 @@ export interface QuotationPaxTier {
   quotationId: number;
 }
 
+export interface QuotationStatusHistory {
+  changedAt: Generated<Timestamp>;
+  changedBy: number | null;
+  fromStatus: string | null;
+  id: Generated<number>;
+  quotationId: number;
+  reason: string | null;
+  toStatus: string;
+}
+
 export interface QuotationTerm {
   content: string;
   id: Generated<number>;
@@ -1173,6 +1183,7 @@ export interface DB {
   quotationOption: QuotationOption;
   quotationOptionItem: QuotationOptionItem;
   quotationPaxTier: QuotationPaxTier;
+  quotationStatusHistory: QuotationStatusHistory;
   quotationTerm: QuotationTerm;
   reference: Reference;
   referenceHistory: ReferenceHistory;
