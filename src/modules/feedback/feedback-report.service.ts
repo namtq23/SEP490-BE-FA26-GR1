@@ -31,6 +31,7 @@ export function createFeedbackReportService({ db }: { db: Executor }) {
         criteria: shown.map((c) => ({ code: c.code, name: c.nameVi })),
         ...buildFeedbackReport(rows, scores, codes),
         completedWithoutFeedback: skipped.map((q) => ({
+          groupId: q.groupId,
           quotationId: q.quotationId,
           quotationNumber: q.quotationNumber,
           tourName: q.tourName,

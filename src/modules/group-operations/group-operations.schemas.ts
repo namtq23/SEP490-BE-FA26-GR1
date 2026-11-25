@@ -2,23 +2,6 @@ import { z } from '../../docs/zod.js';
 import { EvisaProfile, emptyEvisaProfile } from './evisa-profile.schemas.js';
 const text = z.string().trim().min(1).max(2000);
 const id = z.number().int().positive();
-export const GroupFromQuoteInput = z.object({
-  name: text,
-  quotationId: id,
-  isDemo: z.boolean().default(false),
-});
-export const LinkQuoteInput = z.object({ quotationId: id });
-export const GroupInput = z
-  .object({
-    name: text,
-    tourId: id,
-    quotationId: id.nullable().default(null),
-    partnerAgentId: id,
-    startDate: z.iso.date(),
-    endDate: z.iso.date(),
-    isDemo: z.boolean().default(false),
-  })
-  .refine((v) => v.endDate >= v.startDate, 'Ngày kết thúc phải sau ngày bắt đầu');
 export const GuestProfile = EvisaProfile;
 export const GuestInput = z.object({
   fullName: text,

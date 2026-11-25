@@ -11,8 +11,6 @@ const HEADER_COLUMNS = [
   'q.versionNumber',
   'q.versionReason',
   'q.status',
-  'q.fulfilmentStage',
-  'q.completedAt',
   'q.tourId',
   't.name as tourName',
   't.code as tourCode',
@@ -44,6 +42,8 @@ const HEADER_COLUMNS = [
   'q.deletedAt',
   'applied.id as appliedVersionId',
   'applied.versionNumber as appliedVersionNumber',
+  'grp.id as groupId',
+  'grp.status as groupStatus',
 ] as const;
 
 const headerQuery = (db: Executor) =>
@@ -59,6 +59,20 @@ const headerQuery = (db: Executor) =>
         .on('applied.status', '=', 'CONFIRMED')
         .on('applied.deletedAt', 'is', null)
         .on('applied.archivedAt', 'is', null),
+    )
+    // Đoàn của cả mã báo giá (mọi phiên bản): ưu tiên đoàn còn hiệu lực, rồi đoàn mới nhất.
+    .leftJoin(
+      (eb) =>
+        eb
+          .selectFrom('travelGroup as g')
+          .innerJoin('quotation as gq', 'gq.id', 'g.quotationId')
+          .distinctOn('gq.quotationNumber')
+          .select(['g.id', 'g.status', 'gq.quotationNumber'])
+          .orderBy('gq.quotationNumber')
+          .orderBy(sql`g.status = 'CANCELLED'`)
+          .orderBy('g.id', 'desc')
+          .as('grp'),
+      (j) => j.onRef('grp.quotationNumber', '=', 'q.quotationNumber'),
     );
 
 export type QuotationRow = Awaited<ReturnType<typeof quotationsRepository.findById>>;
@@ -103,6 +117,21 @@ export const quotationsRepository = {
     if (hasKeys(values)) await db.updateTable('quotation').set(values).where('id', '=', id).execute();
   },
 
+  /** Đoàn còn hiệu lực (chưa huỷ) của mã báo giá; từ "Đang chạy" trở đi thì báo giá bị khoá. */
+  activeGroupInFamily: (db: Executor, quotationNumber: string) =>
+    db
+      .selectFrom('travelGroup as g')
+      .innerJoin('quotation as q', 'q.id', 'g.quotationId')
+      .select(['g.id', 'g.status'])
+      .where('q.quotationNumber', '=', quotationNumber)
+      .where('g.status', '!=', 'CANCELLED')
+      .executeTakeFirst(),
+
+  /** Chọn bản áp dụng: đoàn đang "Chuẩn bị" chuyển sang gắn bản này (kiểm tra khoá trong DB). */
+  async attachGroup(db: Executor, id: number) {
+    await sql`select bbk_travel.attach_travel_group(${id}, false)`.execute(db);
+  },
+
   async nextVersionNumber(db: Executor, quotationNumber: string): Promise<number> {
     const row = await db
       .selectFrom('quotation')
@@ -123,10 +152,6 @@ export const quotationsRepository = {
   },
   async cancel(db: Executor, id: number, reason: string) {
     await sql`select bbk_travel.cancel_quotation(${id}, ${reason})`.execute(db);
-  },
-  /** UC-D01: đổi bước vận hành sau xác nhận. Kiểm tra thứ tự/lý do nằm trong DB function. */
-  async setFulfilmentStage(db: Executor, id: number, to: string, reason: string | null, actorId: number) {
-    await sql`select bbk_travel.set_quotation_fulfilment_stage(${id}, ${to}, ${reason}, ${actorId})`.execute(db);
   },
 
   async generateCostEstimate(

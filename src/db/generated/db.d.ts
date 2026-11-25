@@ -217,6 +217,19 @@ export interface GroupServiceRequest {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface GroupStatusHistory {
+  /**
+   * NULL = hệ thống tự chuyển theo ngày
+   */
+  actorId: number | null;
+  createdAt: Generated<Timestamp>;
+  fromStatus: string | null;
+  groupId: number;
+  id: Generated<number>;
+  reason: string | null;
+  toStatus: string;
+}
+
 export interface Hotel {
   address: string | null;
   equivalentTier: string | null;
@@ -463,7 +476,6 @@ export interface Quotation {
   archivedAt: Timestamp | null;
   cancelledAt: Timestamp | null;
   cancelReason: string | null;
-  completedAt: Timestamp | null;
   confirmedAt: Timestamp | null;
   createdAt: Generated<Timestamp>;
   createdBy: number;
@@ -477,10 +489,6 @@ export interface Quotation {
   exchangeRateBaseCurrency: string;
   exportSnapshot: Json | null;
   focGuestCount: Generated<number>;
-  /**
-   * UC-D01: bước vận hành sau xác nhận. NULL khi status khác CONFIRMED hoặc chưa xác nhận.
-   */
-  fulfilmentStage: string | null;
   id: Generated<number>;
   isNoShopping: Generated<boolean>;
   marketSegmentId: number;
@@ -538,6 +546,10 @@ export interface QuotationEmailLog {
 export interface QuotationFeedback {
   bestComment: string | null;
   contactConsent: boolean | null;
+  /**
+   * Đoàn nhận feedback; quotation_id giữ lại để truy vết báo giá của đoàn.
+   */
+  groupId: number;
   id: Generated<number>;
   importedAt: Generated<Timestamp>;
   importedBy: number;
@@ -652,16 +664,6 @@ export interface QuotationPaxTier {
   maxPayingGuests: number;
   minPayingGuests: number;
   quotationId: number;
-}
-
-export interface QuotationStageHistory {
-  actorId: number;
-  createdAt: Generated<Timestamp>;
-  fromStage: string | null;
-  id: Generated<number>;
-  quotationId: number;
-  reason: string | null;
-  toStage: string;
 }
 
 export interface QuotationTerm {
@@ -918,6 +920,9 @@ export interface TourRequest {
 }
 
 export interface TravelGroup {
+  cancelledAt: Timestamp | null;
+  cancelReason: string | null;
+  completedAt: Timestamp | null;
   createdAt: Generated<Timestamp>;
   endDate: string;
   id: Generated<number>;
@@ -927,6 +932,10 @@ export interface TravelGroup {
   quotationId: number | null;
   sellerId: number;
   startDate: string;
+  /**
+   * Vòng đời vận hành đoàn. Chỉ đổi qua set_travel_group_status() / sync_travel_group_status().
+   */
+  status: Generated<string>;
   tourId: number;
 }
 
@@ -1130,6 +1139,7 @@ export interface DB {
   groupIntakeDocument: GroupIntakeDocument;
   groupRequestMessage: GroupRequestMessage;
   groupServiceRequest: GroupServiceRequest;
+  groupStatusHistory: GroupStatusHistory;
   hotel: Hotel;
   internalVisaRate: InternalVisaRate;
   internalVisaRateEvent: InternalVisaRateEvent;
@@ -1159,7 +1169,6 @@ export interface DB {
   quotationOption: QuotationOption;
   quotationOptionItem: QuotationOptionItem;
   quotationPaxTier: QuotationPaxTier;
-  quotationStageHistory: QuotationStageHistory;
   quotationTerm: QuotationTerm;
   reference: Reference;
   referenceHistory: ReferenceHistory;

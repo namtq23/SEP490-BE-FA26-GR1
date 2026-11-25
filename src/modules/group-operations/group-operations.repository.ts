@@ -1,11 +1,6 @@
 import { sql } from 'kysely';
 import type { Insertable, Updateable } from 'kysely';
-import type {
-  TravelGroup,
-  GroupGuest,
-  InternalVisaRate,
-  GroupServiceRequest,
-} from '../../db/generated/db.js';
+import type { GroupGuest, InternalVisaRate, GroupServiceRequest } from '../../db/generated/db.js';
 import type { Executor } from '../../db/database.js';
 export const operationsRepository = {
   isSeller: (db: Executor, actor: number) =>
@@ -35,42 +30,6 @@ export const operationsRepository = {
       .where('r.status', '!=', 'DRAFT')
       .orderBy('r.updatedAt', 'desc')
       .execute();
-  },
-  linkQuote: (
-    db: Executor,
-    id: number,
-    q: { id: number; tourId: number; startDate: string; endDate: string },
-  ) =>
-    db
-      .updateTable('travelGroup')
-      .set({ quotationId: q.id, tourId: q.tourId, startDate: q.startDate, endDate: q.endDate })
-      .where('id', '=', id)
-      .execute(),
-  async options(db: Executor, actor: number) {
-    return {
-      tours: await db
-        .selectFrom('tour')
-        .select(['id', 'name'])
-        .where('createdBy', '=', actor)
-        .where('status', '!=', 'ARCHIVED')
-        .execute(),
-      partners: await db.selectFrom('partnerAgent').select(['id', 'name']).execute(),
-      quotations: await db
-        .selectFrom('quotation')
-        .select([
-          'id',
-          'quotationNumber',
-          'versionNumber',
-          'tourId',
-          'partnerAgentId',
-          'startDate',
-          'endDate',
-        ])
-        .where('createdBy', '=', actor)
-        .where('status', '=', 'CONFIRMED')
-        .where('deletedAt', 'is', null)
-        .execute(),
-    };
   },
   staff: (db: Executor) =>
     db
@@ -153,12 +112,8 @@ export const operationsRepository = {
       .execute(),
   rate: (db: Executor, id: number) =>
     db.selectFrom('internalVisaRate').selectAll().where('id', '=', id).executeTakeFirst(),
-  tour: (db: Executor, id: number) =>
-    db.selectFrom('tour').selectAll().where('id', '=', id).executeTakeFirst(),
   quote: (db: Executor, id: number) =>
     db.selectFrom('quotation').selectAll().where('id', '=', id).executeTakeFirst(),
-  insertGroup: (db: Executor, input: Insertable<TravelGroup>) =>
-    db.insertInto('travelGroup').values(input).returning('id').executeTakeFirstOrThrow(),
   insertGuest: (db: Executor, input: Insertable<GroupGuest>) =>
     db.insertInto('groupGuest').values(input).returning('id').executeTakeFirstOrThrow(),
   insertRate: (db: Executor, input: Insertable<InternalVisaRate>) =>

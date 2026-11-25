@@ -122,20 +122,11 @@ export const quotationsModule: AppModule = {
       defineRoute({
         method: 'post',
         path: '/quotations/:id/cancel',
-        summary: 'Huỷ báo giá đã gửi (cancel_quotation)',
+        summary: 'Huỷ báo giá đã gửi, chưa xác nhận (cancel_quotation). Đã xác nhận thì huỷ đoàn.',
         permissions: canWrite,
         request: { ...byId, body: S.CancelQuotationBodySchema },
         response: detail,
         handler: c.cancel,
-      }),
-      defineRoute({
-        method: 'post',
-        path: '/quotations/:id/stage',
-        summary: 'UC-D01: đổi bước vận hành sau xác nhận (Chuẩn bị đoàn/Đang chạy/Chờ feedback/Hoàn tất)',
-        permissions: canWrite,
-        request: { ...byId, body: S.AdvanceStageBodySchema },
-        response: detail,
-        handler: c.advanceStage,
       }),
       defineRoute({
         method: 'get',

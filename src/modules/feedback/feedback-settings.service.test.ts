@@ -66,7 +66,9 @@ describe('feedback-settings.service (UC-D04)', () => {
   it('keeps at least one active criterion', async () => {
     vi.mocked(repo.findCriterion).mockResolvedValueOnce(row(1, 'GUIDE'));
     vi.mocked(repo.listCriteria).mockResolvedValueOnce([row(1, 'GUIDE')]);
-    await expect(setup().s.updateCriterion(5, 1, { isActive: false })).rejects.toBeInstanceOf(BusinessRuleError);
+    await expect(setup().s.updateCriterion(5, 1, { isActive: false })).rejects.toBeInstanceOf(
+      BusinessRuleError,
+    );
   });
 
   it('is 404 when updating an unknown criterion', async () => {
@@ -83,12 +85,18 @@ describe('feedback-settings.service (UC-D04)', () => {
   });
 
   it('builds a per-tour link by replacing MATOUR, URL-encoded', () => {
-    const form = { formUrl: 'https://forms.gle/x', prefillUrl: 'https://f/viewform?entry.1=MATOUR&usp=pp_url' };
+    const form = {
+      formUrl: 'https://forms.gle/x',
+      prefillUrl: 'https://f/viewform?entry.1=MATOUR&usp=pp_url',
+    };
     expect(resolveFormUrl(form, 'BG 2026/01')).toEqual({
       url: 'https://f/viewform?entry.1=BG%202026%2F01&usp=pp_url',
       prefilled: true,
     });
-    expect(resolveFormUrl({ ...form, prefillUrl: null }, 'BG-1')).toEqual({ url: 'https://forms.gle/x', prefilled: false });
+    expect(resolveFormUrl({ ...form, prefillUrl: null }, 'BG-1')).toEqual({
+      url: 'https://forms.gle/x',
+      prefilled: false,
+    });
   });
 
   it('returns the links of a quotation, keyed by its quotation number', async () => {
@@ -96,8 +104,9 @@ describe('feedback-settings.service (UC-D04)', () => {
       id: 35,
       quotationNumber: 'KB-1',
       status: 'CONFIRMED',
-      fulfilmentStage: 'AWAITING_FEEDBACK',
       createdBy: 2,
+      groupId: 4,
+      groupStatus: 'AWAITING_FEEDBACK',
     });
     vi.mocked(repo.listForms).mockResolvedValueOnce([
       { source: 'WENJUANXING', formUrl: 'https://wj.cn/a', prefillUrl: null, updatedAt: new Date() },

@@ -13,6 +13,7 @@ import type {
   FeedbackSummaryDto,
 } from './feedback.schemas.js';
 import { feedbackRepository as repo } from './feedback.repository.js';
+import { groupStatusRepository } from '../group-operations/group-status.repository.js';
 
 export interface FeedbackServiceDeps {
   db: Executor;
@@ -25,20 +26,21 @@ type AnalyzedRow = ParsedFeedbackRow & { finalStatus: PreviewStatus };
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
- * Chỉ người tạo báo giá được nhập feedback, và chỉ ở bước "Chờ feedback" của chuỗi vận hành (UC-D01):
- * tour đã chạy xong, chưa "Hoàn tất" (hoàn tất thì báo giá bị khoá).
+ * Feedback gắn với đoàn của báo giá. Chỉ Seller phụ trách (người tạo báo giá) được nhập, và chỉ khi
+ * đoàn ở trạng thái "Chờ feedback": tour đã chạy xong, chưa "Hoàn tất"/"Huỷ".
  */
 async function loadForWrite(db: Executor, actorId: number, quotationId: number) {
+  await groupStatusRepository.sync(db);
   const q = await repo.findQuotation(db, quotationId);
   if (!q) throw new NotFoundError('báo giá', quotationId);
-  if (q.createdBy !== actorId) throw new ForbiddenError('Chỉ người tạo báo giá được nhập feedback.');
-  if (q.status !== 'CONFIRMED' || q.fulfilmentStage !== 'AWAITING_FEEDBACK')
-    throw new BusinessRuleError('Chỉ nhập feedback khi báo giá ở bước “Chờ feedback”.');
-  return q;
+  if (q.createdBy !== actorId) throw new ForbiddenError('Chỉ Seller phụ trách đoàn được nhập feedback.');
+  if (q.groupId === null || q.groupStatus !== 'AWAITING_FEEDBACK')
+    throw new BusinessRuleError('Chỉ nhập feedback khi đoàn ở trạng thái “Chờ feedback”.');
+  return { ...q, groupId: q.groupId };
 }
 
 /** Đọc file, nhận cột theo mã, rồi đánh dấu dòng trùng (đã có trong DB hoặc lặp lại trong chính file). */
-async function analyze(db: Executor, quotationId: number, quotationNumber: string, body: FeedbackPreviewBody) {
+async function analyze(db: Executor, groupId: number, quotationNumber: string, body: FeedbackPreviewBody) {
   const criteria = (await feedbackSettingsRepository.listCriteria(db)).map(toCriterionDef);
   const mapped = mapFeedbackRows(parseCsv(body.csvText), body.source, quotationNumber, criteria);
   if ('error' in mapped) throw new BusinessRuleError(mapped.error);
@@ -46,7 +48,7 @@ async function analyze(db: Executor, quotationId: number, quotationNumber: strin
   const candidates = mapped.rows.filter((r) => r.status === 'ok' || r.status === 'no_tour_code');
   const existing = await repo.existingHashes(
     db,
-    quotationId,
+    groupId,
     candidates.map((r) => r.responseHash),
   );
   const seen = new Set<string>();
@@ -77,14 +79,23 @@ export function createFeedbackService({ db, runInTx }: FeedbackServiceDeps) {
       });
       return [
         ...FEEDBACK_FIELDS.slice(0, 3).map(field),
-        ...criteria.map((c) => ({ code: c.code, kind: 'rating' as const, label: c.label, title: questionTitle(c) })),
+        ...criteria.map((c) => ({
+          code: c.code,
+          kind: 'rating' as const,
+          label: c.label,
+          title: questionTitle(c),
+        })),
         ...FEEDBACK_FIELDS.slice(3).map(field),
       ];
     },
 
-    async preview(actorId: number, quotationId: number, body: FeedbackPreviewBody): Promise<FeedbackPreviewDto> {
+    async preview(
+      actorId: number,
+      quotationId: number,
+      body: FeedbackPreviewBody,
+    ): Promise<FeedbackPreviewDto> {
       const q = await loadForWrite(db, actorId, quotationId);
-      const { rows, missingCriteria } = await analyze(db, q.id, q.quotationNumber, body);
+      const { rows, missingCriteria } = await analyze(db, q.groupId, q.quotationNumber, body);
       const count = (s: PreviewStatus) => rows.filter((r) => r.finalStatus === s).length;
       return {
         rows: rows.map((r) => ({
@@ -113,7 +124,7 @@ export function createFeedbackService({ db, runInTx }: FeedbackServiceDeps) {
     import: (actorId: number, quotationId: number, body: FeedbackImportBody) =>
       runInTx(actorId, async (trx) => {
         const q = await loadForWrite(trx, actorId, quotationId);
-        const { rows } = await analyze(trx, q.id, q.quotationNumber, body);
+        const { rows } = await analyze(trx, q.groupId, q.quotationNumber, body);
         const assign = new Set(body.assignRowNumbers);
         const toInsert = rows.filter(
           (r) => r.finalStatus === 'ok' || (r.finalStatus === 'no_tour_code' && assign.has(r.rowNumber)),
@@ -123,6 +134,7 @@ export function createFeedbackService({ db, runInTx }: FeedbackServiceDeps) {
         for (const r of toInsert) {
           const inserted = await repo.insertFeedback(trx, {
             quotationId: q.id,
+            groupId: q.groupId,
             source: body.source,
             submittedAtText: r.submittedAtText,
             respondentName: r.respondentName,
@@ -151,7 +163,7 @@ export function createFeedbackService({ db, runInTx }: FeedbackServiceDeps) {
     async summary(quotationId: number): Promise<FeedbackSummaryDto> {
       const q = await repo.findQuotation(db, quotationId);
       if (!q) throw new NotFoundError('báo giá', quotationId);
-      const list = await repo.list(db, quotationId);
+      const list = q.groupId === null ? [] : await repo.list(db, q.groupId);
       const scores = await repo.scores(
         db,
         list.map((f) => f.id),
@@ -181,7 +193,9 @@ export function createFeedbackService({ db, runInTx }: FeedbackServiceDeps) {
       return {
         count: list.length,
         averages,
-        averageRecommend: recommends.length ? round2(recommends.reduce((a, b) => a + b, 0) / recommends.length) : null,
+        averageRecommend: recommends.length
+          ? round2(recommends.reduce((a, b) => a + b, 0) / recommends.length)
+          : null,
         responses: list.map((f) => ({
           id: f.id,
           source: f.source as 'GOOGLE_FORM' | 'WENJUANXING',
