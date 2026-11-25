@@ -15,6 +15,8 @@ import { createGroupGuestsService } from './group-guests.service.js';
 import { snapshotTransport, transportOptions } from './group-transport.service.js';
 import { evisaMissingFields, validateEvisaDocuments } from './evisa-profile.service.js';
 import { EvisaProfile } from './evisa-profile.schemas.js';
+import { groupStatusRepository as statusRepo } from './group-status.repository.js';
+import type { GroupStatusInput } from './group-status.schemas.js';
 
 export function createOperationsService(db: Executor, tx: TxRunner) {
   const guestsService = createGroupGuestsService(tx);
@@ -36,6 +38,7 @@ export function createOperationsService(db: Executor, tx: TxRunner) {
     return { group, seller, all };
   }
   async function get(actor: number, id: number, ex = db) {
+    await statusRepo.sync(ex);
     const { group, seller, all } = await access(ex, actor, id);
     const requests = seller ? all : all.filter((v) => v.assignedTo === actor && v.status !== 'DRAFT');
     const guests = seller || requests.some((v) => v.kind === 'VISA') ? await r.guests(ex, id) : [];
@@ -48,7 +51,14 @@ export function createOperationsService(db: Executor, tx: TxRunner) {
         ex,
         requests.map((v) => v.id),
       ),
+      hasFeedback: await statusRepo.hasFeedback(ex, id),
+      statusHistory: await statusRepo.history(ex, id),
     };
+  }
+  /** Đoàn đã Hoàn tất / Huỷ chỉ còn xem: không mở phiếu mới hay đổi phiếu (vẫn cho trao đổi). */
+  function assertOpen(group: { status: string }) {
+    if (group.status === 'DONE' || group.status === 'CANCELLED')
+      throw new BusinessRuleError('Đoàn đã hoàn tất hoặc đã huỷ, chỉ còn xem');
   }
   async function snapshot(
     ex: Executor,
@@ -98,13 +108,10 @@ export function createOperationsService(db: Executor, tx: TxRunner) {
       await guestsService.remove(actor, id, guestId);
       return get(actor, id);
     },
-    options: async (actor: number) => {
-      await role(db, actor, 'seller');
-      return r.options(db, actor);
-    },
     list: async (actor: number) => {
       const scope = await role(db, actor);
-      const rows = await r.groups(db, actor);
+      await statusRepo.sync(db);
+      const rows = (await r.groups(db, actor)).map((g) => ({ ...g, guestCount: Number(g.guestCount ?? 0) }));
       return scope.seller ? rows.filter((g) => g.sellerId === actor) : rows;
     },
     queue: async (actor: number) => {
@@ -119,70 +126,14 @@ export function createOperationsService(db: Executor, tx: TxRunner) {
       await role(db, actor);
       return r.rates(db);
     },
-    fromQuote: (actor: number, input: z.infer<typeof S.GroupFromQuoteInput>) =>
-      tx(actor, async (ex) => {
-        await role(ex, actor, 'seller');
-        const q = await r.quote(ex, input.quotationId);
-        if (!q || q.createdBy !== actor || q.status !== 'CONFIRMED' || q.deletedAt || q.archivedAt)
-          throw new BusinessRuleError('Chọn báo giá đã chốt của bạn');
-        const group = await r.insertGroup(ex, {
-          name: input.isDemo && !input.name.includes('[MẪU DEMO]') ? '[MẪU DEMO] ' + input.name : input.name,
-          quotationId: q.id,
-          tourId: q.tourId,
-          partnerAgentId: q.partnerAgentId,
-          sellerId: actor,
-          startDate: q.startDate,
-          endDate: q.endDate,
-          isDemo: input.isDemo,
-        });
-        return get(actor, group.id, ex);
-      }),
-    linkQuote: (actor: number, id: number, input: z.infer<typeof S.LinkQuoteInput>) =>
+    get,
+    /** Seller phụ trách đổi trạng thái đoàn; thứ tự, lý do và lịch sử kiểm tra trong set_travel_group_status(). */
+    setStatus: (actor: number, id: number, input: GroupStatusInput) =>
       tx(actor, async (ex) => {
         const a = await access(ex, actor, id, true);
-        if (!a.seller) throw new ForbiddenError();
-        if (a.group.quotationId) throw new ConflictError('Đoàn đã liên kết báo giá, không thay đổi âm thầm');
-        const q = await r.quote(ex, input.quotationId);
-        if (
-          !q ||
-          q.createdBy !== actor ||
-          q.partnerAgentId !== a.group.partnerAgentId ||
-          q.status !== 'CONFIRMED' ||
-          q.deletedAt ||
-          q.archivedAt
-        )
-          throw new BusinessRuleError('Chọn báo giá đã chốt đúng seller và partner');
-        await r.linkQuote(ex, id, q);
+        if (!a.seller) throw new ForbiddenError('Chỉ Seller phụ trách đoàn được đổi trạng thái đoàn');
+        await statusRepo.set(ex, id, input.to, input.reason?.trim() || null, actor);
         return get(actor, id, ex);
-      }),
-    get,
-    create: (actor: number, input: z.infer<typeof S.GroupInput>) =>
-      tx(actor, async (ex) => {
-        await role(ex, actor, 'seller');
-        const tour = await r.tour(ex, input.tourId);
-        if (!tour || tour.status === 'ARCHIVED' || tour.createdBy !== actor)
-          throw new ForbiddenError('Chọn tour thuộc seller đang đăng nhập');
-        if (input.quotationId) {
-          const q = await r.quote(ex, input.quotationId);
-          if (
-            !q ||
-            q.createdBy !== actor ||
-            q.partnerAgentId !== input.partnerAgentId ||
-            q.tourId !== input.tourId ||
-            q.status !== 'CONFIRMED'
-          )
-            throw new BusinessRuleError('Báo giá phải đã chốt, cùng tour và đối tác');
-        }
-        if (!input.quotationId && !input.isDemo)
-          throw new BusinessRuleError(
-            'Đoàn thật cần báo giá đã xác nhận; đoàn demo được phép không liên kết báo giá',
-          );
-        const row = await r.insertGroup(ex, {
-          ...input,
-          name: input.isDemo && !input.name.includes('[MẪU DEMO]') ? '[MẪU DEMO] ' + input.name : input.name,
-          sellerId: actor,
-        });
-        return get(actor, row.id, ex);
       }),
     addGuest: async (actor: number, id: number, input: z.infer<typeof S.GuestInput>) => {
       await guestsService.add(actor, id, input);
@@ -194,6 +145,7 @@ export function createOperationsService(db: Executor, tx: TxRunner) {
       tx(actor, async (ex) => {
         const a = await access(ex, actor, id, true);
         if (!a.seller) throw new ForbiddenError();
+        assertOpen(a.group);
         if (input.kind !== 'VISA') throw new BusinessRuleError('Đã ngừng tạo phiếu xe trong đoàn');
         if (a.all.some((v) => v.kind === input.kind)) throw new ConflictError('Đoàn đã có phiếu loại này');
         if (!(await r.staff(ex)).some((v) => v.id === input.assignedTo))
@@ -221,6 +173,7 @@ export function createOperationsService(db: Executor, tx: TxRunner) {
           await r.message(ex, id, actor, input.body);
           return get(actor, req.groupId, ex);
         }
+        assertOpen(a.group);
         if (req.revision !== input.revision)
           throw new ConflictError('Phiếu đã thay đổi, tải lại trước khi thao tác');
         if (['COMPLETED', 'CANCELLED'].includes(req.status)) throw new BusinessRuleError('Phiếu đã đóng');

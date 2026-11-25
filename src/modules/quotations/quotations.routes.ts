@@ -22,6 +22,10 @@ import { createQuotationsController } from './quotations.controller.js';
 import { quotationsRepository } from './quotations.repository.js';
 import * as S from './quotations.schemas.js';
 import { createQuotationsService } from './quotations.service.js';
+import { guardQuotationVisibility } from './quotation-access.js';
+import { quotationCollaboratorsRepository } from './quotation-collaborators.repository.js';
+import { quotationCollaboratorRoutes } from './quotation-collaborators.routes.js';
+import { createQuotationCollaboratorsService } from './quotation-collaborators.service.js';
 
 const canRead = [Permission.QuotationView, Permission.QuotationManage];
 const canWrite = [Permission.QuotationManage];
@@ -43,7 +47,12 @@ export const quotationsModule: AppModule = {
       createQuotationsService({ ...base, versioning: quotationVersioningRepository }),
       createQuotationItemsService({ ...base, prices: pricesRepository }),
     );
-    return [
+    const collaborators = createQuotationCollaboratorsService({
+      ...base,
+      collaborators: quotationCollaboratorsRepository,
+    });
+    return guardQuotationVisibility(ctx.db, [
+      ...quotationCollaboratorRoutes(collaborators),
       defineRoute({
         method: 'get',
         path: '/quotations',
@@ -131,20 +140,11 @@ export const quotationsModule: AppModule = {
       defineRoute({
         method: 'post',
         path: '/quotations/:id/cancel',
-        summary: 'Huỷ báo giá đã gửi (cancel_quotation)',
+        summary: 'Huỷ báo giá đã gửi, chưa xác nhận (cancel_quotation). Đã xác nhận thì huỷ đoàn.',
         permissions: canWrite,
         request: { ...byId, body: S.CancelQuotationBodySchema },
         response: detail,
         handler: c.cancel,
-      }),
-      defineRoute({
-        method: 'post',
-        path: '/quotations/:id/stage',
-        summary: 'UC-D01: đổi bước vận hành sau xác nhận (Chuẩn bị đoàn/Đang chạy/Chờ feedback/Hoàn tất)',
-        permissions: canWrite,
-        request: { ...byId, body: S.AdvanceStageBodySchema },
-        response: detail,
-        handler: c.advanceStage,
       }),
       defineRoute({
         method: 'get',
@@ -209,6 +209,6 @@ export const quotationsModule: AppModule = {
         response: { status: 200, schema: S.SnapshotResponseSchema },
         handler: c.snapshot,
       }),
-    ];
+    ]);
   },
 };

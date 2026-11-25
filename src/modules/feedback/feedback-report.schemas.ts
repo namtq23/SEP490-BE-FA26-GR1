@@ -52,9 +52,10 @@ export const FeedbackReportSchema = z
       }),
     ),
     byMonth: z.array(z.object({ ...ScoreFields, month: z.string(), quotations: z.number().int() })),
-    /** Báo giá đã hoàn tất mà không có feedback, kèm lý do bỏ qua (UC-D07). */
+    /** Đoàn đã hoàn tất mà không có feedback, kèm lý do bỏ qua (UC-D07). */
     completedWithoutFeedback: z.array(
       z.object({
+        groupId: z.number().int(),
         quotationId: z.number().int(),
         quotationNumber: z.string(),
         tourName: z.string(),

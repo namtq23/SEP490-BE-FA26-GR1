@@ -22,7 +22,11 @@ export const notificationsRepository = {
   /** Chèn các thông báo mới quét được; bỏ qua bản đã có (UNIQUE recipient_id, dedupe_key). */
   async insertScanned(db: Executor, rows: NewNotification[]) {
     if (rows.length === 0) return;
-    await db.insertInto('notification').values(rows).onConflict((oc) => oc.doNothing()).execute();
+    await db
+      .insertInto('notification')
+      .values(rows)
+      .onConflict((oc) => oc.doNothing())
+      .execute();
   },
 
   list: (db: Executor, recipientId: number, p: PageRequest) =>
@@ -125,30 +129,40 @@ export const notificationsRepository = {
 
   // ---- UC-D08: nhắc việc ----
 
-  /** Báo giá đang vận hành của Sale, tour kết thúc từ 3 ngày trước trở về trước, chưa có phản hồi nào. */
-  endedWithoutFeedback: (db: Executor, createdBy: number) =>
+  /** Đoàn đang chạy / chờ feedback của Sale, tour kết thúc từ 3 ngày trước trở về trước, chưa có phản hồi nào. */
+  endedWithoutFeedback: (db: Executor, sellerId: number) =>
     db
-      .selectFrom('quotation as q')
-      .select(['q.id', 'q.quotationNumber', 'q.versionNumber', 'q.endDate'])
-      .where('q.createdBy', '=', createdBy)
-      .where('q.status', '=', 'CONFIRMED')
-      .where('q.fulfilmentStage', 'in', ['RUNNING', 'AWAITING_FEEDBACK'])
+      .selectFrom('travelGroup as g')
+      .innerJoin('quotation as q', 'q.id', 'g.quotationId')
+      .select([
+        'g.id as groupId',
+        'g.name as groupName',
+        'q.id',
+        'q.quotationNumber',
+        'q.versionNumber',
+        'g.endDate',
+      ])
+      .where('g.sellerId', '=', sellerId)
+      .where('g.status', 'in', ['RUNNING', 'AWAITING_FEEDBACK'])
       .where('q.deletedAt', 'is', null)
-      .where(sql<boolean>`q.end_date <= current_date - ${FEEDBACK_GRACE_DAYS}::int`)
+      .where(sql<boolean>`g.end_date <= current_date - ${FEEDBACK_GRACE_DAYS}::int`)
       .where((eb) =>
-        eb.not(eb.exists(eb.selectFrom('quotationFeedback as f').select('f.id').whereRef('f.quotationId', '=', 'q.id'))),
+        eb.not(
+          eb.exists(
+            eb.selectFrom('quotationFeedback as f').select('f.id').whereRef('f.groupId', '=', 'g.id'),
+          ),
+        ),
       )
       .execute(),
 
   /**
    * Đoàn có yêu cầu visa giao cho nhân viên này (chưa xong/huỷ), khởi hành trong VISA_LEAD_DAYS ngày tới,
-   * còn khách cần visa mà chưa có kết quả (MISSING/READY/PROCESSING). Bỏ đoàn có báo giá đã huỷ.
+   * còn khách cần visa mà chưa có kết quả (MISSING/READY/PROCESSING). Bỏ đoàn đã huỷ / hoàn tất.
    */
   groupsWithPendingVisa: (db: Executor, assignedTo: number) =>
     db
       .selectFrom('groupServiceRequest as r')
       .innerJoin('travelGroup as g', 'g.id', 'r.groupId')
-      .leftJoin('quotation as q', 'q.id', 'g.quotationId')
       .innerJoin('groupGuest as gg', 'gg.groupId', 'g.id')
       .select((eb) => [
         'g.id as groupId',
@@ -160,8 +174,10 @@ export const notificationsRepository = {
       .where('r.kind', '=', 'VISA')
       .where('r.assignedTo', '=', assignedTo)
       .where('r.status', 'not in', ['COMPLETED', 'CANCELLED'])
-      .where((eb) => eb.or([eb('q.id', 'is', null), eb('q.status', '!=', 'CANCELLED')]))
-      .where(sql<boolean>`g.start_date >= current_date and g.start_date <= current_date + ${VISA_LEAD_DAYS}::int`)
+      .where('g.status', 'not in', ['CANCELLED', 'DONE'])
+      .where(
+        sql<boolean>`g.start_date >= current_date and g.start_date <= current_date + ${VISA_LEAD_DAYS}::int`,
+      )
       .where('gg.needsVisa', '=', true)
       .where('gg.visaStatus', 'in', PENDING_VISA_STATUSES)
       .groupBy(['g.id', 'g.name', 'g.startDate', 'r.id'])

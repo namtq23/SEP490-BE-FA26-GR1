@@ -300,7 +300,7 @@ describe('E2E: price repository → quotation lifecycle', () => {
     const cancel = await asSale(api().post(`/api/v1/quotations/${s.quotationId}/cancel`))
       .send({ reason: 'test' })
       .expect(422);
-    expect(cancel.body.message).toMatch(/Chuyển trạng thái không hợp lệ/);
+    expect(cancel.body.message).toMatch(/huỷ đoàn của báo giá này/);
   });
 
   it('creates version 2 with copied items, then options + cost estimate lock it', async () => {

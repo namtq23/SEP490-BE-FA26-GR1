@@ -4,6 +4,7 @@ import { z } from '../../docs/zod.js';
 import { defineRoute } from '../../shared/http/route.js';
 import { Permission as P } from '../../shared/permissions.js';
 import * as S from './group-operations.schemas.js';
+import { GroupStatusBody } from './group-status.schemas.js';
 import { createOperationsService } from './group-operations.service.js';
 import { internalVisaRatesRoutes } from './internal-visa-rates.routes.js';
 import { groupIntakeRoutes } from './group-intake.routes.js';
@@ -33,38 +34,12 @@ export function groupOperationsRoutes(ctx: AppContext) {
       handler: ({ user, params }) => s.removeGuest(user.id, params.id, params.guestId),
     }),
     defineRoute({
-      method: 'post',
-      path: '/customer-groups',
-      summary: 'Seller tạo đoàn khách từ báo giá đã chốt của mình',
-      permissions: [P.QuotationManage],
-      request: { body: S.GroupFromQuoteInput },
-      response,
-      handler: ({ user, body }) => s.fromQuote(user.id, body),
-    }),
-    defineRoute({
       method: 'get',
       path: '/visa-transport/requests',
       summary: 'Xe–Visa: hàng đợi các phiếu được giao',
       permissions: [P.PriceManage, P.PriceView],
       response,
       handler: ({ user }) => s.queue(user.id),
-    }),
-    defineRoute({
-      method: 'post',
-      path: '/group-operations/:id/quotation',
-      summary: 'Liên kết báo giá đã chốt cho đoàn chưa có báo giá',
-      permissions: [P.QuotationManage],
-      request: { params: IdParamSchema, body: S.LinkQuoteInput },
-      response,
-      handler: ({ user, params, body }) => s.linkQuote(user.id, params.id, body),
-    }),
-    defineRoute({
-      method: 'get',
-      path: '/group-operations/options',
-      summary: 'Tour, partner và báo giá đã chốt để lập đoàn',
-      permissions: [P.QuotationManage],
-      response,
-      handler: ({ user }) => s.options(user.id),
     }),
     defineRoute({
       method: 'get',
@@ -100,15 +75,6 @@ export function groupOperationsRoutes(ctx: AppContext) {
       handler: ({ user, body }) => s.rate(user.id, body),
     }),
     defineRoute({
-      method: 'post',
-      path: '/group-operations',
-      summary: 'Tạo hồ sơ đoàn gắn tour và báo giá đã chốt',
-      permissions: [P.QuotationManage],
-      request: { body: S.GroupInput },
-      response,
-      handler: ({ user, body }) => s.create(user.id, body),
-    }),
-    defineRoute({
       method: 'get',
       path: '/group-operations/:id',
       summary: 'Chi tiết đoàn theo quyền seller/người được giao',
@@ -116,6 +82,15 @@ export function groupOperationsRoutes(ctx: AppContext) {
       request: { params: IdParamSchema },
       response,
       handler: ({ user, params }) => s.get(user.id, params.id),
+    }),
+    defineRoute({
+      method: 'post',
+      path: '/group-operations/:id/status',
+      summary: 'Seller đổi trạng thái đoàn (Đang chạy / Chờ feedback / Hoàn tất / Huỷ / mở lại)',
+      permissions: [P.QuotationManage],
+      request: { params: IdParamSchema, body: GroupStatusBody },
+      response,
+      handler: ({ user, params, body }) => s.setStatus(user.id, params.id, body),
     }),
     defineRoute({
       method: 'post',

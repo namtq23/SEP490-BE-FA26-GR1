@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeDb, fakeTxRunner } from '../../../test/helpers/fakes.js';
-import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/errors/index.js';
+import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
 import type { QuotationItemsRepository } from './quotation-items.repository.js';
 import type { QuotationVersioningRepository } from './quotation-versioning.repository.js';
 import type { QuotationsRepository } from './quotations.repository.js';
@@ -8,6 +8,7 @@ import { createQuotationsService, generateQuotationNumber } from './quotations.s
 import type * as HistoryModule from './quotation-history.repository.js';
 import { quotationHistoryRepository } from './quotation-history.repository.js';
 import { singleSupplementState } from './quotation-single-supplement.js';
+import { quotationCollaboratorsRepository } from './quotation-collaborators.repository.js';
 vi.mock('./quotation-itinerary.repository.js', () => ({
   cloneQuotationTour: vi.fn().mockResolvedValue({ tourId: 99, mapping: new Map() }),
 }));
@@ -25,6 +26,9 @@ vi.mock('./quotation-pricing-context.repository.js', () => ({
     adjustments: vi.fn().mockResolvedValue([]),
     copyAdjustments: vi.fn(),
   },
+}));
+vi.mock('./quotation-collaborators.repository.js', () => ({
+  quotationCollaboratorsRepository: { isCollaborator: vi.fn().mockResolvedValue(false) },
 }));
 vi.mock('./quotation-repricing.js', () => ({ repriceQuotation: vi.fn() }));
 vi.mock('./quotation-single-supplement.js', () => ({ singleSupplementState: vi.fn() }));
@@ -76,7 +80,8 @@ function setup(h: object = header) {
     send: vi.fn(),
     confirm: vi.fn(),
     cancel: vi.fn(),
-    setFulfilmentStage: vi.fn(),
+    activeGroupInFamily: vi.fn().mockResolvedValue(undefined),
+    attachGroup: vi.fn(),
     listOptionTotals: vi.fn().mockResolvedValue([]),
     listDailyTotals: vi.fn().mockResolvedValue([]),
   } as unknown as QuotationsRepository;
@@ -250,60 +255,84 @@ describe('quotations.service', () => {
     expect(quotationHistoryRepository.select).toHaveBeenCalledWith(expect.anything(), 'BG-1', 1, 42);
   });
 
-  describe('advanceStage (UC-D01)', () => {
-    const confirmed = (over: object = {}) =>
-      setup({ ...header, status: 'CONFIRMED', fulfilmentStage: 'CONFIRMED', ...over });
+  describe('phân quyền giữa các seller (issue #110)', () => {
+    const asCollaborator = () =>
+      vi.mocked(quotationCollaboratorsRepository.isCollaborator).mockResolvedValueOnce(true);
 
-    it('moves to the next stage in order', async () => {
-      const { service, quotations, tx } = confirmed();
-      await service.advanceStage(42, 10, 'PREPARING');
-      expect(quotations.setFulfilmentStage).toHaveBeenCalledWith(expect.anything(), 10, 'PREPARING', null, 42);
-      expect(tx.actors).toEqual([42]);
+    it('seller khác không sửa/gửi/huỷ/lập dự toán được báo giá tạo trực tiếp', async () => {
+      const { service, quotations } = setup();
+      await expect(service.update(7, 10, { payingGuestCount: 25 })).rejects.toMatchObject({ statusCode: 403 });
+      await expect(service.send(7, 10)).rejects.toMatchObject({ statusCode: 403 });
+      await expect(service.cancel(7, 10, 'x')).rejects.toMatchObject({ statusCode: 403 });
+      const confirmed = setup({ ...header, status: 'CONFIRMED' });
+      await expect(
+        confirmed.service.generateCostEstimate(7, 10, { versionNumber: 1 }),
+      ).rejects.toMatchObject({ statusCode: 403 });
+      expect(quotations.update).not.toHaveBeenCalled();
+      expect(quotations.send).not.toHaveBeenCalled();
     });
 
-    it('rejects skipping a stage', async () => {
-      const { service, quotations } = confirmed();
-      await expect(service.advanceStage(42, 10, 'RUNNING')).rejects.toThrow(ConflictError);
-      expect(quotations.setFulfilmentStage).not.toHaveBeenCalled();
+    it('người được cấp sửa được báo giá của người tạo', async () => {
+      const { service, quotations } = setup();
+      asCollaborator();
+      await service.update(7, 10, { payingGuestCount: 25 });
+      expect(quotations.update).toHaveBeenCalledWith(expect.anything(), 10, { payingGuestCount: 25 });
+      expect(quotationCollaboratorsRepository.isCollaborator).toHaveBeenCalledWith(expect.anything(), 'BG-1', 7);
     });
 
-    it('requires a reason to mark as done', async () => {
-      const { service, quotations } = confirmed({ fulfilmentStage: 'AWAITING_FEEDBACK' });
-      await expect(service.advanceStage(42, 10, 'DONE')).rejects.toThrow(ConflictError);
-      expect(quotations.setFulfilmentStage).not.toHaveBeenCalled();
-      await service.advanceStage(42, 10, 'DONE', 'Đã nhập feedback');
-      expect(quotations.setFulfilmentStage).toHaveBeenCalledWith(
+    it('người được cấp lập phiên bản mới nhưng người tạo của mã báo giá giữ nguyên', async () => {
+      const { service, quotations } = setup({ ...header, status: 'SENT', sentAt: new Date() });
+      asCollaborator();
+      await service.createVersion(7, 10, {});
+      expect(quotations.insert).toHaveBeenCalledWith(
         expect.anything(),
-        10,
-        'DONE',
-        'Đã nhập feedback',
-        42,
+        expect.objectContaining({ createdBy: 42 }),
       );
     });
 
-    it('requires a reason to reopen a done quotation', async () => {
-      const { service, quotations } = confirmed({ fulfilmentStage: 'DONE' });
-      await expect(service.advanceStage(42, 10, 'AWAITING_FEEDBACK')).rejects.toThrow(ConflictError);
-      await service.advanceStage(42, 10, 'AWAITING_FEEDBACK', 'Khách báo thiếu feedback');
-      expect(quotations.setFulfilmentStage).toHaveBeenCalledWith(
+    it('người được cấp không xoá được nháp (chỉ người tạo)', async () => {
+      const { service, quotations } = setup();
+      vi.mocked(quotationCollaboratorsRepository.isCollaborator).mockResolvedValue(true);
+      await expect(service.remove(7, 10)).rejects.toMatchObject({ statusCode: 403 });
+      vi.mocked(quotationCollaboratorsRepository.isCollaborator).mockResolvedValue(false);
+      expect(quotations.update).not.toHaveBeenCalled();
+    });
+
+    it('danh sách lọc theo người xem', async () => {
+      const { service, quotations } = setup();
+      await service.list(7, { page: 1, pageSize: 20 });
+      expect(quotations.list).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ viewerId: 7 }));
+    });
+
+    it('access=mine lấy báo giá tôi tạo hoặc được cấp', async () => {
+      const { service, quotations } = setup();
+      await service.list(7, { page: 1, pageSize: 20, access: 'mine' });
+      expect(quotations.list).toHaveBeenCalledWith(
         expect.anything(),
-        10,
-        'AWAITING_FEEDBACK',
-        'Khách báo thiếu feedback',
-        42,
+        expect.objectContaining({ managedById: 7, viewerId: 7 }),
       );
     });
+  });
 
-    it('refuses to change stage before the quotation is confirmed', async () => {
-      const { service, quotations } = setup({ ...header, status: 'SENT', fulfilmentStage: null });
-      await expect(service.advanceStage(42, 10, 'PREPARING')).rejects.toThrow(BusinessRuleError);
-      expect(quotations.setFulfilmentStage).not.toHaveBeenCalled();
+  describe('createVersion khi đã có đoàn', () => {
+    it('khoá báo giá khi đoàn đã chạy: không tạo phiên bản mới', async () => {
+      const { service, quotations } = setup({ ...header, status: 'CONFIRMED' });
+      vi.mocked(quotations.activeGroupInFamily).mockResolvedValueOnce({ id: 5, status: 'RUNNING' });
+      await expect(service.createVersion(42, 10, {})).rejects.toThrow(BusinessRuleError);
+      expect(quotations.activeGroupInFamily).toHaveBeenCalledWith(expect.anything(), 'BG-1');
+      expect(quotations.insert).not.toHaveBeenCalled();
     });
+    it('vẫn cho tạo phiên bản mới khi đoàn còn Chuẩn bị', async () => {
+      const { service, quotations } = setup({ ...header, status: 'CONFIRMED' });
+      vi.mocked(quotations.activeGroupInFamily).mockResolvedValueOnce({ id: 5, status: 'PREPARING' });
+      await service.createVersion(42, 10, {});
+      expect(quotations.insert).toHaveBeenCalled();
+    });
+  });
 
-    it('only allows the owner to change stage', async () => {
-      const { service, quotations } = confirmed();
-      await expect(service.advanceStage(7, 10, 'PREPARING')).rejects.toMatchObject({ statusCode: 403 });
-      expect(quotations.setFulfilmentStage).not.toHaveBeenCalled();
-    });
+  it('chọn bản áp dụng kéo đoàn sang bản đó', async () => {
+    const { service, quotations } = setup({ ...header, status: 'CONFIRMED' });
+    await service.applyVersion(42, 10);
+    expect(quotations.attachGroup).toHaveBeenCalledWith(expect.anything(), 10);
   });
 });

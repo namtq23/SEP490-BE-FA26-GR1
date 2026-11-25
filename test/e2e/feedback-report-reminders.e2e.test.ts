@@ -44,30 +44,40 @@ describe('E2E: UC-D08 feedback report and reminders', () => {
       Object.assign(s, { partnerId: partner.id, tourId: tour.id, saleId });
     });
 
-    const q = await as('sale')(api().post('/api/v1/quotations'))
-      .send({
-        tourId: s.tourId,
-        partnerAgentId: s.partnerId,
-        marketSegmentId: s.segmentId,
-        startDate: addDays(40),
-        endDate: addDays(41),
-        payingGuestCount: 10,
-        currencyCode: 'USD',
-        exchangeRateBaseCurrency: 'VND',
-        exchangeRate: 25000,
-        markupPercent: 10,
-        validUntil: addDays(30),
-      })
-      .expect(201);
-    s.quotationId = q.body.id;
-    // Giả lập báo giá đã chốt, đang chạy tour và tour đã kết thúc 5 ngày trước. Luồng gửi/xác nhận/chuyển bước
-    // đã có e2e riêng; ở đây bỏ qua trigger khoá để đặt thẳng trạng thái và lùi ngày.
+    const newQuote = async () =>
+      (
+        await as('sale')(api().post('/api/v1/quotations'))
+          .send({
+            tourId: s.tourId,
+            partnerAgentId: s.partnerId,
+            marketSegmentId: s.segmentId,
+            startDate: addDays(40),
+            endDate: addDays(41),
+            payingGuestCount: 10,
+            currencyCode: 'USD',
+            exchangeRateBaseCurrency: 'VND',
+            exchangeRate: 25000,
+            markupPercent: 10,
+            validUntil: addDays(30),
+          })
+          .expect(201)
+      ).body.id as number;
+    s.quotationId = await newQuote();
+    s.visaQuotationId = await newQuote();
+    // Giả lập báo giá đã chốt, đoàn đang chạy và tour đã kết thúc 5 ngày trước. Luồng gửi/xác nhận/chuyển
+    // trạng thái đoàn đã có e2e riêng; ở đây bỏ qua trigger khoá để đặt thẳng trạng thái và lùi ngày.
     await ctx.database.db.transaction().execute(async (trx) => {
       await sql`SET LOCAL session_replication_role = replica`.execute(trx);
       await sql`UPDATE bbk_travel.quotation
-        SET status = 'CONFIRMED', sent_at = now(), confirmed_at = now(), fulfilment_stage = 'RUNNING',
+        SET status = 'CONFIRMED', sent_at = now(), confirmed_at = now(),
             start_date = ${addDays(-6)}, end_date = ${addDays(-5)}
         WHERE id = ${s.quotationId}`.execute(trx);
+      const { rows } = await sql<{ id: number }>`INSERT INTO bbk_travel.travel_group
+          (name, tour_id, quotation_id, partner_agent_id, seller_id, start_date, end_date, status)
+        VALUES (${'Đoàn feedback ' + sfx}, ${s.tourId}, ${s.quotationId}, ${s.partnerId}, ${s.saleId},
+                ${addDays(-6)}, ${addDays(-5)}, 'RUNNING')
+        RETURNING id`.execute(trx);
+      s.feedbackGroupId = rows[0]!.id;
     });
   });
 
@@ -86,7 +96,10 @@ describe('E2E: UC-D08 feedback report and reminders', () => {
     const res = await as('sale')(api().get('/api/v1/notifications')).query({ pageSize: 100 }).expect(200);
     expect(res.body.data).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ kind: 'feedback_missing', link: `/quotes/${s.quotationId}/feedback` }),
+        expect.objectContaining({
+          kind: 'feedback_missing',
+          link: `/customer-groups?group=${s.feedbackGroupId}&tab=feedback`,
+        }),
       ]),
     );
   });
@@ -98,6 +111,7 @@ describe('E2E: UC-D08 feedback report and reminders', () => {
         .values({
           name: `Đoàn D08 ${sfx}`,
           tourId: s.tourId!,
+          quotationId: s.visaQuotationId!,
           partnerAgentId: s.partnerId!,
           sellerId: s.saleId!,
           startDate: addDays(3),
@@ -141,6 +155,7 @@ describe('E2E: UC-D08 feedback report and reminders', () => {
           .insertInto('quotationFeedback')
           .values({
             quotationId: s.quotationId!,
+            groupId: s.feedbackGroupId!,
             source: 'GOOGLE_FORM',
             recommendScore: recommend,
             responseHash: `${sfx}-${i}`.padEnd(64, '0').slice(0, 64),

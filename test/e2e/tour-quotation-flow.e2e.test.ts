@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Transaction } from 'kysely';
+import { sql, type Transaction } from 'kysely';
 import type { DB } from '../../src/db/database.js';
 import type { TxRunner } from '../../src/db/transaction.js';
 import { withTransaction } from '../../src/db/transaction.js';
@@ -334,6 +334,16 @@ describe('Tour → private group → quotation', () => {
       // A sent older version may also be chosen by confirming it, irrespective of numeric order.
       await s.quotes.confirm(2, v4.id);
       expect((await s.quotes.history(q.id)).appliedVersionId).toBe(v4.id);
+      // Đoàn (0037) đi theo bản áp dụng v4: phải huỷ đoàn trước khi lưu trữ bản đó.
+      const group = await trx
+        .selectFrom('travelGroup')
+        .select(['id', 'status'])
+        .where('quotationId', '=', v4.id)
+        .executeTakeFirstOrThrow();
+      expect(group.status).toBe('PREPARING');
+      await sql`select bbk_travel.set_travel_group_status(${group.id}, 'CANCELLED', 'Lưu trữ bản áp dụng', 2)`.execute(
+        trx,
+      );
       await trx
         .updateTable('quotation')
         .set({ status: 'ARCHIVED', archivedAt: new Date() })
