@@ -2,7 +2,8 @@ import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
 import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
 import type { Mailer } from '../../shared/mailer.js';
-import { assertProgramOwner, requireQuotation, type QuotationRepos } from './quotation-detail.js';
+import { assertQuotationManager } from './quotation-access.js';
+import { requireQuotation, type QuotationRepos } from './quotation-detail.js';
 import { renderQuotationEmail, type EmailLanguage, type QuotationEmailSnapshot } from './quotation-email.js';
 import type { QuotationEmailLogRow, QuotationEmailRepository } from './quotation-email.repository.js';
 import type { QuotationEmailLogDto, SendQuotationEmailBody } from './quotation-email.schemas.js';
@@ -67,7 +68,7 @@ export function createQuotationEmailService(deps: QuotationEmailServiceDeps) {
     send: (actorId: number, id: number, body: SendQuotationEmailBody) =>
       runInTx(actorId, async (trx) => {
         const q = await requireQuotation(trx, repos, id);
-        assertProgramOwner(q, actorId);
+        await assertQuotationManager(trx, q, actorId);
         if (q.archivedAt || q.status === 'CANCELLED')
           throw new BusinessRuleError('Báo giá đã huỷ hoặc đã lưu trữ: không gửi email.');
         const firstSend = UNSENT.has(q.status);

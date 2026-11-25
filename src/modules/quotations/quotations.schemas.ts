@@ -143,6 +143,10 @@ export const QuotationListQuerySchema = PaginationQuerySchema.extend({
     .union([z.literal('me'), z.coerce.number().int().positive()])
     .optional()
     .openapi({ description: 'Id người tạo hoặc "me"', example: 'me' }),
+  access: z
+    .literal('mine')
+    .optional()
+    .openapi({ description: '"mine" = báo giá tôi tạo hoặc được cấp quyền cùng sửa' }),
   search: z.string().trim().min(1).optional().openapi({ description: 'Tìm theo số báo giá' }),
 });
 export type QuotationListQuery = z.output<typeof QuotationListQuerySchema>;
