@@ -102,8 +102,8 @@ export function createAiCore(deps: AiCoreDeps) {
         throw new UpstreamError(AI_UPSTREAM_MESSAGE);
       }
       const usage = {
-        inputTokens: res.inputTokens,
-        outputTokens: res.outputTokens,
+        inputTokens: Math.round(res.inputTokens),
+        outputTokens: Math.round(res.outputTokens),
         latencyMs: Date.now() - started,
       };
       if (res.refusal || res.content === null) {
@@ -135,7 +135,7 @@ export function createAiCore(deps: AiCoreDeps) {
       const res = await client().embed(model, texts);
       await logRepo.insert(db, {
         ...base,
-        inputTokens: res.tokens,
+        inputTokens: Math.round(res.tokens),
         latencyMs: Date.now() - started,
         status: 'OK',
       });

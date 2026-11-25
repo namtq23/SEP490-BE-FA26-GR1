@@ -2,12 +2,17 @@ import { createApp } from './app.js';
 import { loadEnv } from './config/env.js';
 import { createDatabase } from './db/database.js';
 import { createTxRunner } from './db/transaction.js';
+import { startAiWorker } from './modules/ai/worker.js';
 import { createLogger } from './shared/logger.js';
 
 const env = loadEnv();
 const logger = createLogger(env);
 const database = createDatabase({ connectionString: env.DATABASE_URL, max: env.DB_POOL_MAX });
 const app = createApp({ env, db: database.db, runInTx: createTxRunner(database.db), logger });
+
+// Worker nhúng AI (BE-AIR §5.5) chạy trong tiến trình API khi AI bật.
+const aiWorker =
+  env.AI_ENABLED && env.AI_WORKER_ENABLED ? startAiWorker({ db: database.db, env, logger }) : null;
 
 const server = app.listen(env.PORT, () => {
   logger.info(`API listening on http://localhost:${env.PORT} (docs: /docs)`);
@@ -18,6 +23,7 @@ async function shutdown(signal: string) {
   if (shuttingDown) return;
   shuttingDown = true;
   logger.info({ signal }, 'Shutting down…');
+  aiWorker?.stop();
   const force = setTimeout(() => {
     logger.error('Force exit after 10s');
     process.exit(1);

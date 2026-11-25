@@ -19,7 +19,9 @@ describe('ai core (DB)', () => {
   it('has vector + unaccent and the IMMUTABLE unaccent wrapper', async () => {
     const ext = await sql<{ extname: string }>`SELECT extname FROM pg_extension`.execute(db);
     expect(ext.rows.map((r) => r.extname)).toEqual(expect.arrayContaining(['vector', 'unaccent']));
-    const r = await sql<{ v: string }>`SELECT bbk_travel.unaccent_immutable('Hạ Long Đà Nẵng') AS v`.execute(db);
+    const r = await sql<{ v: string }>`SELECT bbk_travel.unaccent_immutable('Hạ Long Đà Nẵng') AS v`.execute(
+      db,
+    );
     expect(r.rows[0]?.v).toBe('Ha Long Da Nang');
   });
 
@@ -42,7 +44,9 @@ describe('ai core (DB)', () => {
       schemaName: 'Echo',
       schema: z.object({ ok: z.boolean() }),
     };
-    await expect(createAiCore({ db, env, client: fake.client }).callModel(input)).resolves.toEqual({ ok: true });
+    await expect(createAiCore({ db, env, client: fake.client }).callModel(input)).resolves.toEqual({
+      ok: true,
+    });
     const rows = await db.selectFrom('aiCallLog').selectAll().where('requestRef', '=', ref).execute();
     expect(rows).toEqual([
       expect.objectContaining({ feature: 'AIR_PARSE', model: 'fake-chat', status: 'OK', inputTokens: 100 }),
@@ -50,7 +54,11 @@ describe('ai core (DB)', () => {
 
     const tight = createAiCore({ db, env: { ...env, AI_DAILY_TOKEN_BUDGET: 1 }, client: fake.client });
     await expect(tight.callModel(input)).rejects.toMatchObject({ statusCode: 429 });
-    const statuses = await db.selectFrom('aiCallLog').select('status').where('requestRef', '=', ref).execute();
+    const statuses = await db
+      .selectFrom('aiCallLog')
+      .select('status')
+      .where('requestRef', '=', ref)
+      .execute();
     expect(statuses.map((s) => s.status).sort()).toEqual(['BUDGET', 'OK']);
   });
 });
