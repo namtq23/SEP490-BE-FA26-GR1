@@ -171,7 +171,8 @@ describe('Group operations persisted workflow', () => {
     };
     group = (
       await sale
-        .post(`/group-operations/${gid}/requests`, { kind: 'VISA', assignedTo: staffId, details })
+        // Không chọn người: phiếu mở cho cả bộ phận Xe–Visa.
+        .post(`/group-operations/${gid}/requests`, { kind: 'VISA', details })
         .expect(200)
     ).body;
     const visaId = group.requests[0].id;
@@ -207,9 +208,25 @@ describe('Group operations persisted workflow', () => {
       if (expected === 200) group = (await sale.get(`/group-operations/${gid}`).expect(200)).body;
       return res;
     };
+    expect(group.requests[0].assignedTo).toBeNull();
     await act(seller, { action: 'STATUS', status: 'SUBMITTED' });
+    // Phiếu mở đã gửi: mọi nhân viên Xe–Visa thấy trong hàng đợi và xem được đoàn, người ngoài thì không.
+    for (const token of [transport, staff])
+      expect(
+        (await api(token).get('/visa-transport/requests').expect(200)).body.some(
+          (r: { id: number; assignedTo: number | null }) => r.id === visaId && r.assignedTo === null,
+        ),
+      ).toBe(true);
+    await xe.get(`/group-operations/${gid}`).expect(200);
+    await outside.get(`/group-operations/${gid}`).expect(403);
+    // Chưa nhận việc thì chưa được thao tác khác ngoài trao đổi.
+    await act(transport, { action: 'STATUS', status: 'NEEDS_INFO' }, 403);
     await act(seller, { action: 'STATUS', status: 'ACCEPTED' }, 403);
     await act(staff, { action: 'STATUS', status: 'ACCEPTED' });
+    expect(group.requests.find((r: { id: number }) => r.id === visaId).assignedTo).toBe(staffId);
+    // Người nhận sau báo đã có người nhận; phiếu không còn hiện với họ.
+    await act(transport, { action: 'STATUS', status: 'ACCEPTED' }, 409);
+    await xe.get(`/group-operations/${gid}`).expect(403);
     await xe.get(`/group-operations/${gid}/documents`).expect(403);
     const downloaded = await nv.get(`/group-operations/${gid}/documents/${uploaded.body.id}`).expect(200);
     expect(downloaded.body.contentBase64).toBe(fileBody.contentBase64);

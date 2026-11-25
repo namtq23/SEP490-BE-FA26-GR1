@@ -25,19 +25,21 @@ export function createOperationsService(db: Executor, tx: TxRunner) {
       throw new ForbiddenError('Khu vực chỉ dành cho seller hoặc bộ phận Xe–Visa tương ứng');
     return { seller, operations };
   }
+  /** Phiếu nhân viên Xe–Visa được thấy: phiếu giao cho mình, hoặc phiếu mở (chưa ai nhận) đã gửi. */
+  const visibleTo = (actor: number) => (v: { assignedTo: number | null; status: string }) =>
+    v.status !== 'DRAFT' && (v.assignedTo === actor || (v.assignedTo === null && v.status === 'SUBMITTED'));
   async function access(ex: Executor, actor: number, id: number, lock = false) {
     const scope = await role(ex, actor);
     const group = await r.group(ex, id, lock);
     if (!group) throw new NotFoundError('đoàn', id);
     const all = await r.requests(ex, id);
     const seller = scope.seller && group.sellerId === actor;
-    if (!seller && (!scope.operations || !all.some((v) => v.assignedTo === actor && v.status !== 'DRAFT')))
-      throw new ForbiddenError();
-    return { group, seller, all };
+    if (!seller && (!scope.operations || !all.some(visibleTo(actor)))) throw new ForbiddenError();
+    return { group, seller, all, operations: scope.operations };
   }
   async function get(actor: number, id: number, ex = db) {
     const { group, seller, all } = await access(ex, actor, id);
-    const requests = seller ? all : all.filter((v) => v.assignedTo === actor && v.status !== 'DRAFT');
+    const requests = seller ? all : all.filter(visibleTo(actor));
     const guests = seller || requests.some((v) => v.kind === 'VISA') ? await r.guests(ex, id) : [];
     return {
       ...group,
@@ -196,7 +198,8 @@ export function createOperationsService(db: Executor, tx: TxRunner) {
         if (!a.seller) throw new ForbiddenError();
         if (input.kind !== 'VISA') throw new BusinessRuleError('Đã ngừng tạo phiếu xe trong đoàn');
         if (a.all.some((v) => v.kind === input.kind)) throw new ConflictError('Đoàn đã có phiếu loại này');
-        if (!(await r.staff(ex)).some((v) => v.id === input.assignedTo))
+        // Không chọn người: phiếu mở cho cả bộ phận Xe–Visa, ai nhận việc trước thì phụ trách.
+        if (input.assignedTo !== null && !(await r.staff(ex)).some((v) => v.id === input.assignedTo))
           throw new BusinessRuleError('Chọn nhân viên đang hoạt động thuộc Xe/Visa');
         const details = { ...input.details, rateId: null, guestIds: [] };
         const row = await r.insertRequest(ex, {
@@ -212,9 +215,15 @@ export function createOperationsService(db: Executor, tx: TxRunner) {
       tx(actor, async (ex) => {
         const req = await r.request(ex, id);
         if (!req) throw new NotFoundError('phiếu', id);
+        const claiming = input.action === 'STATUS' && input.status === 'ACCEPTED' && req.assignedTo !== actor;
+        // Hai người cùng bấm nhận phiếu mở: phiếu đã khoá FOR UPDATE, người sau báo rõ thay vì 403.
+        if (claiming && req.assignedTo !== null && (await r.staff(ex)).some((u) => u.id === actor))
+          throw new ConflictError('Phiếu đã có nhân viên khác nhận việc');
         const a = await access(ex, actor, req.groupId);
-        const staff = req.assignedTo === actor;
-        if (!a.seller && !staff) throw new ForbiddenError();
+        // Phiếu mở: nhân viên Xe–Visa chỉ được trao đổi hoặc nhận việc (nhận là tự gán cho mình).
+        const open = req.assignedTo === null && a.operations && req.status === 'SUBMITTED';
+        const staff = req.assignedTo === actor || (open && claiming);
+        if (!a.seller && !staff && !(open && input.action === 'COMMENT')) throw new ForbiddenError();
         if (!a.seller && req.status === 'DRAFT') throw new ForbiddenError('Phiếu nháp chưa được seller gửi');
         if (String(req.kind) === 'TRANSPORT') throw new BusinessRuleError('Phiếu xe cũ chỉ được xem');
         if (input.action === 'COMMENT') {
@@ -308,7 +317,10 @@ export function createOperationsService(db: Executor, tx: TxRunner) {
                 input.status === 'COMPLETED' ? 'Cần bàn giao đủ kết quả từng khách' : 'Còn khách thiếu hồ sơ',
               );
           }
-          await r.updateRequest(ex, id, { status: input.status });
+          await r.updateRequest(ex, id, {
+            status: input.status,
+            ...(claiming ? { assignedTo: actor } : {}),
+          });
         } else {
           const guest = (await r.guests(ex, req.groupId)).find((g) => g.id === input.guestId);
           if (req.kind !== 'VISA' || !guest || !details.guestIds.includes(guest.id))
