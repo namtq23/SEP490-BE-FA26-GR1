@@ -980,13 +980,45 @@ export interface TourItem {
 
 export interface TourRequest {
   adultCount: number | null;
+  budgetCurrency: string | null;
+  budgetPerPerson: Numeric | null;
   childCount: number | null;
   createdAt: Generated<Timestamp>;
+  endDate: string | null;
+  extraction: Json | null;
+  guideCount: number | null;
   id: Generated<number>;
+  marketSegmentId: number | null;
+  nights: number | null;
   partnerAgentId: number;
   requestCode: string;
   requirements: string | null;
+  sourceText: string | null;
   startDate: string | null;
+  starTierId: number | null;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface TourRequestArea {
+  administrativeAreaId: number;
+  id: Generated<number>;
+  tourRequestId: number;
+}
+
+export interface TourRequestSuggestion {
+  acceptedAt: Timestamp | null;
+  createdAt: Generated<Timestamp>;
+  differences: Json | null;
+  estimatedPricePerPerson: Numeric | null;
+  id: Generated<number>;
+  missingPriceCount: Generated<number>;
+  rank: number;
+  reason: string | null;
+  requestVersion: Timestamp;
+  score: Numeric;
+  scoreParts: Json;
+  tourId: number;
+  tourRequestId: number;
 }
 
 export interface TravelGroup {
@@ -1266,6 +1298,8 @@ export interface DB {
   tourDayArea: TourDayArea;
   tourItem: TourItem;
   tourRequest: TourRequest;
+  tourRequestArea: TourRequestArea;
+  tourRequestSuggestion: TourRequestSuggestion;
   travelGroup: TravelGroup;
   userDepartment: UserDepartment;
   userPermission: UserPermission;
