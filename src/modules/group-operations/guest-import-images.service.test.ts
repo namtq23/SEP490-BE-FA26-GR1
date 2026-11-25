@@ -8,7 +8,11 @@ const photo = (size = 20) => ({
 const rows = (images: object[]) =>
   GuestImportInput.parse({
     revision: 1,
-    guests: images.map((image, i) => ({ fullName: `Guest ${i}`, nationality: 'TW', images: image })),
+    guests: images.map((image, i) => ({
+      fullName: `GUEST ${'ABCDEFGHIJ'[i]}`,
+      nationality: 'TW',
+      images: image,
+    })),
   }).guests;
 describe('guest image import limits', () => {
   it('accepts separate passport and portrait JPEGs', () =>

@@ -186,7 +186,7 @@ describe('Group operations persisted workflow', () => {
     expect(group.statusHistory[0]).toMatchObject({ fromStatus: null, toStatus: 'PREPARING' });
 
     await sale
-      .post(`/group-operations/${gid}/guests`, { fullName: 'Seller không nhập hồ sơ', nationality: 'TW' })
+      .post(`/group-operations/${gid}/guests`, { fullName: 'SELLER KHONG NHAP HO SO', nationality: 'TW' })
       .expect(403);
     const fileBody = {
       name: 'partner.txt',
@@ -275,7 +275,7 @@ describe('Group operations persisted workflow', () => {
     group = (
       await nv
         .post(`/group-operations/${gid}/guests`, {
-          fullName: 'KHÁCH GIẢ A',
+          fullName: 'KHACH GIA A',
           nationality: 'TW',
           needsVisa: true,
           documentNote: 'Chỉ dữ liệu giả',
@@ -297,7 +297,7 @@ describe('Group operations persisted workflow', () => {
       photoIds.push(photo.body.id);
     }
     const edit = {
-      fullName: 'KHÁCH GIẢ A đã sửa',
+      fullName: 'KHACH GIA A DA SUA',
       nationality: 'CN',
       needsVisa: true,
       documentNote: 'Ghi chú giả đã sửa',
@@ -306,7 +306,7 @@ describe('Group operations persisted workflow', () => {
         dateOfBirth: '1990-01-01',
         sex: 'F',
         birthPlace: 'Fixture city',
-        passportNumber: `FIXTURE-${suffix}`,
+        passportNumber: `P${suffix.slice(-10)}`,
         passportType: 'Ordinary',
         passportIssuedOn: '2025-01-01',
         passportExpiresOn: '2035-01-01',
@@ -368,7 +368,7 @@ describe('Group operations persisted workflow', () => {
     group = (
       await nv
         .post(`/group-operations/${gid}/guests`, {
-          fullName: 'Khách nhập nhầm',
+          fullName: 'KHACH NHAP NHAM',
           nationality: 'TW',
           needsVisa: false,
         })
@@ -386,10 +386,10 @@ describe('Group operations persisted workflow', () => {
       revision: rev,
       guests: [
         {
-          fullName: 'Import giả',
+          fullName: 'IMPORT GIA',
           nationality: 'TW',
           profile: {
-            passportNumber: 'DEMO-IMPORT-01',
+            passportNumber: 'DEMOIMPORT01',
             surname: 'LI',
             givenNames: 'WEI',
             registrationEmail: 'demo@example.invalid',
@@ -436,7 +436,7 @@ describe('Group operations persisted workflow', () => {
         guests: [
           ...importBody.guests,
           {
-            fullName: 'Rollback image',
+            fullName: 'ROLLBACK IMAGE',
             nationality: 'TW',
             profile: { portraitDocumentId: separatePhoto.id },
           },
@@ -447,7 +447,7 @@ describe('Group operations persisted workflow', () => {
     expect((await nv.get(`/group-operations/${gid}`).expect(200)).body.guests).toHaveLength(1);
     await nv.post(`/group-operations/${gid}/guests/import`, importBody).expect(200);
     const imported = (await nv.get(`/group-operations/${gid}`).expect(200)).body.guests.find(
-      (g: { fullName: string }) => g.fullName === 'Import giả',
+      (g: { fullName: string }) => g.fullName === 'IMPORT GIA',
     );
     expect(imported.profile.passportDocumentId).toBeGreaterThan(0);
     expect(imported.profile).toMatchObject(importBody.guests[0]!.profile);
