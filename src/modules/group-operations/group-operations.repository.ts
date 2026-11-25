@@ -54,6 +54,17 @@ export const operationsRepository = {
         'q.versionNumber',
         'q.status as quotationStatus',
       ])
+      // Thẻ/bảng danh sách đoàn: số khách và đã có feedback (kéo sang Hoàn tất cần biết có bắt buộc lý do).
+      .select((eb) => [
+        eb
+          .selectFrom('groupGuest as gg')
+          .select((e) => e.fn.countAll<number>().as('n'))
+          .whereRef('gg.groupId', '=', 'g.id')
+          .as('guestCount'),
+        eb
+          .exists(eb.selectFrom('quotationFeedback as f').select('f.id').whereRef('f.groupId', '=', 'g.id'))
+          .as('hasFeedback'),
+      ])
       .where((eb) =>
         eb.or([
           eb('g.sellerId', '=', actor),

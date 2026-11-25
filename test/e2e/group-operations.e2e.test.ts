@@ -175,7 +175,12 @@ describe('Group operations persisted workflow', () => {
       })
       .expect(403);
     const autoGroup = await groupOf(transportQuote.id);
-    expect(autoGroup).toMatchObject({ status: 'PREPARING', sellerId: expect.any(Number) });
+    expect(autoGroup).toMatchObject({
+      status: 'PREPARING',
+      sellerId: expect.any(Number),
+      guestCount: 0,
+      hasFeedback: false,
+    });
     const gid = autoGroup.id;
     let group = (await sale.get(`/group-operations/${gid}`).expect(200)).body;
     expect(group.statusHistory[0]).toMatchObject({ fromStatus: null, toStatus: 'PREPARING' });

@@ -111,7 +111,7 @@ export function createOperationsService(db: Executor, tx: TxRunner) {
     list: async (actor: number) => {
       const scope = await role(db, actor);
       await statusRepo.sync(db);
-      const rows = await r.groups(db, actor);
+      const rows = (await r.groups(db, actor)).map((g) => ({ ...g, guestCount: Number(g.guestCount ?? 0) }));
       return scope.seller ? rows.filter((g) => g.sellerId === actor) : rows;
     },
     queue: async (actor: number) => {
