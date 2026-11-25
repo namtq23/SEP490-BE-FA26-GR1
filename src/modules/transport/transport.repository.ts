@@ -144,6 +144,7 @@ export const transportRepository = {
     db
       .selectFrom('vehicleType')
       .select(['id', 'name', 'seatCapacity'])
+      .where('name', 'not like', 'DEMO-%')
       .orderBy('seatCapacity')
       .orderBy('name')
       .execute(),
