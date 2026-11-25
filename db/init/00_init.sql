@@ -1141,7 +1141,8 @@ END $$;
 
 CREATE FUNCTION bbk_travel.guard_quotation() RETURNS TRIGGER LANGUAGE plpgsql AS $$
 DECLARE retained BOOLEAN;
- lifecycle TEXT[] := ARRAY['status','sent_at','export_snapshot','confirmed_at','cancelled_at','cancel_reason','archived_at'];
+ lifecycle TEXT[] := ARRAY['status','sent_at','export_snapshot','confirmed_at','cancelled_at','cancel_reason',
+   'archived_at','status_reason'];
 BEGIN
  IF TG_OP = 'INSERT' THEN
   IF NEW.valid_until < NEW.created_at::date THEN
@@ -1158,7 +1159,8 @@ BEGIN
   IF NEW.sent_at IS DISTINCT FROM OLD.sent_at OR NEW.export_snapshot IS DISTINCT FROM OLD.export_snapshot THEN
    RAISE EXCEPTION 'Thời điểm gửi và bản gửi khách không được sửa'; END IF;
   IF NEW.status IS DISTINCT FROM OLD.status AND NOT (
-     (OLD.status = 'SENT' AND NEW.status IN ('CONFIRMED','CANCELLED','ARCHIVED'))
+     (OLD.status = 'SENT' AND NEW.status IN ('UNDER_REVIEW','CONFIRMED','CANCELLED','ARCHIVED'))
+     OR (OLD.status = 'UNDER_REVIEW' AND NEW.status IN ('CONFIRMED','CANCELLED','ARCHIVED'))
      OR (OLD.status = 'CANCELLED' AND NEW.status = 'ARCHIVED')
      -- Bản đã xác nhận mà không còn gắn đoàn (đã thay bằng bản khác) thì vẫn huỷ được.
      OR (OLD.status = 'CONFIRMED' AND NEW.status = 'CANCELLED' AND NOT EXISTS (

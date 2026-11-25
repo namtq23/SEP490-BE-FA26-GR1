@@ -505,6 +505,10 @@ export interface Quotation {
   singleRoomSupplement: Numeric | null;
   startDate: string;
   status: Generated<string>;
+  /**
+   * Lý do khi chuyển sang Đang xem xét (mark_quotation_under_review); chỉ đọc, không phải giá.
+   */
+  statusReason: string | null;
   totalAmount: Generated<Numeric>;
   totalCostAmount: Generated<Numeric>;
   tourId: number;

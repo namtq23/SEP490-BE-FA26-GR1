@@ -218,9 +218,11 @@ BEGIN
 END $$;
 
 -- Báo giá đã xác nhận không huỷ được nữa (huỷ ở đoàn); chỉ lưu trữ khi đoàn đã Hoàn tất / Huỷ.
+-- Giữ các luật của 0037_quotation_under_review (SENT → UNDER_REVIEW, status_reason là cột vòng đời).
 CREATE OR REPLACE FUNCTION bbk_travel.guard_quotation() RETURNS TRIGGER LANGUAGE plpgsql AS $$
 DECLARE retained BOOLEAN;
- lifecycle TEXT[] := ARRAY['status','sent_at','export_snapshot','confirmed_at','cancelled_at','cancel_reason','archived_at'];
+ lifecycle TEXT[] := ARRAY['status','sent_at','export_snapshot','confirmed_at','cancelled_at','cancel_reason',
+   'archived_at','status_reason'];
 BEGIN
  IF TG_OP = 'INSERT' THEN
   IF NEW.valid_until < NEW.created_at::date THEN
@@ -237,7 +239,8 @@ BEGIN
   IF NEW.sent_at IS DISTINCT FROM OLD.sent_at OR NEW.export_snapshot IS DISTINCT FROM OLD.export_snapshot THEN
    RAISE EXCEPTION 'Thời điểm gửi và bản gửi khách không được sửa'; END IF;
   IF NEW.status IS DISTINCT FROM OLD.status AND NOT (
-     (OLD.status = 'SENT' AND NEW.status IN ('CONFIRMED','CANCELLED','ARCHIVED'))
+     (OLD.status = 'SENT' AND NEW.status IN ('UNDER_REVIEW','CONFIRMED','CANCELLED','ARCHIVED'))
+     OR (OLD.status = 'UNDER_REVIEW' AND NEW.status IN ('CONFIRMED','CANCELLED','ARCHIVED'))
      OR (OLD.status = 'CANCELLED' AND NEW.status = 'ARCHIVED')
      -- Bản đã xác nhận mà không còn gắn đoàn (đã thay bằng bản khác) thì vẫn huỷ được.
      OR (OLD.status = 'CONFIRMED' AND NEW.status = 'CANCELLED' AND NOT EXISTS (
@@ -250,8 +253,8 @@ BEGIN
    IF OLD.status = 'CONFIRMED' AND NEW.status = 'ARCHIVED' THEN
     RAISE EXCEPTION 'Báo giá đang gắn đoàn chưa hoàn tất: chỉ lưu trữ khi đoàn đã Hoàn tất hoặc Huỷ'; END IF;
    RAISE EXCEPTION 'Chuyển trạng thái không hợp lệ: % → %', OLD.status, NEW.status; END IF;
- ELSIF NEW.status IN ('CONFIRMED','CANCELLED','ARCHIVED') THEN
-  RAISE EXCEPTION 'Báo giá chưa gửi: dùng send_quotation trước khi xác nhận/huỷ/lưu trữ';
+ ELSIF NEW.status IN ('UNDER_REVIEW','CONFIRMED','CANCELLED','ARCHIVED') THEN
+  RAISE EXCEPTION 'Báo giá chưa gửi: dùng send_quotation trước khi xem xét/xác nhận/huỷ/lưu trữ';
  END IF;
  IF NEW.deleted_at IS NOT NULL AND (OLD.status NOT IN ('DRAFT','READY') OR retained) THEN
   RAISE EXCEPTION 'Chỉ xoá mềm được bản nháp chưa gửi, chưa có dự toán'; END IF;
@@ -327,7 +330,7 @@ END $$;
 CREATE OR REPLACE FUNCTION bbk_travel.guard_quotation() RETURNS TRIGGER LANGUAGE plpgsql AS $$
 DECLARE retained BOOLEAN;
  lifecycle TEXT[] := ARRAY['status','sent_at','export_snapshot','confirmed_at','cancelled_at','cancel_reason',
-   'archived_at','fulfilment_stage','completed_at'];
+   'archived_at','fulfilment_stage','completed_at','status_reason'];
 BEGIN
  IF TG_OP = 'INSERT' THEN
   IF NEW.valid_until < NEW.created_at::date THEN
@@ -343,12 +346,13 @@ BEGIN
   IF NEW.sent_at IS DISTINCT FROM OLD.sent_at OR NEW.export_snapshot IS DISTINCT FROM OLD.export_snapshot THEN
    RAISE EXCEPTION 'Thời điểm gửi và bản gửi khách không được sửa'; END IF;
   IF NEW.status IS DISTINCT FROM OLD.status AND NOT (
-     (OLD.status = 'SENT' AND NEW.status IN ('CONFIRMED','CANCELLED','ARCHIVED'))
+     (OLD.status = 'SENT' AND NEW.status IN ('UNDER_REVIEW','CONFIRMED','CANCELLED','ARCHIVED'))
+     OR (OLD.status = 'UNDER_REVIEW' AND NEW.status IN ('CONFIRMED','CANCELLED','ARCHIVED'))
      OR (OLD.status = 'CONFIRMED' AND NEW.status = 'CANCELLED' AND OLD.fulfilment_stage IS DISTINCT FROM 'DONE')
      OR (OLD.status IN ('CONFIRMED','CANCELLED') AND NEW.status = 'ARCHIVED')) THEN
    RAISE EXCEPTION 'Chuyển trạng thái không hợp lệ: % → %', OLD.status, NEW.status; END IF;
- ELSIF NEW.status IN ('CONFIRMED','CANCELLED','ARCHIVED') THEN
-  RAISE EXCEPTION 'Báo giá chưa gửi: dùng send_quotation trước khi xác nhận/huỷ/lưu trữ';
+ ELSIF NEW.status IN ('UNDER_REVIEW','CONFIRMED','CANCELLED','ARCHIVED') THEN
+  RAISE EXCEPTION 'Báo giá chưa gửi: dùng send_quotation trước khi xem xét/xác nhận/huỷ/lưu trữ';
  END IF;
  IF NEW.deleted_at IS NOT NULL AND (OLD.status NOT IN ('DRAFT','READY') OR retained) THEN
   RAISE EXCEPTION 'Chỉ xoá mềm được bản nháp chưa gửi, chưa có dự toán'; END IF;
