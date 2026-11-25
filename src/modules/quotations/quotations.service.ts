@@ -158,6 +158,10 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
     cancel: (actorId: number, id: number, reason: string) =>
       lifecycle(actorId, id, (trx) => deps.quotations.cancel(trx, id, reason)),
 
+    /** UC-Q07: đối tác đang xem xét bản đã gửi — chỉ đọc, chờ khách chốt/phản hồi. */
+    markUnderReview: (actorId: number, id: number, reason: string) =>
+      lifecycle(actorId, id, (trx) => deps.quotations.markUnderReview(trx, id, reason)),
+
     /** UC-D01: đổi bước vận hành (Chuẩn bị đoàn/Đang chạy/Chờ feedback/Hoàn tất), hoặc mở lại bản Hoàn tất. */
     advanceStage: (actorId: number, id: number, to: FulfilmentStage, reason?: string) =>
       runInTx(actorId, async (trx) => {

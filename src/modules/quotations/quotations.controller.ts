@@ -27,6 +27,8 @@ export function createQuotationsController(s: QuotationsService, items: Quotatio
     remove: ({ user, params }: ById<undefined>) => s.remove(user.id, params.id),
     cancel: ({ user, params, body }: ById<typeof S.CancelQuotationBodySchema>) =>
       s.cancel(user.id, params.id, body.reason),
+    review: ({ user, params, body }: ById<typeof S.ReviewQuotationBodySchema>) =>
+      s.markUnderReview(user.id, params.id, body.reason),
     advanceStage: ({ user, params, body }: ById<typeof S.AdvanceStageBodySchema>) =>
       s.advanceStage(user.id, params.id, body.to, body.reason),
     createVersion: ({ user, params, body }: ById<typeof S.CreateVersionBodySchema>) =>

@@ -497,6 +497,10 @@ export interface Quotation {
   singleRoomSupplement: Numeric | null;
   startDate: string;
   status: Generated<string>;
+  /**
+   * Lý do khi chuyển sang Đang xem xét (mark_quotation_under_review); chỉ đọc, không phải giá.
+   */
+  statusReason: string | null;
   totalAmount: Generated<Numeric>;
   totalCostAmount: Generated<Numeric>;
   tourId: number;
@@ -662,6 +666,16 @@ export interface QuotationStageHistory {
   quotationId: number;
   reason: string | null;
   toStage: string;
+}
+
+export interface QuotationStatusHistory {
+  changedAt: Generated<Timestamp>;
+  changedBy: number | null;
+  fromStatus: string | null;
+  id: Generated<number>;
+  quotationId: number;
+  reason: string | null;
+  toStatus: string;
 }
 
 export interface QuotationTerm {
@@ -1160,6 +1174,7 @@ export interface DB {
   quotationOptionItem: QuotationOptionItem;
   quotationPaxTier: QuotationPaxTier;
   quotationStageHistory: QuotationStageHistory;
+  quotationStatusHistory: QuotationStatusHistory;
   quotationTerm: QuotationTerm;
   reference: Reference;
   referenceHistory: ReferenceHistory;

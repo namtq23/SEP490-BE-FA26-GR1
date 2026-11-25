@@ -103,6 +103,15 @@ export const quotationsModule: AppModule = {
       }),
       defineRoute({
         method: 'post',
+        path: '/quotations/:id/review',
+        summary: 'UC-Q07: đối tác đang xem xét bản gửi (chỉ từ SENT)',
+        permissions: canWrite,
+        request: { ...byId, body: S.ReviewQuotationBodySchema },
+        response: detail,
+        handler: c.review,
+      }),
+      defineRoute({
+        method: 'post',
         path: '/quotations/:id/confirm',
         summary: 'Xác nhận báo giá đã gửi (confirm_quotation)',
         permissions: canWrite,

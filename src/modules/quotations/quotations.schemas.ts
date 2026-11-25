@@ -7,7 +7,7 @@ const date = () => z.string().openapi({ format: 'date' });
 const dateTime = () => z.string().nullable().openapi({ format: 'date-time' });
 
 export const QuotationStatusSchema = z
-  .enum(['DRAFT', 'READY', 'SENT', 'CONFIRMED', 'CANCELLED', 'ARCHIVED'])
+  .enum(['DRAFT', 'READY', 'SENT', 'UNDER_REVIEW', 'CONFIRMED', 'CANCELLED', 'ARCHIVED'])
   .openapi('QuotationStatus');
 
 /** UC-D01: bước vận hành sau xác nhận. Chỉ có giá trị khi status = CONFIRMED. */
@@ -53,6 +53,7 @@ export const QuotationSchema = z
     confirmedAt: dateTime(),
     cancelledAt: dateTime(),
     cancelReason: z.string().nullable(),
+    statusReason: z.string().nullable(),
     archivedAt: dateTime(),
     deletedAt: dateTime(),
   })
@@ -185,6 +186,12 @@ export type UpdateQuotationBody = z.output<typeof UpdateQuotationBodySchema>;
 export const CancelQuotationBodySchema = z
   .object({ reason: z.string().trim().min(1).max(2000).openapi({ example: 'Đối tác huỷ đoàn' }) })
   .openapi('CancelQuotationBody');
+
+export const ReviewQuotationBodySchema = z
+  .object({
+    reason: z.string().trim().min(1).max(2000).openapi({ example: 'Đối tác muốn thương lượng lại giá' }),
+  })
+  .openapi('ReviewQuotationBody');
 
 export const AdvanceStageBodySchema = z
   .object({

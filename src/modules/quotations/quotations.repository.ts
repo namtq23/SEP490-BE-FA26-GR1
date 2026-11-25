@@ -40,6 +40,7 @@ const HEADER_COLUMNS = [
   'q.confirmedAt',
   'q.cancelledAt',
   'q.cancelReason',
+  'q.statusReason',
   'q.archivedAt',
   'q.deletedAt',
   'applied.id as appliedVersionId',
@@ -120,6 +121,9 @@ export const quotationsRepository = {
   },
   async confirm(db: Executor, id: number) {
     await sql`select bbk_travel.confirm_quotation(${id})`.execute(db);
+  },
+  async markUnderReview(db: Executor, id: number, reason: string) {
+    await sql`select bbk_travel.mark_quotation_under_review(${id}, ${reason})`.execute(db);
   },
   async cancel(db: Executor, id: number, reason: string) {
     await sql`select bbk_travel.cancel_quotation(${id}, ${reason})`.execute(db);
