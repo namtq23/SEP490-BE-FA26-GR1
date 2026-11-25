@@ -18,6 +18,7 @@ export const quotationPricingContextRepository = {
         'exchangeRateBaseCurrency',
         'exchangeRate',
         'markupPercent',
+        'supplierFocToCustomer',
         'singleRoomSupplement',
         'sentAt',
       ])

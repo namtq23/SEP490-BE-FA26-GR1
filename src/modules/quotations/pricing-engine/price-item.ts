@@ -97,6 +97,12 @@ export function priceItem(item: EngineItem, input: EngineInput): ItemResult {
     supplierFocQuantity = focQuantityOf(item.quantity, policy);
     costQuantity = Math.max(item.quantity - supplierFocQuantity, 0);
   }
+  // Tuỳ chọn của báo giá: lợi ích FOC NCC chuyển cho khách → trừ cả vào SL tính bán.
+  // Tắt: giữ SL tính bán đang lưu (có thể đã sửa tay); service đặt lại = SL khi vừa tắt.
+  const saleQuantity =
+    isService && q.supplierFocToCustomer
+      ? Math.max(item.quantity - supplierFocQuantity, 0)
+      : item.saleQuantity;
 
   // 2. Phụ thu / giảm giá: cộng dồn, mỗi quy tắc tính trên giá vốn gốc; bình quân theo số lần dùng.
   let deltaPerOccurrence = 0;
@@ -165,6 +171,7 @@ export function priceItem(item: EngineItem, input: EngineInput): ItemResult {
     serviceDates: dates,
     supplierFocQuantity,
     costQuantity,
+    saleQuantity,
     focSource,
     adjustments,
     baseCostUnitPrice: base,
@@ -175,7 +182,7 @@ export function priceItem(item: EngineItem, input: EngineInput): ItemResult {
     salePriceMode: item.salePriceMode,
     unitPrice,
     costTotalAmount: round(costQuantity * occ * (isService ? costUnitPrice : base), 2),
-    totalAmount: round(item.saleQuantity * occ * unitPrice, 2),
+    totalAmount: round(saleQuantity * occ * unitPrice, 2),
     warnings,
   };
 }

@@ -27,6 +27,7 @@ const HEADER_COLUMNS = [
   'q.exchangeRate',
   'q.markupPercent',
   'q.isNoShopping',
+  'q.supplierFocToCustomer',
   'q.totalCostAmount',
   'q.totalAmount',
   'q.pricePerPerson',

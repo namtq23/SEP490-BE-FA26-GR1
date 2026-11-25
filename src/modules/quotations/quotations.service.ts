@@ -29,6 +29,7 @@ const PRICING_HEADER_FIELDS = [
   'currencyCode',
   'exchangeRate',
   'exchangeRateBaseCurrency',
+  'supplierFocToCustomer',
 ] as const;
 
 export interface QuotationsServiceDeps extends QuotationRepos {
@@ -130,6 +131,9 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
           input = { ...input, endDate };
         }
         await deps.quotations.update(trx, id, input);
+        // Vừa tắt "FOC NCC giảm giá bán": trả SL tính bán về bằng SL trước khi tính lại.
+        if (input.supplierFocToCustomer === false && q.supplierFocToCustomer)
+          await deps.items.resetServiceSaleQuantities(trx, id);
         if (PRICING_HEADER_FIELDS.some((k) => input[k] !== undefined)) await repriceQuotation(trx, id);
         return detail(id, trx);
       }),
@@ -194,6 +198,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
           exchangeRate: src.exchangeRate,
           markupPercent: src.markupPercent,
           isNoShopping: src.isNoShopping,
+          supplierFocToCustomer: src.supplierFocToCustomer,
           singleRoomSupplement: src.singleRoomSupplement,
           validUntil: input.validUntil ?? src.validUntil,
           // Mốc "đặt trước N ngày" theo bản gốc, để sửa báo giá không làm mất ưu đãi đặt sớm.

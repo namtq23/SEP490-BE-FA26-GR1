@@ -521,6 +521,7 @@ CREATE TABLE bbk_travel.quotation (
  exchange_rate NUMERIC(18,6) NOT NULL CHECK (exchange_rate > 0),   -- đơn vị tiền cơ sở / 1 đơn vị tiền báo giá
  markup_percent NUMERIC(8,4) CHECK (markup_percent >= 0),
  is_no_shopping BOOLEAN NOT NULL DEFAULT FALSE,
+ supplier_foc_to_customer BOOLEAN NOT NULL DEFAULT FALSE,           -- 0042: FOC NCC trừ cả vào SL tính bán
  total_cost_amount NUMERIC(18,2) NOT NULL DEFAULT 0,
  total_amount NUMERIC(18,2) NOT NULL DEFAULT 0,
  price_per_person NUMERIC(18,2) NOT NULL DEFAULT 0,
@@ -1448,6 +1449,8 @@ COMMENT ON COLUMN bbk_travel.quotation_item.base_cost_unit_price IS 'Giá vốn/
 COMMENT ON COLUMN bbk_travel.quotation_item.markup_percent IS 'Markup engine dùng cho dòng (quy tắc MARKUP hoặc markup báo giá). NULL khi giá bán MANUAL.';
 COMMENT ON COLUMN bbk_travel.quotation_item.sale_price_mode IS 'AUTO = giá bán theo quy tắc; MANUAL = Sale nhập, engine không ghi đè.';
 COMMENT ON COLUMN bbk_travel.quotation_item.foc_mode IS 'AUTO = engine tính supplier_foc_quantity theo ô giá/quy tắc FOC; MANUAL = Sale nhập.';
+COMMENT ON COLUMN bbk_travel.quotation.supplier_foc_to_customer IS
+  'TRUE: FOC NCC trừ cả vào số lượng tính bán (lợi ích chuyển cho khách); FALSE: chỉ giảm vốn.';
 COMMENT ON COLUMN bbk_travel.quotation.pricing_date IS 'Mốc xét điều kiện days_before của quy tắc giá: ngày tạo bản gốc, phiên bản sau sao chép. Không sửa qua API.';
 COMMENT ON COLUMN bbk_travel.tour_item.service_price_id IS 'Giá gợi ý; giá thực dùng nằm ở quotation_item.';
 COMMENT ON TABLE bbk_travel.reference_no IS 'Giữ theo RP3 (id/reference_id/name); ý nghĩa nghiệp vụ cần xác nhận.';

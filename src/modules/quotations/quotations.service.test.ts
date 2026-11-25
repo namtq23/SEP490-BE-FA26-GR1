@@ -90,6 +90,7 @@ function setup(h: object = header) {
     listOptionItems: vi.fn().mockResolvedValue([]),
     listPaxTiers: vi.fn().mockResolvedValue([]),
     listTerms: vi.fn().mockResolvedValue([]),
+    resetServiceSaleQuantities: vi.fn(),
   } as unknown as QuotationItemsRepository;
   const versioning = { copyChildren: vi.fn() } as unknown as QuotationVersioningRepository;
   const tx = fakeTxRunner();
@@ -101,7 +102,7 @@ function setup(h: object = header) {
     versioning,
     now: () => new Date('2026-10-12T00:00:00Z'),
   });
-  return { service, quotations, versioning, tx };
+  return { service, quotations, items, versioning, tx };
 }
 
 describe('quotations.service', () => {
@@ -118,6 +119,34 @@ describe('quotations.service', () => {
     );
   });
 
+  describe('supplierFocToCustomer', () => {
+    it('bật/tắt thì tính lại giá; vừa tắt thì trả SL tính bán về bằng SL trước khi tính', async () => {
+      const { repriceQuotation } = await import('./quotation-repricing.js');
+      const on = setup({ ...header, supplierFocToCustomer: true });
+      await on.service.update(42, 10, { supplierFocToCustomer: false });
+      expect(on.items.resetServiceSaleQuantities).toHaveBeenCalledWith(expect.anything(), 10);
+      expect(repriceQuotation).toHaveBeenCalledWith(expect.anything(), 10);
+    });
+
+    it('bật cờ hoặc gửi lại giá trị cũ thì không đặt lại SL tính bán', async () => {
+      const off = setup({ ...header, supplierFocToCustomer: false });
+      await off.service.update(42, 10, { supplierFocToCustomer: true });
+      expect(off.items.resetServiceSaleQuantities).not.toHaveBeenCalled();
+      const alreadyOff = setup({ ...header, supplierFocToCustomer: false });
+      await alreadyOff.service.update(42, 10, { supplierFocToCustomer: false });
+      expect(alreadyOff.items.resetServiceSaleQuantities).not.toHaveBeenCalled();
+    });
+
+    it('phiên bản mới chép cờ từ bản nguồn', async () => {
+      const { service, quotations } = setup({ ...header, supplierFocToCustomer: true });
+      await service.createVersion(42, 10, {});
+      expect(quotations.insert).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ supplierFocToCustomer: true, versionNumber: 3 }),
+      );
+    });
+  });
+
   it('creates the header with created_by = actor and an auto number', async () => {
     const { service, quotations, tx } = setup();
     await service.create(42, {
@@ -132,6 +161,7 @@ describe('quotations.service', () => {
       exchangeRateBaseCurrency: 'VND',
       exchangeRate: 26000,
       isNoShopping: false,
+      supplierFocToCustomer: false,
       validUntil: '2026-11-30',
     });
     expect(quotations.insert).toHaveBeenCalledWith(

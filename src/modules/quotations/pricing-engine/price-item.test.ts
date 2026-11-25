@@ -152,6 +152,43 @@ describe('priceItem — FOC, markup, giá bán', () => {
     expect(disabled).toMatchObject({ supplierFocQuantity: 0, costQuantity: 16, focSource: 'NONE' });
   });
 
+  describe('tuỳ chọn FOC NCC giảm giá bán (supplierFocToCustomer)', () => {
+    const withOption = (item: EngineItem, on: boolean) => {
+      const base = input({ rules: [] }, [item]);
+      return priceItem(item, { ...base, quotation: { ...base.quotation, supplierFocToCustomer: on } });
+    };
+    const cellFoc = (over: Partial<EngineItem> = {}) =>
+      hotelItem({ quantity: 16, saleQuantity: 16, priceFocPolicy: { paid: 15, free: 1 }, ...over });
+
+    it('tắt (mặc định): FOC NCC chỉ giảm vốn, SL tính bán giữ nguyên', () => {
+      const item = cellFoc();
+      const r = withOption(item, false);
+      expect(r).toMatchObject({ supplierFocQuantity: 1, costQuantity: 15, saleQuantity: 16 });
+      expect(r.totalAmount).toBe(Math.round(16 * item.occurrenceCount * r.unitPrice * 100) / 100);
+    });
+
+    it('bật: SL tính bán = SL − FOC NCC, tiền bán giảm đúng phần NCC tặng', () => {
+      const off = withOption(cellFoc(), false);
+      const on = withOption(cellFoc(), true);
+      expect(on).toMatchObject({ supplierFocQuantity: 1, costQuantity: 15, saleQuantity: 15 });
+      expect(on.unitPrice).toBe(off.unitPrice);
+      expect(on.costTotalAmount).toBe(off.costTotalAmount);
+      expect(on.totalAmount).toBeCloseTo((off.totalAmount * 15) / 16, 2);
+    });
+
+    it('bật: dùng cả FOC nhập tay', () => {
+      const r = withOption(
+        hotelItem({ quantity: 16, saleQuantity: 16, focMode: 'MANUAL', supplierFocQuantity: 2, costQuantity: 14 }),
+        true,
+      );
+      expect(r.saleQuantity).toBe(14);
+    });
+
+    it('tắt: giữ SL tính bán đã sửa tay', () => {
+      expect(withOption(cellFoc({ saleQuantity: 12 }), false).saleQuantity).toBe(12);
+    });
+  });
+
   it('keeps manual FOC and cost quantity', () => {
     const r = price(
       [focRule()],
