@@ -159,6 +159,7 @@ export async function loadPricing(
         exchangeRateBaseCurrency: q.exchangeRateBaseCurrency,
         exchangeRate: Number(q.exchangeRate),
         markupPercent: q.markupPercent === null ? null : Number(q.markupPercent),
+        supplierFocToCustomer: q.supplierFocToCustomer,
       },
       items: items.map((r) => toEngineItem(r, decisionsOf(r.id))),
       rules: ruleRows.map((r) => toRuleDto(r, conditions)),

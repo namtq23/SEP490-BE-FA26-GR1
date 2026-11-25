@@ -37,6 +37,9 @@ export const QuotationSchema = z
     exchangeRate: z.number(),
     markupPercent: z.number().nullable(),
     isNoShopping: z.boolean(),
+    supplierFocToCustomer: z.boolean().openapi({
+      description: 'true = FOC NCC trừ cả vào số lượng tính bán (lợi ích chuyển cho khách); false = chỉ giảm vốn',
+    }),
     totalCostAmount: z.number(),
     totalAmount: z.number(),
     pricePerPerson: z.number(),
@@ -167,6 +170,10 @@ const headerFields = z.object({
     .openapi({ description: 'Số đơn vị tiền cơ sở / 1 đơn vị tiền báo giá', example: 26000 }),
   markupPercent: z.number().min(0).nullish().openapi({ example: 15 }),
   isNoShopping: z.boolean().default(false),
+  supplierFocToCustomer: z
+    .boolean()
+    .default(false)
+    .openapi({ description: 'FOC NCC chuyển thành giảm giá bán: SL tính bán = SL − FOC NCC' }),
   singleRoomSupplement: money().nullish(),
   validUntil: isoDate().openapi({ example: '2026-11-30' }),
 });
@@ -190,7 +197,11 @@ export type CreateQuotationBody = z.output<typeof CreateQuotationBodySchema>;
 
 export const UpdateQuotationBodySchema = headerFields
   .partial()
-  .extend({ focGuestCount: z.number().int().min(0).optional(), isNoShopping: z.boolean().optional() })
+  .extend({
+    focGuestCount: z.number().int().min(0).optional(),
+    isNoShopping: z.boolean().optional(),
+    supplierFocToCustomer: z.boolean().optional(),
+  })
   .refine(endAfterStart, endMessage)
   .openapi('UpdateQuotationBody');
 export type UpdateQuotationBody = z.output<typeof UpdateQuotationBodySchema>;

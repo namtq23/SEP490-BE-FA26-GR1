@@ -55,6 +55,16 @@ export const quotationItemsRepository = {
     if (hasKeys(values)) await db.updateTable('quotationItem').set(values).where('id', '=', itemId).execute();
   },
 
+  /** Tắt "FOC NCC giảm giá bán": SL tính bán của dòng dịch vụ trở lại bằng SL. */
+  async resetServiceSaleQuantities(db: Executor, quotationId: number): Promise<void> {
+    await db
+      .updateTable('quotationItem')
+      .set((eb) => ({ saleQuantity: eb.ref('quantity') }))
+      .where('quotationId', '=', quotationId)
+      .where('itemType', '=', 'SERVICE')
+      .execute();
+  },
+
   async deleteItem(db: Executor, quotationId: number, itemId: number): Promise<boolean> {
     // Remove memberships while both parents still exist: guard_quote_child validates them
     // on DELETE too, so relying on FK cascade after deleting the item rejects valid A/B rows.

@@ -509,6 +509,10 @@ export interface Quotation {
    * Lý do khi chuyển sang Đang xem xét (mark_quotation_under_review); chỉ đọc, không phải giá.
    */
   statusReason: string | null;
+  /**
+   * TRUE: FOC NCC trừ cả vào số lượng tính bán (lợi ích chuyển cho khách); FALSE: chỉ giảm vốn.
+   */
+  supplierFocToCustomer: Generated<boolean>;
   totalAmount: Generated<Numeric>;
   totalCostAmount: Generated<Numeric>;
   tourId: number;
