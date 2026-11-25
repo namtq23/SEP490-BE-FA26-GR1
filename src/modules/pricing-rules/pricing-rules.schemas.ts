@@ -163,6 +163,35 @@ export const RuleSchema = z
   .openapi('PricingRule');
 export type RuleDto = z.output<typeof RuleSchema>;
 
+/** `GET /rules/:id/quotations` — báo giá đang có dòng điều chỉnh từ quy tắc. */
+export const RuleQuotationsSchema = z
+  .object({
+    quotations: z.array(
+      z.object({
+        id: z.number().int(),
+        quotationNumber: z.string(),
+        versionNumber: z.number().int(),
+        status: z.string(),
+        startDate: isoDate(),
+        endDate: isoDate(),
+        partnerName: z.string(),
+        tourName: z.string().nullable(),
+        currencyCode: z.string(),
+        itemCount: z.number().int(),
+        enabled: z.boolean().openapi({ description: 'Còn ít nhất một dòng đang bật quy tắc' }),
+        totalDelta: z.number().nullable().openapi({ description: 'Tổng điều chỉnh của các dòng đang bật' }),
+      }),
+    ),
+    hiddenDrafts: z
+      .number()
+      .int()
+      .openapi({ description: 'Bản nháp/sẵn sàng của Sale khác — không lộ chi tiết (issue #110)' }),
+    inactive: z.number().int().openapi({
+      description: 'Báo giá đã huỷ / lưu trữ hoặc phiên bản cũ đã bị thay — chỉ đếm (vẫn chặn xoá quy tắc)',
+    }),
+  })
+  .openapi('PricingRuleQuotations');
+
 /** `GET /price-sheets/:id/rules` — quy tắc áp cho một bảng giá (spec quy-tac-gia §6). */
 export const SheetRulesSchema = z
   .object({

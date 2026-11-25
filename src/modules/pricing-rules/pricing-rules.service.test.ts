@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeDb, fakeTxRunner } from '../../../test/helpers/fakes.js';
-import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
+import { BusinessRuleError, ForbiddenError, NotFoundError } from '../../shared/errors/index.js';
 import type { PricingRulesRepository } from './pricing-rules.repository.js';
 import { ExceptionBodySchema, RuleBodySchema } from './pricing-rules.schemas.js';
-import { createPricingRulesService } from './pricing-rules.service.js';
+import { createPricingRulesService, OUT_OF_DEPARTMENT, VISA_RULE_MESSAGE } from './pricing-rules.service.js';
 
 const row = {
   id: 7,
@@ -50,7 +50,9 @@ const body = (over: Record<string, unknown> = {}) =>
     ...over,
   });
 
-function setup(overrides: Partial<Record<keyof PricingRulesRepository, unknown>> = {}) {
+type Access = { roles: string[]; departments: string[] };
+function setup(overrides: Partial<Record<keyof PricingRulesRepository, unknown>> & { access?: Access } = {}) {
+  const { access: actorAccess, ...repoOverrides } = overrides;
   const repo = {
     listRules: vi.fn().mockResolvedValue([row]),
     findRule: vi.fn().mockResolvedValue(row),
@@ -64,10 +66,24 @@ function setup(overrides: Partial<Record<keyof PricingRulesRepository, unknown>>
       .mockResolvedValue({ id: 3, name: 'KS Phố Cổ', serviceCategory: 'ACCOMMODATION' }),
     existingCatalogIds: vi.fn(async (_db: unknown, _a: string, ids: number[]) => ids),
     existingVehicleRegionIds: vi.fn(async (_db: unknown, ids: number[]) => ids),
-    ...overrides,
+    countAdjustments: vi.fn().mockResolvedValue(0),
+    deleteRule: vi.fn(),
+    listQuotationUsages: vi.fn().mockResolvedValue([]),
+    ...repoOverrides,
   } as unknown as PricingRulesRepository;
   const tx = fakeTxRunner();
-  return { service: createPricingRulesService({ db: fakeDb, runInTx: tx.runInTx, repo }), repo, tx };
+  const access = vi.fn().mockResolvedValue(actorAccess ?? { roles: ['TONG_QUAN'], departments: [] });
+  return {
+    service: createPricingRulesService({
+      db: fakeDb,
+      runInTx: tx.runInTx,
+      repo,
+      access,
+      canManage: async (_db, q, actorId) => q.createdBy === actorId,
+    }),
+    repo,
+    tx,
+  };
 }
 
 describe('pricingRules schemas — giá trị theo loại', () => {
@@ -235,5 +251,110 @@ describe('pricingRules.service', () => {
     expect(repo.replaceConditions).toHaveBeenCalledWith(expect.anything(), 7, []);
     await service.setStatus(4, 'general', 7, { status: 'PAUSED' });
     expect(repo.updateRule).toHaveBeenLastCalledWith(expect.anything(), 7, { status: 'PAUSED' });
+  });
+
+  it('deletes a rule never applied to a quotation', async () => {
+    const { service, repo } = setup();
+    await service.remove(4, 'general', 7);
+    expect(repo.deleteRule).toHaveBeenCalledWith(expect.anything(), 7);
+  });
+
+  it('refuses to delete a rule already applied to quotation lines (409)', async () => {
+    const { service, repo } = setup({ countAdjustments: vi.fn().mockResolvedValue(3) });
+    await expect(service.remove(4, 'general', 7)).rejects.toMatchObject({
+      statusCode: 409,
+      details: { quotationItems: 3 },
+    });
+    expect(repo.deleteRule).not.toHaveBeenCalled();
+  });
+
+  it('does not delete a supplier rule through /rules', async () => {
+    const { service, repo } = setup({ findRule: vi.fn().mockResolvedValue({ ...row, supplierId: 3 }) });
+    await expect(service.remove(4, 'general', 7)).rejects.toThrow(NotFoundError);
+    expect(repo.deleteRule).not.toHaveBeenCalled();
+  });
+
+  describe('phạm vi bộ phận', () => {
+    const luuTru = { access: { roles: ['QUAN_LY'], departments: ['LUU_TRU'] } };
+    const nhaHang = { access: { roles: ['QUAN_LY'], departments: ['NHA_HANG_CANH_DIEM'] } };
+
+    it('lets a department manager write rules of their own services', async () => {
+      const { service, repo } = setup(luuTru);
+      await service.create(4, body());
+      await service.setStatus(4, 'general', 7, { status: 'PAUSED' });
+      await service.remove(4, 'general', 7);
+      expect(repo.deleteRule).toHaveBeenCalled();
+    });
+
+    it('blocks a manager from rules of another department (create, toggle, edit, delete)', async () => {
+      const { service, repo } = setup(nhaHang);
+      await expect(service.create(4, body())).rejects.toThrow(OUT_OF_DEPARTMENT);
+      await expect(service.setStatus(4, 'general', 7, { status: 'PAUSED' })).rejects.toThrow(ForbiddenError);
+      await expect(service.update(4, 'general', 7, body({ serviceCategories: ['DINING'] }))).rejects.toThrow(
+        ForbiddenError,
+      );
+      await expect(service.remove(4, 'general', 7)).rejects.toThrow(ForbiddenError);
+      expect(repo.insertRule).not.toHaveBeenCalled();
+      expect(repo.updateRule).not.toHaveBeenCalled();
+      expect(repo.deleteRule).not.toHaveBeenCalled();
+    });
+
+    it('lets Tổng quản write rules of every department', async () => {
+      const { service, repo } = setup({ access: { roles: ['TONG_QUAN'], departments: ['BAN_GIAM_DOC'] } });
+      await service.setStatus(4, 'general', 7, { status: 'PAUSED' });
+      await service.create(4, body({ serviceCategories: ['DINING'] }));
+      expect(repo.insertRule).toHaveBeenCalled();
+    });
+  });
+
+  it("lists current quotations only, counting others' drafts and inactive ones", async () => {
+    const usage = (id: number, status: string, createdBy: number, currentVersionId: number | null = id) => ({
+      id,
+      quotationNumber: `Q${id}`,
+      versionNumber: 1,
+      status,
+      startDate: '2026-12-10',
+      endDate: '2026-12-12',
+      createdBy,
+      currencyCode: 'USD',
+      partnerName: 'Demo',
+      tourName: 'Hà Nội – Hạ Long 3N2Đ',
+      archivedAt: null as Date | null,
+      currentVersionId,
+      itemCount: '2',
+      enabled: true,
+      totalDelta: '-12.50',
+    });
+    const { service } = setup({
+      listQuotationUsages: vi.fn().mockResolvedValue([
+        usage(1, 'SENT', 9),
+        usage(2, 'DRAFT', 4, null),
+        usage(3, 'DRAFT', 9, null),
+        usage(4, 'CANCELLED', 9, null),
+        usage(5, 'SENT', 9, 6), // bản cũ: mã báo giá đã có bản mới hơn được gửi / xác nhận
+        { ...usage(7, 'CONFIRMED', 9), archivedAt: new Date() },
+      ]),
+    });
+    const res = await service.quotations(4, 'general', 7);
+    expect(res.quotations.map((q) => q.id)).toEqual([1, 2]);
+    expect(res.hiddenDrafts).toBe(1);
+    expect(res.inactive).toBe(3);
+    expect(res.quotations[0]).toMatchObject({ itemCount: 2, totalDelta: -12.5 });
+    expect(res.quotations[0]).not.toHaveProperty('createdBy');
+    expect(res.quotations[0]).not.toHaveProperty('currentVersionId');
+  });
+
+  it('UC-D09: refuses to create or edit a visa rule, but an old one can still be paused or deleted', async () => {
+    const { service, repo } = setup({
+      findRule: vi.fn().mockResolvedValue({ ...row, serviceCategories: ['VISA'] }),
+    });
+    await expect(service.create(4, body({ serviceCategories: ['VISA'] }))).rejects.toThrow(VISA_RULE_MESSAGE);
+    await expect(service.update(4, 'general', 7, body({ serviceCategories: ['VISA'] }))).rejects.toThrow(
+      BusinessRuleError,
+    );
+    expect(repo.insertRule).not.toHaveBeenCalled();
+    await service.setStatus(4, 'general', 7, { status: 'PAUSED' });
+    await service.remove(4, 'general', 7);
+    expect(repo.deleteRule).toHaveBeenCalled();
   });
 });

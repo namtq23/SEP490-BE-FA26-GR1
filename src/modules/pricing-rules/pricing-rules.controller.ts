@@ -13,11 +13,14 @@ export function createPricingRulesController(s: PricingRulesService, scope: Rule
     list: ({ query }: HandlerInput<undefined, typeof S.RuleListQuerySchema, undefined>) =>
       s.list(scope, query),
     get: ({ params }: HandlerInput<Id, undefined, undefined>) => s.get(scope, params.id),
+    quotations: ({ user, params }: HandlerInput<Id, undefined, undefined>) =>
+      s.quotations(user.id, scope, params.id),
     create: ({ user, body }: HandlerInput<undefined, undefined, Body>) => s.create(user.id, body),
     update: ({ user, params, body }: HandlerInput<Id, undefined, Body>) =>
       s.update(user.id, scope, params.id, body),
     setStatus: ({ user, params, body }: HandlerInput<Id, undefined, typeof S.RuleStatusBodySchema>) =>
       s.setStatus(user.id, scope, params.id, body),
+    remove: ({ user, params }: HandlerInput<Id, undefined, undefined>) => s.remove(user.id, scope, params.id),
   };
 }
 

@@ -65,6 +65,54 @@ export const pricingRulesRepository = {
       .returningAll()
       .executeTakeFirst(),
   /** Điều kiện luôn được thay toàn bộ (form gửi lại cả danh sách). */
+  /** Số dòng báo giá đã sinh điều chỉnh từ quy tắc (FK ON DELETE RESTRICT). */
+  countAdjustments: async (db: Executor, ruleId: number) => {
+    const row = await db
+      .selectFrom('quotationItemAdjustment')
+      .select((eb) => eb.fn.countAll<string>().as('items'))
+      .where('pricingRuleId', '=', ruleId)
+      .executeTakeFirstOrThrow();
+    return Number(row.items);
+  },
+  /** Báo giá (chưa xoá) có dòng điều chỉnh sinh từ quy tắc, mới khởi hành trước. */
+  listQuotationUsages: (db: Executor, ruleId: number) =>
+    db
+      .selectFrom('quotationItemAdjustment as a')
+      .innerJoin('quotation as q', 'q.id', 'a.quotationId')
+      .innerJoin('partnerAgent as pa', 'pa.id', 'q.partnerAgentId')
+      .leftJoin('tour as t', 't.id', 'q.tourId')
+      .where('a.pricingRuleId', '=', ruleId)
+      .where('q.deletedAt', 'is', null)
+      .groupBy(['q.id', 'pa.name', 't.name'])
+      .select([
+        'q.id',
+        'q.quotationNumber',
+        'q.versionNumber',
+        'q.status',
+        'q.startDate',
+        'q.endDate',
+        'q.createdBy',
+        'q.currencyCode',
+        'pa.name as partnerName',
+        't.name as tourName',
+        'q.archivedAt',
+      ])
+      // Bản hiện hành của mã báo giá: bản đã xác nhận mới nhất; chưa có thì bản đã gửi / đang xem xét mới nhất.
+      .select(
+        sql<number | null>`(select q2.id from bbk_travel.quotation q2
+          where q2.quotation_number = q.quotation_number and q2.deleted_at is null and q2.archived_at is null
+            and q2.status in ('CONFIRMED', 'SENT', 'UNDER_REVIEW')
+          order by (q2.status = 'CONFIRMED') desc, q2.version_number desc limit 1)`.as('currentVersionId'),
+      )
+      .select(sql<string>`count(distinct a.quotation_item_id)`.as('itemCount'))
+      .select(sql<boolean>`bool_or(a.is_enabled)`.as('enabled'))
+      .select(sql<string | null>`sum(a.total_delta) filter (where a.is_enabled)`.as('totalDelta'))
+      .orderBy('q.startDate', 'desc')
+      .orderBy('q.quotationNumber')
+      .orderBy('q.versionNumber', 'desc')
+      .execute(),
+  /** Điều kiện xoá theo (ON DELETE CASCADE). */
+  deleteRule: (db: Executor, id: number) => db.deleteFrom('pricingRule').where('id', '=', id).execute(),
   replaceConditions: async (db: Executor, ruleId: number, rows: ConditionInsert[]) => {
     await db.deleteFrom('pricingRuleCondition').where('ruleId', '=', ruleId).execute();
     if (rows.length > 0)
