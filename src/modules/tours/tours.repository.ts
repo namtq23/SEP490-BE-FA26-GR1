@@ -133,7 +133,29 @@ export const toursRepository = {
       )
       .orderBy('i.itemOrder')
       .execute();
-    return days.map((d) => ({ ...d, items: items.filter((i) => i.tourDayId === d.id) }));
+    const dayIds = days.map((d) => d.id);
+    const { rows: areaRows } = await sql<{ tourDayId: number; areaId: number; areaName: string }>`
+      SELECT tda.tour_day_id AS "tourDayId", a.id AS "areaId", a.name AS "areaName"
+      FROM tour_day_area tda
+      JOIN administrative_area a ON a.id = tda.administrative_area_id
+      WHERE tda.tour_day_id = ANY(${dayIds})
+      ORDER BY a.name, a.id
+    `.execute(db);
+    return days.map((d) => {
+      const dayAreas = areaRows.filter((r) => r.tourDayId === d.id);
+      const administrativeAreaIds = dayAreas.length
+        ? dayAreas.map((r) => Number(r.areaId))
+        : d.administrativeAreaId
+          ? [d.administrativeAreaId]
+          : [];
+      const areaNames = dayAreas.length ? dayAreas.map((r) => r.areaName) : d.areaName ? [d.areaName] : [];
+      return {
+        ...d,
+        administrativeAreaIds,
+        areaNames,
+        items: items.filter((i) => i.tourDayId === d.id),
+      };
+    });
   },
   async create(db: Executor, actorId: number, input: CreateTour) {
     const row = await db

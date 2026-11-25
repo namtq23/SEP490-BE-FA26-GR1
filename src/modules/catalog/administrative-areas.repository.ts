@@ -15,7 +15,7 @@ const base = (db: Executor) =>
 
 export const administrativeAreasRepository = {
   list(db: Executor, countryId?: number) {
-    let q = base(db);
+    let q = base(db).where('a.code', 'not like', 'DEMO-%');
     if (countryId) q = q.where('a.countryId', '=', countryId);
     return q.orderBy('c.name').orderBy('a.name').orderBy('a.id').execute();
   },
