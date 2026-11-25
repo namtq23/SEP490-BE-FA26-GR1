@@ -17,6 +17,8 @@ import {
 } from './group-operations.schemas.js';
 import type { GuestImportInput } from './group-intake.schemas.js';
 import { validateEvisaDocuments } from './evisa-profile.service.js';
+import { intakeRepository } from './group-intake.repository.js';
+import { assertUniqueGuests } from './guest-unique.js';
 import { validateImportImages, storeImportImages } from './guest-import-images.service.js';
 
 export function createGroupGuestsService(tx: TxRunner) {
@@ -41,27 +43,15 @@ export function createGroupGuestsService(tx: TxRunner) {
     await r.updateRequest(ex, reqId, { customerConfirmed: false });
     await r.message(ex, reqId, actor, body, 'GUEST_LIST');
   }
-  function duplicate(rows: z.infer<typeof GuestRecord>[]) {
-    const keys = new Set<string>();
-    for (const row of rows) {
-      const key = row.profile.passportNumber
-        ? 'p:' + row.profile.passportNumber.toUpperCase().replace(/\s/g, '')
-        : 'n:' +
-          row.fullName.toLocaleLowerCase().trim() +
-          '|' +
-          row.nationality.toUpperCase() +
-          '|' +
-          row.profile.dateOfBirth;
-      if (keys.has(key))
-        throw new BusinessRuleError(`Khách trùng: ${row.fullName}. Sửa hồ sơ hiện có thay vì nhập lại.`);
-      keys.add(key);
-    }
-  }
+  type Row = z.infer<typeof GuestRecord>;
+  const saved = (guests: unknown[]) => guests.map((g) => GuestRecord.parse(g));
+  const duplicate = async (ex: Executor, groupId: number, existing: Row[], incoming: Row[]) =>
+    assertUniqueGuests(existing, incoming, await intakeRepository.documentHashes(ex, groupId));
   return {
     add: (actor: number, groupId: number, input: z.infer<typeof GuestInput>) =>
       tx(actor, async (ex) => {
         const { req, guests } = await editable(ex, actor, groupId);
-        duplicate([...guests.map((g) => GuestRecord.parse(g)), input]);
+        await duplicate(ex, groupId, saved(guests), [input]);
         await validateEvisaDocuments(ex, groupId, input.profile);
         await r.insertGuest(ex, { ...input, profile: JSON.stringify(input.profile), groupId });
         await record(ex, actor, req.id, `Thêm khách: ${input.fullName}`);
@@ -71,14 +61,19 @@ export function createGroupGuestsService(tx: TxRunner) {
         const { req, guests } = await editable(ex, actor, groupId);
         if (req.revision !== input.revision)
           throw new ConflictError('Danh sách đã thay đổi. Tải lại trước khi nhập file.');
-        duplicate([...guests.map((g) => GuestRecord.parse(g)), ...input.guests]);
+        const before = saved(guests);
+        await duplicate(ex, groupId, before, input.guests);
         validateImportImages(input.guests);
+        const stored: Row[] = [];
         for (const guest of input.guests) {
           await validateEvisaDocuments(ex, groupId, guest.profile);
           const prepared = await storeImportImages(ex, actor, groupId, guest);
           await validateEvisaDocuments(ex, groupId, prepared.profile);
           await r.insertGuest(ex, { ...prepared, profile: JSON.stringify(prepared.profile), groupId });
+          stored.push(GuestRecord.parse(prepared));
         }
+        // Ảnh nhúng trong file vừa lưu thành tài liệu mới: kiểm lại theo SHA-256 để bắt một ảnh dùng cho hai dòng.
+        await duplicate(ex, groupId, before, stored);
         await record(ex, actor, req.id, `Nhập ${input.guests.length} khách từ danh sách chuẩn hoá`);
         return { imported: input.guests.length };
       }),
@@ -97,7 +92,7 @@ export function createGroupGuestsService(tx: TxRunner) {
           throw new BusinessRuleError('Bỏ chọn khách khỏi danh sách làm visa trước');
         const changes = GuestInput.parse(input);
         await validateEvisaDocuments(ex, groupId, changes.profile);
-        duplicate([...guests.filter((g) => g.id !== guestId).map((g) => GuestRecord.parse(g)), changes]);
+        await duplicate(ex, groupId, saved(guests.filter((g) => g.id !== guestId)), [changes]);
         await r.editGuest(ex, groupId, guestId, {
           ...changes,
           profile: JSON.stringify(GuestProfile.parse(changes.profile)),
