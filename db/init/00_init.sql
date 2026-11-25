@@ -1652,3 +1652,16 @@ CREATE TABLE bbk_travel.group_intake_content (
 CREATE INDEX ON bbk_travel.group_intake_document(group_id);
 CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON bbk_travel.group_intake_document
  FOR EACH ROW EXECUTE FUNCTION bbk_travel.audit_change();
+
+-- Người cùng sửa báo giá (migration 0040): người tạo cấp quyền cho seller khác theo MÃ báo giá
+-- (mọi phiên bản cùng quotation_number). Không gồm đoàn: travel_group.seller_id vẫn là người tạo.
+CREATE TABLE bbk_travel.quotation_collaborator (
+ quotation_number VARCHAR(100) NOT NULL,
+ user_id BIGINT NOT NULL REFERENCES bbk_travel.app_user(id) ON DELETE CASCADE,
+ granted_by BIGINT NOT NULL REFERENCES bbk_travel.app_user(id),
+ granted_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY (quotation_number, user_id)
+);
+CREATE INDEX ix_quotation_collaborator_user ON bbk_travel.quotation_collaborator (user_id);
+CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON bbk_travel.quotation_collaborator
+ FOR EACH ROW EXECUTE FUNCTION bbk_travel.audit_change();

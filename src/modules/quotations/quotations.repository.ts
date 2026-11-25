@@ -80,8 +80,27 @@ export type QuotationRow = Awaited<ReturnType<typeof quotationsRepository.findBy
 export type QuotationInsert = Insertable<DB['quotation']>;
 
 export const quotationsRepository = {
-  async list(db: Executor, q: QuotationListQuery & { createdById?: number }) {
+  /** viewerId: bản DRAFT/READY chỉ người tạo và người được cấp quyền thấy (issue #110). */
+  async list(
+    db: Executor,
+    q: QuotationListQuery & { createdById?: number; viewerId?: number; managedById?: number },
+  ) {
     let base = headerQuery(db).where('q.deletedAt', 'is', null);
+    const collaboratorOf = (userId: number) =>
+      sql<boolean>`exists (select 1 from bbk_travel.quotation_collaborator c
+        where c.quotation_number = q.quotation_number and c.user_id = ${userId})`;
+    const viewerId = q.viewerId;
+    if (viewerId !== undefined)
+      base = base.where((eb) =>
+        eb.or([
+          eb('q.status', 'not in', ['DRAFT', 'READY']),
+          eb('q.createdBy', '=', viewerId),
+          collaboratorOf(viewerId),
+        ]),
+      );
+    const managedById = q.managedById;
+    if (managedById !== undefined)
+      base = base.where((eb) => eb.or([eb('q.createdBy', '=', managedById), collaboratorOf(managedById)]));
     if (q.status) base = base.where('q.status', '=', q.status);
     if (q.partnerAgentId) base = base.where('q.partnerAgentId', '=', q.partnerAgentId);
     if (q.startDateFrom) base = base.where('q.startDate', '>=', q.startDateFrom);

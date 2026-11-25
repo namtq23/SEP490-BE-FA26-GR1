@@ -525,6 +525,13 @@ export interface QuotationApplication {
   versionNumber: number;
 }
 
+export interface QuotationCollaborator {
+  grantedAt: Generated<Timestamp>;
+  grantedBy: number;
+  quotationNumber: string;
+  userId: number;
+}
+
 export interface QuotationDraft {
   createdAt: Generated<Timestamp>;
   createdBy: number;
@@ -1174,6 +1181,7 @@ export interface DB {
   pricingRuleCondition: PricingRuleCondition;
   quotation: Quotation;
   quotationApplication: QuotationApplication;
+  quotationCollaborator: QuotationCollaborator;
   quotationDraft: QuotationDraft;
   quotationEmailLog: QuotationEmailLog;
   quotationFeedback: QuotationFeedback;

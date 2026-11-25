@@ -8,6 +8,7 @@ import { createQuotationsService, generateQuotationNumber } from './quotations.s
 import type * as HistoryModule from './quotation-history.repository.js';
 import { quotationHistoryRepository } from './quotation-history.repository.js';
 import { singleSupplementState } from './quotation-single-supplement.js';
+import { quotationCollaboratorsRepository } from './quotation-collaborators.repository.js';
 vi.mock('./quotation-itinerary.repository.js', () => ({
   cloneQuotationTour: vi.fn().mockResolvedValue({ tourId: 99, mapping: new Map() }),
 }));
@@ -25,6 +26,9 @@ vi.mock('./quotation-pricing-context.repository.js', () => ({
     adjustments: vi.fn().mockResolvedValue([]),
     copyAdjustments: vi.fn(),
   },
+}));
+vi.mock('./quotation-collaborators.repository.js', () => ({
+  quotationCollaboratorsRepository: { isCollaborator: vi.fn().mockResolvedValue(false) },
 }));
 vi.mock('./quotation-repricing.js', () => ({ repriceQuotation: vi.fn() }));
 vi.mock('./quotation-single-supplement.js', () => ({ singleSupplementState: vi.fn() }));
@@ -249,6 +253,65 @@ describe('quotations.service', () => {
     await expect(confirmed.service.applyVersion(7, 10)).rejects.toMatchObject({ statusCode: 403 });
     await confirmed.service.applyVersion(42, 10);
     expect(quotationHistoryRepository.select).toHaveBeenCalledWith(expect.anything(), 'BG-1', 1, 42);
+  });
+
+  describe('phân quyền giữa các seller (issue #110)', () => {
+    const asCollaborator = () =>
+      vi.mocked(quotationCollaboratorsRepository.isCollaborator).mockResolvedValueOnce(true);
+
+    it('seller khác không sửa/gửi/huỷ/lập dự toán được báo giá tạo trực tiếp', async () => {
+      const { service, quotations } = setup();
+      await expect(service.update(7, 10, { payingGuestCount: 25 })).rejects.toMatchObject({ statusCode: 403 });
+      await expect(service.send(7, 10)).rejects.toMatchObject({ statusCode: 403 });
+      await expect(service.cancel(7, 10, 'x')).rejects.toMatchObject({ statusCode: 403 });
+      const confirmed = setup({ ...header, status: 'CONFIRMED' });
+      await expect(
+        confirmed.service.generateCostEstimate(7, 10, { versionNumber: 1 }),
+      ).rejects.toMatchObject({ statusCode: 403 });
+      expect(quotations.update).not.toHaveBeenCalled();
+      expect(quotations.send).not.toHaveBeenCalled();
+    });
+
+    it('người được cấp sửa được báo giá của người tạo', async () => {
+      const { service, quotations } = setup();
+      asCollaborator();
+      await service.update(7, 10, { payingGuestCount: 25 });
+      expect(quotations.update).toHaveBeenCalledWith(expect.anything(), 10, { payingGuestCount: 25 });
+      expect(quotationCollaboratorsRepository.isCollaborator).toHaveBeenCalledWith(expect.anything(), 'BG-1', 7);
+    });
+
+    it('người được cấp lập phiên bản mới nhưng người tạo của mã báo giá giữ nguyên', async () => {
+      const { service, quotations } = setup({ ...header, status: 'SENT', sentAt: new Date() });
+      asCollaborator();
+      await service.createVersion(7, 10, {});
+      expect(quotations.insert).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ createdBy: 42 }),
+      );
+    });
+
+    it('người được cấp không xoá được nháp (chỉ người tạo)', async () => {
+      const { service, quotations } = setup();
+      vi.mocked(quotationCollaboratorsRepository.isCollaborator).mockResolvedValue(true);
+      await expect(service.remove(7, 10)).rejects.toMatchObject({ statusCode: 403 });
+      vi.mocked(quotationCollaboratorsRepository.isCollaborator).mockResolvedValue(false);
+      expect(quotations.update).not.toHaveBeenCalled();
+    });
+
+    it('danh sách lọc theo người xem', async () => {
+      const { service, quotations } = setup();
+      await service.list(7, { page: 1, pageSize: 20 });
+      expect(quotations.list).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ viewerId: 7 }));
+    });
+
+    it('access=mine lấy báo giá tôi tạo hoặc được cấp', async () => {
+      const { service, quotations } = setup();
+      await service.list(7, { page: 1, pageSize: 20, access: 'mine' });
+      expect(quotations.list).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ managedById: 7, viewerId: 7 }),
+      );
+    });
   });
 
   describe('createVersion khi đã có đoàn', () => {

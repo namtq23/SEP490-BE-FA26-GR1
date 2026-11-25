@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
-import { BusinessRuleError, ForbiddenError, NotFoundError } from '../../shared/errors/index.js';
+import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
 import { toPage } from '../../shared/http/pagination.js';
+import { assertQuotationManager, assertQuotationOwner } from './quotation-access.js';
 import {
   loadQuotationDetail,
-  assertProgramOwner,
   requireEditableQuotation,
   requireQuotation,
   type QuotationRepos,
@@ -54,7 +54,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
   const lifecycle = (actorId: number, id: number, action: (trx: Executor) => Promise<void>) =>
     runInTx(actorId, async (trx) => {
       const q = await requireQuotation(trx, repos, id);
-      assertProgramOwner(q, actorId);
+      await assertQuotationManager(trx, q, actorId);
       await action(trx);
       return detail(id, trx);
     });
@@ -78,8 +78,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
     applyVersion: (actorId: number, id: number) =>
       runInTx(actorId, async (trx) => {
         const q = await requireQuotation(trx, repos, id);
-        if (q.createdBy !== actorId)
-          throw new ForbiddenError('Chỉ người tạo được chọn phiên bản áp dụng của báo giá này.');
+        await assertQuotationManager(trx, q, actorId);
         await history.lock(trx, q.quotationNumber);
         if (q.status !== 'CONFIRMED' || q.archivedAt)
           throw new BusinessRuleError('Chỉ áp dụng được phiên bản đã xác nhận và chưa lưu trữ/xoá.');
@@ -90,7 +89,13 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
 
     async list(actorId: number, query: QuotationListQuery) {
       const createdById = query.createdBy === 'me' ? actorId : query.createdBy;
-      const { rows, total } = await deps.quotations.list(db, { ...query, createdById });
+      const managedById = query.access === 'mine' ? actorId : undefined;
+      const { rows, total } = await deps.quotations.list(db, {
+        ...query,
+        createdById,
+        viewerId: actorId,
+        managedById,
+      });
       return toPage(rows, total, query);
     },
 
@@ -107,7 +112,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
     update: (actorId: number, id: number, input: UpdateQuotationBody) =>
       runInTx(actorId, async (trx) => {
         const q = await requireEditableQuotation(trx, repos, id);
-        assertProgramOwner(q, actorId);
+        await assertQuotationManager(trx, q, actorId);
         if (q.tourCode?.startsWith('QG-')) {
           if (input.tourId !== undefined && input.tourId !== q.tourId)
             throw new BusinessRuleError(
@@ -144,7 +149,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
     remove: (actorId: number, id: number) =>
       runInTx(actorId, async (trx) => {
         const q = await requireEditableQuotation(trx, repos, id);
-        if (q.createdBy !== actorId) throw new ForbiddenError('Chỉ người tạo được xoá báo giá nháp này.');
+        assertQuotationOwner(q, actorId, 'Chỉ người tạo được xoá báo giá nháp này.');
         await deps.quotations.update(trx, id, { deletedAt: now() });
       }),
 
@@ -159,8 +164,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
     createVersion: (actorId: number, id: number, input: { validUntil?: string; reason?: string }) =>
       runInTx(actorId, async (trx) => {
         const source = await requireQuotation(trx, repos, id);
-        if (source.createdBy !== actorId)
-          throw new ForbiddenError('Chỉ người tạo được tạo phiên bản của báo giá này.');
+        await assertQuotationManager(trx, source, actorId);
         await history.lock(trx, source.quotationNumber);
         const group = await deps.quotations.activeGroupInFamily(trx, source.quotationNumber);
         if (group && group.status !== 'PREPARING')
@@ -175,7 +179,9 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
           tourId: isolated.tourId,
           partnerAgentId: src.partnerAgentId,
           marketSegmentId: src.marketSegmentId,
-          createdBy: actorId,
+          // Người tạo của cả mã báo giá không đổi khi người được cấp lập phiên bản mới: đoàn
+          // (seller_id = created_by) và quyền xoá/cấp quyền vẫn thuộc người tạo. audit_log ghi người thao tác.
+          createdBy: source.createdBy,
           quotationNumber: src.quotationNumber,
           versionNumber,
           versionReason: input.reason?.trim() ?? null,
@@ -207,6 +213,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
     ) =>
       runInTx(actorId, async (trx) => {
         const q = await requireQuotation(trx, repos, id);
+        await assertQuotationManager(trx, q, actorId);
         // UC-Q06: dự toán lập sau khi khách xác nhận (DB cho phép cả bản nháp — chặn ở đây cho rõ nghiệp vụ).
         if (q.status !== 'CONFIRMED')
           throw new BusinessRuleError('Chỉ lập dự toán cho báo giá đã được khách xác nhận.');

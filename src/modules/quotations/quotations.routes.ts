@@ -22,6 +22,10 @@ import { createQuotationsController } from './quotations.controller.js';
 import { quotationsRepository } from './quotations.repository.js';
 import * as S from './quotations.schemas.js';
 import { createQuotationsService } from './quotations.service.js';
+import { guardQuotationVisibility } from './quotation-access.js';
+import { quotationCollaboratorsRepository } from './quotation-collaborators.repository.js';
+import { quotationCollaboratorRoutes } from './quotation-collaborators.routes.js';
+import { createQuotationCollaboratorsService } from './quotation-collaborators.service.js';
 
 const canRead = [Permission.QuotationView, Permission.QuotationManage];
 const canWrite = [Permission.QuotationManage];
@@ -43,7 +47,12 @@ export const quotationsModule: AppModule = {
       createQuotationsService({ ...base, versioning: quotationVersioningRepository }),
       createQuotationItemsService({ ...base, prices: pricesRepository }),
     );
-    return [
+    const collaborators = createQuotationCollaboratorsService({
+      ...base,
+      collaborators: quotationCollaboratorsRepository,
+    });
+    return guardQuotationVisibility(ctx.db, [
+      ...quotationCollaboratorRoutes(collaborators),
       defineRoute({
         method: 'get',
         path: '/quotations',
@@ -200,6 +209,6 @@ export const quotationsModule: AppModule = {
         response: { status: 200, schema: S.SnapshotResponseSchema },
         handler: c.snapshot,
       }),
-    ];
+    ]);
   },
 };

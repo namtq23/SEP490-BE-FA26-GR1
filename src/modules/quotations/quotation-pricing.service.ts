@@ -10,8 +10,8 @@ import {
   type PricingWarning,
 } from './pricing-engine/index.js';
 import { addDays, diffDays } from './pricing-engine/calendar.js';
+import { assertQuotationManager } from './quotation-access.js';
 import {
-  assertProgramOwner,
   loadQuotationDetail,
   requireEditableQuotation,
   requireQuotation,
@@ -98,7 +98,7 @@ export function createQuotationPricingService(deps: QuotationPricingServiceDeps)
   const write = (actorId: number, quotationId: number, fn: (trx: Executor) => Promise<void>) =>
     runInTx(actorId, async (trx) => {
       const q = await requireEditableQuotation(trx, repos, quotationId);
-      assertProgramOwner(q, actorId);
+      await assertQuotationManager(trx, q, actorId);
       await fn(trx);
       return loadQuotationDetail(trx, repos, quotationId);
     });
