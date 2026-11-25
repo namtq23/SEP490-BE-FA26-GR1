@@ -8,7 +8,9 @@ name: bbk-travel-api
 
 services:
   db:
-    image: postgres:16-alpine
+    # pgvector cho tìm kiếm AI (BE-AIR §5.3). Cùng PostgreSQL 16 nên volume cũ vẫn mở được; image Debian khác
+    # bộ collation với bản alpine cũ → nếu log báo "collation version mismatch" thì chạy REINDEX DATABASE một lần.
+    image: pgvector/pgvector:pg16
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-bbk_travel}

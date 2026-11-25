@@ -218,4 +218,18 @@ Không ghi DB bằng `ctx.db` trực tiếp ngoài transaction — audit_log s�
 
 Xem `.env.example`. Bắt buộc: `DATABASE_URL`, `JWT_SECRET` (≥ 32 ký tự). Sai cấu hình → API dừng ngay khi khởi động với danh sách lỗi.
 
+Trợ lý AI (spec BE-AIR/BE-AQA) — mặc định tắt, mọi `/ai/*` trả 503:
+
+| Biến | Mặc định | Ghi chú |
+| --- | --- | --- |
+| `AI_ENABLED` | `false` | Bật thì bắt buộc có `OPENAI_API_KEY` và `OPENAI_CHAT_MODEL` |
+| `OPENAI_API_KEY` | — | Không log, không trả về client |
+| `OPENAI_CHAT_MODEL` | — | Model hỗ trợ Structured Outputs + function calling |
+| `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | 1536 chiều; đổi model thì phải nhúng lại toàn bộ |
+| `AI_MAX_INPUT_CHARS` | `8000` | Giới hạn văn bản dán vào |
+| `AI_DAILY_TOKEN_BUDGET` | `2000000` | Vượt trong ngày → 429; cảnh báo ở 80% |
+| `AI_WORKER_ENABLED` | `true` | Worker nhúng chạy trong tiến trình API |
+
+DB cần extension `vector` → image `pgvector/pgvector:pg16` (đã đổi trong `docker-compose.yml`).
+
 Xem thêm quy trình làm việc nhóm trong [CONTRIBUTING.md](CONTRIBUTING.md).
