@@ -156,6 +156,15 @@ export const quotationsModule: AppModule = {
         handler: c.history,
       }),
       defineRoute({
+        method: 'get',
+        path: '/quotations/:id/status-history',
+        summary: 'Lịch sử đổi trạng thái kèm lý do (mới nhất trước)',
+        permissions: canRead,
+        request: byId,
+        response: { status: 200, schema: z.array(S.QuotationStatusEventSchema) },
+        handler: c.statusHistory,
+      }),
+      defineRoute({
         method: 'post',
         path: '/quotations/:id/apply',
         summary: 'Chọn phiên bản đã xác nhận làm bản đang áp dụng, không tạo bản sao',

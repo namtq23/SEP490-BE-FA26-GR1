@@ -83,6 +83,11 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
       );
     },
 
+    async statusHistory(id: number) {
+      await requireQuotation(db, repos, id);
+      return deps.quotations.listStatusHistory(db, id);
+    },
+
     applyVersion: (actorId: number, id: number) =>
       runInTx(actorId, async (trx) => {
         const q = await requireQuotation(trx, repos, id);

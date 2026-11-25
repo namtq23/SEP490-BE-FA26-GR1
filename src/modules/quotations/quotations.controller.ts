@@ -16,6 +16,7 @@ export function createQuotationsController(s: QuotationsService, items: Quotatio
       s.list(user.id, query),
     get: ({ params }: ById) => s.get(params.id),
     history: ({ params }: ById) => s.history(params.id),
+    statusHistory: ({ params }: ById) => s.statusHistory(params.id),
     create: ({ user, body }: HandlerInput<undefined, undefined, typeof S.CreateQuotationBodySchema>) =>
       s.create(user.id, body),
     update: ({ user, params, body }: ById<typeof S.UpdateQuotationBodySchema>) =>
