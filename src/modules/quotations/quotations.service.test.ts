@@ -9,6 +9,10 @@ import type * as HistoryModule from './quotation-history.repository.js';
 import { quotationHistoryRepository } from './quotation-history.repository.js';
 import { singleSupplementState } from './quotation-single-supplement.js';
 import { quotationCollaboratorsRepository } from './quotation-collaborators.repository.js';
+import { tripDocJobs } from '../ai/trips/trip-doc-jobs.js';
+vi.mock('../ai/trips/trip-doc-jobs.js', () => ({
+  tripDocJobs: { tour: vi.fn(async () => {}), quotation: vi.fn(async () => {}) },
+}));
 vi.mock('./quotation-itinerary.repository.js', () => ({
   cloneQuotationTour: vi.fn().mockResolvedValue({ tourId: 99, mapping: new Map() }),
 }));
@@ -275,6 +279,8 @@ describe('quotations.service', () => {
     await service.confirm(42, 10);
     expect(quotations.confirm).toHaveBeenCalledWith(expect.anything(), 10);
     expect(quotationHistoryRepository.select).toHaveBeenCalledWith(expect.anything(), 'BG-1', 1, 42);
+    // BE-AIR-05: chương trình đã chốt vào kho tìm kiếm, cùng transaction.
+    expect(tripDocJobs.quotation).toHaveBeenCalledWith(expect.anything(), 10);
   });
   it('only allows the creator to apply an active confirmed version', async () => {
     const draft = setup();
@@ -291,13 +297,15 @@ describe('quotations.service', () => {
 
     it('seller khác không sửa/gửi/huỷ/lập dự toán được báo giá tạo trực tiếp', async () => {
       const { service, quotations } = setup();
-      await expect(service.update(7, 10, { payingGuestCount: 25 })).rejects.toMatchObject({ statusCode: 403 });
+      await expect(service.update(7, 10, { payingGuestCount: 25 })).rejects.toMatchObject({
+        statusCode: 403,
+      });
       await expect(service.send(7, 10)).rejects.toMatchObject({ statusCode: 403 });
       await expect(service.cancel(7, 10, 'x')).rejects.toMatchObject({ statusCode: 403 });
       const confirmed = setup({ ...header, status: 'CONFIRMED' });
-      await expect(
-        confirmed.service.generateCostEstimate(7, 10, { versionNumber: 1 }),
-      ).rejects.toMatchObject({ statusCode: 403 });
+      await expect(confirmed.service.generateCostEstimate(7, 10, { versionNumber: 1 })).rejects.toMatchObject(
+        { statusCode: 403 },
+      );
       expect(quotations.update).not.toHaveBeenCalled();
       expect(quotations.send).not.toHaveBeenCalled();
     });
@@ -307,7 +315,11 @@ describe('quotations.service', () => {
       asCollaborator();
       await service.update(7, 10, { payingGuestCount: 25 });
       expect(quotations.update).toHaveBeenCalledWith(expect.anything(), 10, { payingGuestCount: 25 });
-      expect(quotationCollaboratorsRepository.isCollaborator).toHaveBeenCalledWith(expect.anything(), 'BG-1', 7);
+      expect(quotationCollaboratorsRepository.isCollaborator).toHaveBeenCalledWith(
+        expect.anything(),
+        'BG-1',
+        7,
+      );
     });
 
     it('người được cấp lập phiên bản mới nhưng người tạo của mã báo giá giữ nguyên', async () => {
@@ -331,7 +343,10 @@ describe('quotations.service', () => {
     it('danh sách lọc theo người xem', async () => {
       const { service, quotations } = setup();
       await service.list(7, { page: 1, pageSize: 20 });
-      expect(quotations.list).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ viewerId: 7 }));
+      expect(quotations.list).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ viewerId: 7 }),
+      );
     });
 
     it('access=mine lấy báo giá tôi tạo hoặc được cấp', async () => {
