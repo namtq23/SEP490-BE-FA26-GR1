@@ -328,4 +328,22 @@ describe('POST /ai/ask (BE-AQA-04)', () => {
       'Tài liệu đã lưu chưa có thông tin này. Hãy hỏi nhân viên giá của bộ phận phụ trách.',
     );
   });
+
+  it('ngày ghi rõ trong câu hỏi thắng ngày của phạm vi (ngày đi); câu không nêu ngày thì dùng ngày phạm vi', async () => {
+    vi.mocked(scopeRepo.quotationItem).mockResolvedValue({
+      id: 90,
+      quotationId: 31,
+      startDate: '2027-01-09',
+      marketSegmentId: 2,
+      supplierId: 3,
+    });
+    const { service, search, priceFacts } = setup({ rewrite: { intent: 'PRICE_FACT', date: '2026-12-15' } });
+    await service.ask(user, { question: 'Giá phòng đêm 15/12/2026?', scope: { quotationItemId: 90 } });
+    expect(search).toHaveBeenCalledWith(expect.objectContaining({ validOn: '2026-12-15' }));
+    expect(priceFacts).toHaveBeenCalledWith(fakeDb, expect.objectContaining({ date: '2026-12-15' }));
+
+    const noDate = setup({ rewrite: { intent: 'POLICY', date: 'không rõ' } });
+    await noDate.service.ask(user, { question: 'Huỷ phòng thế nào?', scope: { quotationItemId: 90 } });
+    expect(noDate.search).toHaveBeenCalledWith(expect.objectContaining({ validOn: '2027-01-09' }));
+  });
 });

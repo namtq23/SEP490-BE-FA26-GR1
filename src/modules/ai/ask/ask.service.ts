@@ -118,7 +118,9 @@ export function createAskService(deps: AskDeps) {
     let supplierIds = scope.supplierIds;
     if (!supplierIds.length && rw.supplierNames.length)
       supplierIds = (await askScopeRepository.suppliersByName(db, rw.supplierNames)).map((s) => s.id);
-    const date = scope.date ?? (rw.date && ISO_DATE.test(rw.date) ? rw.date : null);
+    // Ngày ghi rõ trong câu hỏi ("đêm 15/12/2026") thắng ngày của phạm vi (ngày đi báo giá / yêu cầu tour).
+    const questionDate = rw.date && ISO_DATE.test(rw.date) ? rw.date : null;
+    const date = questionDate ?? scope.date;
     const sourceTypes = Src.SOURCES_BY_INTENT[intent].filter(
       (t) => t !== 'FEEDBACK_COMMENT' || user.canSeeFeedback,
     );
