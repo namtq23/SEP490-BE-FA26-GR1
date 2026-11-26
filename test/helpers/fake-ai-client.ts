@@ -24,7 +24,7 @@ export function createFakeAiClient() {
     },
     async embed(_model, inputs) {
       embedCalls.push(inputs);
-      return { vectors: inputs.map(fakeEmbedding), tokens: inputs.join(' ').length / 4 };
+      return { vectors: inputs.map(fakeEmbedding), tokens: Math.ceil(inputs.join(' ').length / 4) };
     },
   };
 
