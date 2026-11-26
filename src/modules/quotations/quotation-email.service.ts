@@ -7,6 +7,9 @@ import { requireQuotation, type QuotationRepos } from './quotation-detail.js';
 import { renderQuotationEmail, type EmailLanguage, type QuotationEmailSnapshot } from './quotation-email.js';
 import type { QuotationEmailLogRow, QuotationEmailRepository } from './quotation-email.repository.js';
 import type { QuotationEmailLogDto, SendQuotationEmailBody } from './quotation-email.schemas.js';
+import { paxTierPriceSnapshot } from './quotation-pax-tier-snapshot.js';
+import { quotationPaxTiers } from './quotation-pax-tiers.js';
+import { quotationPricingContextRepository } from './quotation-pricing-context.repository.js';
 import { sendQuotationInTx } from './quotation-send.js';
 
 /** Trạng thái chưa gửi: gửi email lần đầu sẽ chạy luôn bước "gửi" (khoá phiên bản, lưu bản gửi khách). */
@@ -18,6 +21,24 @@ export interface QuotationEmailServiceDeps extends QuotationRepos {
   mailer: Mailer;
   emails: QuotationEmailRepository;
   smtpConfigured: boolean;
+  /** service_category của từng dòng (gom dịch vụ theo ngày); mặc định đọc DB. */
+  itemCategories?: (db: Executor, quotationId: number) => Promise<Map<number, string | null>>;
+  /** Bảng giá bậc tính tạm cho bản xem trước của báo giá chưa gửi; mặc định tính từ DB. */
+  previewPaxTiers?: (db: Executor, quotationId: number) => Promise<QuotationEmailSnapshot['paxTierPrices']>;
+}
+
+async function defaultItemCategories(db: Executor, quotationId: number) {
+  const rows = await quotationPricingContextRepository.items(db, quotationId);
+  return new Map(rows.map((r) => [r.id, r.serviceCategory] as const));
+}
+
+/** Báo giá chưa gửi chưa chốt bảng giá bậc: tính tạm để email xem trước giống bản sẽ gửi. */
+async function defaultPreviewPaxTiers(db: Executor, quotationId: number) {
+  try {
+    return paxTierPriceSnapshot(await quotationPaxTiers(db, quotationId));
+  } catch {
+    return null; // Giá chưa đủ để tính bậc (dòng chờ giá…): bỏ khối bảng giá trong bản xem trước.
+  }
 }
 
 export function toEmailLog(r: QuotationEmailLogRow): QuotationEmailLogDto {
@@ -39,6 +60,8 @@ export function toEmailLog(r: QuotationEmailLogRow): QuotationEmailLogDto {
 
 export function createQuotationEmailService(deps: QuotationEmailServiceDeps) {
   const { db, runInTx, mailer, emails } = deps;
+  const itemCategories = deps.itemCategories ?? defaultItemCategories;
+  const previewPaxTiers = deps.previewPaxTiers ?? defaultPreviewPaxTiers;
   const repos: QuotationRepos = { quotations: deps.quotations, items: deps.items };
 
   return {
@@ -50,8 +73,16 @@ export function createQuotationEmailService(deps: QuotationEmailServiceDeps) {
         stored?.sentAt ? stored.exportSnapshot : await deps.quotations.previewSnapshot(db, id)
       ) as QuotationEmailSnapshot | null;
       if (!snapshot) throw new NotFoundError('bản gửi khách của báo giá', id);
+      if (!stored?.sentAt && !snapshot.paxTierPrices) snapshot.paxTierPrices = await previewPaxTiers(db, id);
       const partner = await emails.recipient(db, q.partnerAgentId);
-      const mail = renderQuotationEmail({ snapshot, language, contactName: partner?.contactName });
+      const sellerEmail = await emails.senderEmail(db, q.createdBy);
+      const mail = renderQuotationEmail({
+        snapshot,
+        language,
+        contactName: partner?.contactName,
+        sellerEmail,
+        itemCategories: await itemCategories(db, id),
+      });
       return {
         to: partner?.email?.trim() || null,
         contactName: partner?.contactName ?? null,
@@ -85,6 +116,7 @@ export function createQuotationEmailService(deps: QuotationEmailServiceDeps) {
           contactName: partner?.contactName,
           message: body.message,
           sellerEmail,
+          itemCategories: await itemCategories(trx, id),
         });
         const subject = body.subject ?? mail.subject;
         const cc = [...new Set(body.cc.map((c) => c.trim()))].filter((c) => c && c !== body.to);
