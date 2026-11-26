@@ -96,6 +96,8 @@ Quy tắc:
 - dietary: yêu cầu ăn uống đặc biệt kèm số người nếu có. noShopping: true nếu khách không muốn điểm mua sắm.
 - otherRequests: các yêu cầu khác, DỊCH sang tiếng Việt, viết ngắn (vd 希望能搭夜遊船 → "Muốn đi du thuyền đêm").
   Không chép nguyên văn tiếng nước ngoài vào otherRequests/missing; nguyên văn chỉ đặt trong evidence.
+  otherRequests KHÔNG lặp lại ý đã có ở dietary, noShopping, hotelStars, visaNeeded (vd đã noShopping=true thì
+  không thêm "Không mua sắm").
 - missing: thông tin còn thiếu để báo giá (vd "Giờ bay", "Loại phòng"), viết bằng tiếng Việt.
 - evidence: trích nguyên văn đoạn ngắn trong văn bản làm căn cứ.
 - fieldConfidence: độ tin cậy 0–1 cho từng nhóm trường; null nếu văn bản không nhắc tới.
