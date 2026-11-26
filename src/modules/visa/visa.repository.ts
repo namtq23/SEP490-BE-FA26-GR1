@@ -22,6 +22,7 @@ const SERVICE_COLUMNS = [
   'v.serviceLevel',
   'v.serviceLocation',
   'v.processingDays',
+  'v.isActive',
 ] as const;
 
 const services = (db: Executor) =>
