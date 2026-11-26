@@ -57,8 +57,10 @@ export function extractionSchema(provinces: readonly string[]) {
     ),
     noShopping: z.boolean().nullable(),
     visaNeeded: z.boolean().nullable(),
-    otherRequests: z.array(z.string()),
-    missing: z.array(z.string()),
+    otherRequests: z
+      .array(z.string())
+      .describe('Yêu cầu khác, DỊCH sang tiếng Việt (không giữ chữ Trung/Hàn/Anh), mỗi ý một câu ngắn.'),
+    missing: z.array(z.string()).describe('Thông tin còn thiếu để báo giá, viết bằng tiếng Việt.'),
     fieldConfidence: z.object({
       partner: confidence.nullable(),
       dates: confidence.nullable(),
@@ -92,7 +94,8 @@ Quy tắc:
   nếu biết số khách, nếu không để null.
 - market: mã quốc gia ISO 3166-1 alpha-2 của khách (台灣/Đài Loan → TW, 韓國/Hàn Quốc → KR, 中國 → CN).
 - dietary: yêu cầu ăn uống đặc biệt kèm số người nếu có. noShopping: true nếu khách không muốn điểm mua sắm.
-- otherRequests: các yêu cầu khác, viết ngắn bằng tiếng Việt.
+- otherRequests: các yêu cầu khác, DỊCH sang tiếng Việt, viết ngắn (vd 希望能搭夜遊船 → "Muốn đi du thuyền đêm").
+  Không chép nguyên văn tiếng nước ngoài vào otherRequests/missing; nguyên văn chỉ đặt trong evidence.
 - missing: thông tin còn thiếu để báo giá (vd "Giờ bay", "Loại phòng"), viết bằng tiếng Việt.
 - evidence: trích nguyên văn đoạn ngắn trong văn bản làm căn cứ.
 - fieldConfidence: độ tin cậy 0–1 cho từng nhóm trường; null nếu văn bản không nhắc tới.
