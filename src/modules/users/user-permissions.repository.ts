@@ -1,3 +1,4 @@
+import { sql } from 'kysely';
 import type { Executor } from '../../db/database.js';
 import type { PermissionEffect } from './user-permissions.schemas.js';
 
@@ -7,7 +8,11 @@ export interface OverrideWrite {
 }
 
 export const userPermissionsRepository = {
-  /** Mã quyền mặc định từ các vai trò của user (chưa tính quyền riêng). */
+  /**
+   * Mã quyền mặc định từ các vai trò của user (chưa tính quyền riêng). Sắp theo byte (COLLATE "C")
+   * để khớp `[...set].sort()` ở effectivePermissions — collation theo ngôn ngữ của hệ điều hành
+   * (vd đổi image DB Alpine → Debian) có thể xếp "." trước "_" khác với so sánh theo mã ký tự.
+   */
   async listRolePermissionCodes(db: Executor, userId: number): Promise<string[]> {
     const rows = await db
       .selectFrom('userRole as ur')
@@ -16,7 +21,7 @@ export const userPermissionsRepository = {
       .select('p.code')
       .distinct()
       .where('ur.userId', '=', userId)
-      .orderBy('p.code')
+      .orderBy(sql`p.code COLLATE "C"`)
       .execute();
     return rows.map((r) => r.code);
   },
