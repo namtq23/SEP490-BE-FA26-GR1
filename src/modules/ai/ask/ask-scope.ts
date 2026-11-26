@@ -23,7 +23,8 @@ const iso = (d: string | Date | null | undefined) =>
 
 /**
  * Phạm vi câu hỏi (spec BE-AQA §5 bước 2): dòng báo giá → NCC của dòng + ngày đi + phân khúc; báo giá → các NCC
- * của báo giá + ngày đi; NCC → chỉ NCC đó; không có → toàn kho. `date` gửi kèm thắng ngày đi của báo giá.
+ * của báo giá + ngày đi; NCC → chỉ NCC đó; không có → toàn kho. `date` gửi kèm thắng ngày đi của báo giá;
+ * ngày ghi rõ trong câu hỏi lại thắng cả hai (chọn ở ask.service).
  */
 export async function resolveScope(db: Executor, s: AskScopeInput): Promise<ResolvedScope> {
   const base = { includeExpired: s.includeExpired === true };
