@@ -37,6 +37,7 @@ export const TicketTypeSchema = z
     eligibilityConditions: z.string().nullable(),
     serviceRef: z.string().openapi({ example: 'TICKET:7' }),
     currentPublishedPrice: PublishedPriceSchema.nullable(),
+    isActive: z.boolean().optional(),
   })
   .openapi('TicketType');
 

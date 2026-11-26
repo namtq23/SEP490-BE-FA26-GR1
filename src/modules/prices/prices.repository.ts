@@ -100,6 +100,12 @@ export const pricesRepository = {
       .leftJoin('ticketType as tt', 'tt.id', 'p.ticketTypeId')
       .leftJoin('attraction as a', 'a.id', 'tt.attractionId');
     base = base.where((eb) => eb.or([eb('p.marketSegmentId', 'is', null), eb('ms.disabled', '=', false)]));
+    // Ẩn dịch vụ con đã ngưng dùng khỏi Kho giá / chọn giá báo giá mới (vẫn giữ lịch sử ở báo giá cũ).
+    base = base.where(
+      sql<boolean>`coalesce(rt.is_active, vr.is_active, vs.is_active, mp.is_active, tt.is_active, true)`,
+      '=',
+      true,
+    );
     // Cảnh điểm áp mọi thị trường, có thể gắn HĐ/mùa; ô ma trận thị trường cũ giữ cho lịch sử.
     base = base.where((eb) =>
       eb.or([
