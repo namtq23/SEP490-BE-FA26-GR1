@@ -89,6 +89,7 @@ export const quotationPricingContextRepository = {
         'qi.totalAmount',
         'qi.isApplied',
         'qi.singleRoomCount',
+        'qi.singleSupplementOverride',
         'qi.singleSupplementCostTotal',
         'qi.singleSupplementTotal',
       ])

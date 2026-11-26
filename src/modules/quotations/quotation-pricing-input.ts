@@ -85,6 +85,10 @@ export function toEngineItem(
     decisions,
     singleRoomCount: Number(r.singleRoomCount ?? 0),
     singleSupplementPerNight: singleSupplementPerNight(r, quotationCurrency),
+    singleSupplementOverride:
+      r.singleSupplementOverride === null || r.singleSupplementOverride === undefined
+        ? null
+        : Number(r.singleSupplementOverride),
   };
 }
 

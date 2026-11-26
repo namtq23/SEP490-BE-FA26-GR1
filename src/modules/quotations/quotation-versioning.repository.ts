@@ -31,6 +31,7 @@ const ITEM_COPY_COLUMNS = [
   'singleRoomCount',
   'singleSupplementCost',
   'singleSupplementPrice',
+  'singleSupplementOverride',
 ] as const;
 
 /** Sao chép dữ liệu con của báo giá sang phiên bản mới. */

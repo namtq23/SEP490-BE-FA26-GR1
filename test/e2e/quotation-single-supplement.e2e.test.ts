@@ -213,6 +213,37 @@ describe('E2E: per-line single-room supplement added to the total (E1-06)', () =
     expect((await pricing()).singleSupplement.auto).toBe(149.5);
   });
 
+  it('a manual line supplement replaces the computed one (no rooms × nights, no markup); cost stays computed', async () => {
+    const patch = (value: number | null) =>
+      as('sale')(api().patch(`/api/v1/quotations/${s.quotationId}/items/${itemIds[1]}`))
+        .send({ singleSupplementOverride: value })
+        .expect(200);
+    // Quá 2 chữ số thập phân → từ chối, không để DB làm tròn ngầm.
+    for (const bad of [50.001, 50.000000001])
+      await as('sale')(api().patch(`/api/v1/quotations/${s.quotationId}/items/${itemIds[1]}`))
+        .send({ singleSupplementOverride: bad })
+        .expect(400);
+    await patch(30);
+    let d = await detail();
+    // Chặng 2 tự tính 1 × 1 × 50 × 1,15 = 57,5 → nhập tay 30: 4197,5 − 57,5 + 30 = 4170; ÷ 20 = 208,5.
+    expect(line(d, 1)).toMatchObject({ singleSupplementOverride: 30, singleSupplementTotal: 30 });
+    expect(d.totalAmount).toBe(4170);
+    expect(d.pricePerPerson).toBe(208.5);
+    // Vốn vẫn tự tính: dịch vụ 3520 + phụ thu NET 80 + 50 = 3650.
+    expect(d.totalCostAmount).toBe(3650);
+    expect((await pricing()).singleSupplement.auto).toBe(122);
+    // Lưu lại dòng (đổi số lượng) → engine tính lại không ghi đè số nhập tay.
+    await as('sale')(api().patch(`/api/v1/quotations/${s.quotationId}/items/${itemIds[1]}`))
+      .send({ singleRoomCount: 1 })
+      .expect(200);
+    expect(line(await detail(), 1)).toMatchObject({ singleSupplementTotal: 30 });
+    // null → quay lại tự tính.
+    await patch(null);
+    d = await detail();
+    expect(line(d, 1)).toMatchObject({ singleSupplementOverride: null, singleSupplementTotal: 57.5 });
+    expect(d.totalAmount).toBe(4197.5);
+  });
+
   it('a new version copies single rooms and keeps the same total', async () => {
     const v = await as('sale')(api().post(`/api/v1/quotations/${s.quotationId}/versions`))
       .send({ reason: 'Kiểm tra phụ thu phòng đơn' })

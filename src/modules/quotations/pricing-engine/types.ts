@@ -95,6 +95,8 @@ export interface EngineItem {
   singleRoomCount?: number;
   /** Phụ thu phòng đơn NET / phòng / đêm theo tiền báo giá; null = ô giá không có hoặc không quy đổi được. */
   singleSupplementPerNight?: number | null;
+  /** Tổng phụ thu phòng đơn của dòng do Sale nhập tay (tiền báo giá); null/bỏ trống = tự tính. */
+  singleSupplementOverride?: number | null;
 }
 
 export interface EngineInput {

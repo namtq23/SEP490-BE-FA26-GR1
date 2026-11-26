@@ -606,7 +606,10 @@ CREATE TABLE bbk_travel.quotation_item (
  single_supplement_cost NUMERIC(18,6) NOT NULL DEFAULT 0 CHECK (single_supplement_cost >= 0),
  single_supplement_price NUMERIC(18,6) NOT NULL DEFAULT 0 CHECK (single_supplement_price >= 0),
  single_supplement_cost_total NUMERIC(18,2) GENERATED ALWAYS AS (ROUND(single_room_count * occurrence_count * single_supplement_cost, 2)) STORED,
- single_supplement_total NUMERIC(18,2) GENERATED ALWAYS AS (ROUND(single_room_count * occurrence_count * single_supplement_price, 2)) STORED,
+ -- 0046: Sale nhập tay tổng phụ thu của dòng (NULL = tự tính).
+ single_supplement_override NUMERIC(18,2) CHECK (single_supplement_override >= 0),
+ single_supplement_total NUMERIC(18,2) GENERATED ALWAYS AS (COALESCE(single_supplement_override,
+                                 ROUND(single_room_count * occurrence_count * single_supplement_price, 2))) STORED,
  CHECK (cost_quantity <= quantity AND sale_quantity <= quantity AND supplier_foc_quantity <= quantity),
  CHECK (service_price_id IS NOT NULL OR price_source <> 'REPOSITORY' OR item_type <> 'SERVICE'),
  UNIQUE (quotation_id, item_order),
@@ -1287,7 +1290,8 @@ CREATE FUNCTION bbk_travel.snapshot_quotation(p_id BIGINT) RETURNS JSONB LANGUAG
   'items', (SELECT jsonb_agg(jsonb_build_object('id', qi.id, 'day', td.day_number, 'name', qi.name, 'description', qi.description,
              'quantity', qi.quantity, 'sale_quantity', qi.sale_quantity, 'occurrences', qi.occurrence_count, 'unit', qi.unit,
              'selling_unit_price', qi.unit_price, 'selling_amount', qi.total_amount,
-             'single_rooms', qi.single_room_count, 'single_supplement_amount', qi.single_supplement_total) ORDER BY qi.item_order)
+             'single_rooms', qi.single_room_count, 'single_supplement_amount', qi.single_supplement_total,
+             'single_supplement_manual', qi.single_supplement_override IS NOT NULL) ORDER BY qi.item_order)
             FROM bbk_travel.v_active_quotation_items qi
             LEFT JOIN bbk_travel.tour_item ti ON ti.id = qi.tour_item_id
             LEFT JOIN bbk_travel.tour_day td ON td.id = ti.tour_day_id WHERE qi.quotation_id = q.id),
@@ -1300,7 +1304,8 @@ CREATE FUNCTION bbk_travel.snapshot_quotation(p_id BIGINT) RETURNS JSONB LANGUAG
                           'description', qi.description, 'quantity', qi.quantity, 'sale_quantity', qi.sale_quantity,
                           'occurrences', qi.occurrence_count, 'unit', qi.unit, 'selling_unit_price', qi.unit_price,
                           'amount', qi.total_amount, 'single_rooms', qi.single_room_count,
-                          'single_supplement_amount', qi.single_supplement_total) ORDER BY qi.item_order)
+                          'single_supplement_amount', qi.single_supplement_total,
+                          'single_supplement_manual', qi.single_supplement_override IS NOT NULL) ORDER BY qi.item_order)
                          FROM bbk_travel.quotation_option_item oi JOIN bbk_travel.quotation_item qi ON qi.id = oi.quotation_item_id
                          LEFT JOIN bbk_travel.tour_item ti ON ti.id = qi.tour_item_id
                          LEFT JOIN bbk_travel.tour_day td ON td.id = ti.tour_day_id
@@ -1481,6 +1486,7 @@ COMMENT ON COLUMN bbk_travel.quotation_item.sale_quantity IS 'Số lượng tín
 COMMENT ON COLUMN bbk_travel.quotation_item.single_room_count IS 'Số phòng đơn của dòng lưu trú (Sale nhập, mặc định 0).';
 COMMENT ON COLUMN bbk_travel.quotation_item.single_supplement_cost IS 'Phụ thu phòng đơn NET / phòng / đêm theo tiền báo giá (engine điền từ ô giá).';
 COMMENT ON COLUMN bbk_travel.quotation_item.single_supplement_price IS 'Phụ thu phòng đơn bán / phòng / đêm = NET × (1 + markup chung) (engine điền).';
+COMMENT ON COLUMN bbk_travel.quotation_item.single_supplement_override IS 'Tổng phụ thu phòng đơn của dòng do Sale nhập tay (tiền báo giá); NULL = tự tính.';
 COMMENT ON COLUMN bbk_travel.quotation_item.base_cost_unit_price IS 'Giá vốn/đv trước quy tắc giá (tiền báo giá). cost_unit_price = gốc + điều chỉnh đang bật.';
 COMMENT ON COLUMN bbk_travel.quotation_item.markup_percent IS 'Markup engine dùng cho dòng (quy tắc MARKUP hoặc markup báo giá). NULL khi giá bán MANUAL.';
 COMMENT ON COLUMN bbk_travel.quotation_item.sale_price_mode IS 'AUTO = giá bán theo quy tắc; MANUAL = Sale nhập, engine không ghi đè.';

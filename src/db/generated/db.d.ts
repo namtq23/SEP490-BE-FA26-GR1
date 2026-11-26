@@ -641,6 +641,10 @@ export interface QuotationItem {
   singleSupplementCost: Generated<Numeric>;
   singleSupplementCostTotal: Generated<Numeric | null>;
   /**
+   * Tổng phụ thu phòng đơn của dòng do Sale nhập tay (tiền báo giá); NULL = tự tính.
+   */
+  singleSupplementOverride: Numeric | null;
+  /**
    * Phụ thu phòng đơn bán / phòng / đêm = NET × (1 + markup chung) (engine điền).
    */
   singleSupplementPrice: Generated<Numeric>;
@@ -1030,6 +1034,7 @@ export interface VActiveQuotationItems {
   singleRoomCount: Numeric | null;
   singleSupplementCost: Numeric | null;
   singleSupplementCostTotal: Numeric | null;
+  singleSupplementOverride: Numeric | null;
   singleSupplementPrice: Numeric | null;
   singleSupplementTotal: Numeric | null;
   sourceCurrencyCode: string | null;

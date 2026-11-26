@@ -61,6 +61,10 @@ export const QuotationItemSchema = z
     singleSupplementPrice: z
       .number()
       .openapi({ description: 'Phụ thu phòng đơn bán / phòng / đêm = NET × (1 + markup chung)' }),
+    singleSupplementOverride: z
+      .number()
+      .nullable()
+      .openapi({ description: 'Tổng phụ thu phòng đơn của dòng do Sale nhập tay; null = tự tính' }),
     singleSupplementCostTotal: z.number().nullable().openapi({ description: 'Cột sinh tự động' }),
     singleSupplementTotal: z
       .number()
@@ -123,6 +127,18 @@ export const itemFields = z.object({
     .max(1000)
     .optional()
     .openapi({ description: 'Số phòng đơn của dòng lưu trú; phụ thu tự tính từ ô giá, cộng vào tổng (E1-06)' }),
+  // Khớp NUMERIC(18,2): tối đa 2 chữ số thập phân, để DB lưu đúng số Sale nhập (không làm tròn ngầm).
+  singleSupplementOverride: z
+    .number()
+    .min(0)
+    .max(1_000_000_000_000)
+    .refine((v) => Number(v.toFixed(2)) === v, 'Tối đa 2 chữ số thập phân')
+    .nullish()
+    .openapi({
+      description:
+        'Tổng phụ thu phòng đơn của dòng lưu trú do Sale nhập tay (tiền báo giá): thay số tự tính, không nhân ' +
+        'phòng/đêm, không cộng markup. null = quay lại tự tính.',
+    }),
 });
 
 export const CreateItemBodySchema = itemFields
