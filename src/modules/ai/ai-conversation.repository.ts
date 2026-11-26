@@ -58,6 +58,68 @@ export const aiConversationRepository = {
       .returning('id')
       .executeTakeFirstOrThrow(),
 
+  /** Toàn bộ tin nhắn của hội thoại, cũ trước. */
+  messages: (db: Executor, conversationId: number) =>
+    db
+      .selectFrom('aiMessage')
+      .select([
+        'id',
+        'question',
+        'intent',
+        'answer',
+        'notFound',
+        'citations',
+        'confidence',
+        'rating',
+        'ratingComment',
+        'createdAt',
+      ])
+      .where('conversationId', '=', conversationId)
+      .orderBy('id')
+      .execute(),
+
+  /** Tin nhắn thuộc hội thoại của đúng người hỏi (người khác → undefined, phía gọi trả 404). */
+  findOwnedMessage: (db: Executor, messageId: number, userId: number) =>
+    db
+      .selectFrom('aiMessage as m')
+      .innerJoin('aiConversation as c', 'c.id', 'm.conversationId')
+      .select(['m.id', 'm.conversationId'])
+      .where('m.id', '=', messageId)
+      .where('c.userId', '=', userId)
+      .executeTakeFirst(),
+
+  setRating: (db: Executor, messageId: number, rating: 1 | -1, comment: string | null) =>
+    db.updateTable('aiMessage').set({ rating, ratingComment: comment }).where('id', '=', messageId).execute(),
+
+  /**
+   * Câu đã được chấm (mới trước) — nguồn bổ sung bộ đánh giá offline (spec BE-AQA §8: câu bị 👎 kèm góp ý được
+   * thêm vào bộ đánh giá hằng tháng). `rating` lọc riêng 👍 hoặc 👎.
+   */
+  ratedMessages: (db: Executor, f: { rating?: 1 | -1; since?: Date; limit?: number } = {}) => {
+    let q = db
+      .selectFrom('aiMessage as m')
+      .innerJoin('aiConversation as c', 'c.id', 'm.conversationId')
+      .select([
+        'm.id',
+        'm.question',
+        'm.intent',
+        'm.answer',
+        'm.notFound',
+        'm.citations',
+        'm.rating',
+        'm.ratingComment',
+        'm.createdAt',
+        'c.scope',
+      ])
+      .where('m.rating', 'is not', null);
+    if (f.rating) q = q.where('m.rating', '=', f.rating);
+    if (f.since) q = q.where('m.createdAt', '>=', f.since);
+    return q
+      .orderBy('m.id', 'desc')
+      .limit(f.limit ?? 500)
+      .execute();
+  },
+
   /**
    * Xoá hội thoại không có hoạt động (câu hỏi mới nhất, hoặc lúc tạo nếu chưa có câu nào) quá `days` ngày.
    * Tin nhắn xoá theo ON DELETE CASCADE. Trả số hội thoại đã xoá.
