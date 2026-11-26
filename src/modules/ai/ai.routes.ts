@@ -5,6 +5,7 @@ import { Permission } from '../../shared/permissions.js';
 import { requireAiEnabled } from './ai-guard.js';
 import { createAiController } from './ai.controller.js';
 import * as S from './ai.schemas.js';
+import { AskBodySchema, AskResultSchema } from './ask/ask.schemas.js';
 
 /**
  * UC-AI-01 / UC-AI-02 — trợ lý AI cho saler (spec BE-AIR, BE-AQA).
@@ -85,6 +86,28 @@ export const aiModule: AppModule = {
         request: { params: S.SuggestionAcceptParamsSchema },
         response: { status: 204 },
         handler: c.accept,
+      }),
+      defineRoute({
+        method: 'post',
+        path: '/ai/ask',
+        summary: 'Hỏi đáp tài liệu NCC có trích nguồn (hợp đồng, điều kiện, visa, đánh giá)',
+        description:
+          'Phạm vi theo quotationItemId / quotationId / supplierId (hoặc toàn kho được xem) → model viết lại câu hỏi và ' +
+          'nhận ý định → tìm lai 8 đoạn (lọc NCC, ngày còn hiệu lực, loại dịch vụ được xem) → câu hỏi số liệu ' +
+          '(PRICE_FACT) lấy thêm Kho giá và quy tắc giá → model trả lời chỉ từ nguồn, mỗi ý có [n] → lưu hội thoại. ' +
+          'OUT_OF_SCOPE từ chối, không tìm kiếm. 422 câu hỏi ngoài 3–1000 ký tự; 404 hội thoại không phải của mình; ' +
+          '502 model lỗi; 429 hết hạn mức; 503 AI tắt.',
+        permissions: [
+          Permission.QuotationView,
+          Permission.QuotationManage,
+          Permission.PriceView,
+          Permission.PriceSheetView,
+          Permission.SupplierView,
+        ],
+        middlewares: guard,
+        request: { body: AskBodySchema },
+        response: { status: 200, schema: AskResultSchema },
+        handler: c.ask,
       }),
     ];
     return routes;

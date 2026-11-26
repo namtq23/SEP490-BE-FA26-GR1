@@ -8,6 +8,14 @@ export interface ChunkFilter {
   sourceIds?: number[];
   /** Lọc metadata dạng chứa (`metadata @> {...}`). */
   metadata?: Record<string, unknown>;
+  /** Khớp ít nhất một mẫu chứa (vd đoạn của một trong các NCC của báo giá). Mảng rỗng → không khớp gì. */
+  anyMetadata?: Record<string, unknown>[];
+  /** Bỏ đoạn có metadata chứa mẫu này (vd `{ expired: true }`). */
+  excludeMetadata?: Record<string, unknown>;
+  /** Chỉ đoạn còn hiệu lực ở ngày này (`validFrom`/`validTo` trong metadata; nguồn không có hiệu lực vẫn giữ). */
+  validOn?: string;
+  /** Loại dịch vụ người hỏi được xem; null = mọi loại. Đoạn không gắn loại dịch vụ (phản hồi khách) vẫn giữ. */
+  serviceCategories?: string[] | null;
 }
 
 export interface ChunkHit {
@@ -41,6 +49,23 @@ function applyFilter<Q extends ChunkQuery>(q: Q, f: ChunkFilter): Q {
   let out = q.where('sourceType', 'in', f.sourceTypes) as Q;
   if (f.sourceIds) out = out.where('sourceId', 'in', f.sourceIds.length ? f.sourceIds : [-1]) as Q;
   if (f.metadata) out = out.where(sql<boolean>`metadata @> ${JSON.stringify(f.metadata)}::jsonb`) as Q;
+  if (f.anyMetadata) {
+    const any = f.anyMetadata.map((m) => sql<boolean>`metadata @> ${JSON.stringify(m)}::jsonb`);
+    out = out.where(any.length ? sql<boolean>`(${sql.join(any, sql` OR `)})` : sql<boolean>`false`) as Q;
+  }
+  if (f.excludeMetadata)
+    out = out.where(sql<boolean>`NOT (metadata @> ${JSON.stringify(f.excludeMetadata)}::jsonb)`) as Q;
+  if (f.validOn)
+    out = out.where(
+      sql<boolean>`coalesce(metadata->>'validFrom', '0000-01-01') <= ${f.validOn}
+        AND coalesce(metadata->>'validTo', '9999-12-31') >= ${f.validOn}`,
+    ) as Q;
+  if (f.serviceCategories) {
+    const cats = f.serviceCategories.length ? f.serviceCategories : ['__none__'];
+    out = out.where(
+      sql<boolean>`(metadata->>'serviceCategory' IS NULL OR metadata->>'serviceCategory' IN (${sql.join(cats)}))`,
+    ) as Q;
+  }
   return out;
 }
 

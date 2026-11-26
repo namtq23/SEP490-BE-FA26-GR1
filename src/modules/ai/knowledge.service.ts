@@ -37,6 +37,10 @@ export function createKnowledgeService(deps: {
         sourceTypes: input.sourceTypes,
         sourceIds: input.sourceIds,
         metadata: input.metadata,
+        anyMetadata: input.anyMetadata,
+        excludeMetadata: input.excludeMetadata,
+        validOn: input.validOn,
+        serviceCategories: input.serviceCategories,
       };
       const [embedding] = await deps.core.embed([input.query], {
         userId: input.userId ?? null,
