@@ -12,6 +12,7 @@ const ROUTE_COLUMNS = [
   'destination',
   'distanceKm',
   'standardHours',
+  'isActive',
 ] as const;
 
 const n = (v: unknown) => Number(v ?? 0);
@@ -51,6 +52,7 @@ export const transportRepository = {
           'r.destination',
           'r.distanceKm',
           'r.standardHours',
+          'r.isActive',
           's.code as supplierCode',
           's.name as supplierName',
           's.status as supplierStatus',
