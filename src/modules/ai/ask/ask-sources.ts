@@ -108,8 +108,8 @@ export interface AskCitation {
 }
 
 /**
- * Gắn trích dẫn của model vào nguồn thật. Trích dẫn trỏ số không có trong danh sách bị bỏ; hậu kiểm câu trích
- * và số tiền làm ở BE-AQA-05.
+ * Gắn trích dẫn của model vào nguồn thật. Trích dẫn trỏ số không có trong danh sách bị bỏ; câu trích và số tiền
+ * được hậu kiểm tiếp ở citation-guard.
  */
 export function attachCitations(answer: ModelAnswer, sources: AskSource[]): AskCitation[] {
   const byN = new Map(sources.map((s) => [s.n, s]));

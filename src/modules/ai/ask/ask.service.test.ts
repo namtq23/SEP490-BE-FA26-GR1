@@ -261,4 +261,59 @@ describe('POST /ai/ask (BE-AQA-04)', () => {
     expect(sent.user).not.toContain('0912 345 678');
     expect(sent.user).not.toContain('a@b.com');
   });
+
+  describe('hậu kiểm (BE-AQA-05)', () => {
+    it('câu trích không có trong đoạn → bỏ trích dẫn; hết trích dẫn → notFound', async () => {
+      const { service } = setup({
+        rewrite: { intent: 'POLICY' },
+        hits: [hit()],
+        answer: {
+          answer: 'Gala không bắt buộc [1].',
+          citations: [{ n: 1, quote: 'Gala dinner is optional for all guests' }],
+          notFound: false,
+          confidence: 0.7,
+          followUps: [],
+        },
+      });
+      const res = await service.ask(user, { question: 'Gala 24/12?', scope: { supplierId: 3 } });
+      expect(res).toMatchObject({ notFound: true, citations: [] });
+    });
+
+    it('số tiền không có trong nguồn → unverifiedNumbers; [n] của trích dẫn bị loại được bỏ khỏi câu trả lời', async () => {
+      const { service } = setup({
+        rewrite: { intent: 'POLICY' },
+        hits: [hit()],
+        answer: {
+          answer: 'Furama bắt buộc Gala dinner đêm 24/12 [1], giá 3.000.000 ₫/khách [2].',
+          citations: [
+            { n: 1, quote: 'Compulsory Gala Dinner on 24 Dec' },
+            { n: 2, quote: 'không có' },
+          ],
+          notFound: false,
+          confidence: 0.8,
+          followUps: [],
+        },
+      });
+      const res = await service.ask(user, { question: 'Gala 24/12?', scope: { supplierId: 3 } });
+      expect(res.answer).toBe('Furama bắt buộc Gala dinner đêm 24/12 [1], giá 3.000.000 ₫/khách.');
+      expect(res.citations.map((c) => c.n)).toEqual([1]);
+      expect(res.warnings).toEqual(['unverifiedNumbers']);
+    });
+
+    it('số tiền có trong nguồn (viết khác kiểu) → không cảnh báo', async () => {
+      const { service } = setup({
+        rewrite: { intent: 'POLICY' },
+        hits: [hit()],
+        answer: {
+          answer: 'Có, 2.500.000 ₫/khách [1].',
+          citations: [{ n: 1, quote: 'VND 2,500,000 net/person' }],
+          notFound: false,
+          confidence: 0.9,
+          followUps: [],
+        },
+      });
+      const res = await service.ask(user, { question: 'Gala 24/12?', scope: { supplierId: 3 } });
+      expect(res.warnings).toEqual([]);
+    });
+  });
 });
