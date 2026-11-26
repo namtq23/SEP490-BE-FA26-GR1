@@ -30,6 +30,10 @@ function setup(overrides: Partial<Record<keyof TourRequestsRepository, unknown>>
     create: vi.fn().mockResolvedValue({ id: 1 }),
     update: vi.fn().mockResolvedValue(undefined),
     remove: vi.fn().mockResolvedValue(undefined),
+    existingAreaIds: vi.fn(async (_db: unknown, ids: number[]) => ids),
+    starTier: vi.fn().mockResolvedValue({ id: 2 }),
+    marketSegment: vi.fn().mockResolvedValue({ id: 3 }),
+    replaceAreas: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   } as unknown as TourRequestsRepository;
   const tx = fakeTxRunner();
@@ -96,5 +100,42 @@ describe('tour-requests.service', () => {
     const { service, repo } = setup();
     await service.remove(1, 1);
     expect(repo.remove).toHaveBeenCalledWith(expect.anything(), 1);
+  });
+
+  describe('BE-AIR-03 fields', () => {
+    const aiInput = { ...input, areaIds: [1, 17, 37], starTierId: 2, marketSegmentId: 3, guideCount: 2 };
+
+    it('saves the areas of a new request in the same transaction', async () => {
+      const { service, repo } = setup();
+      await service.create(1, aiInput);
+      expect(repo.create).toHaveBeenCalledWith(expect.anything(), aiInput);
+      expect(repo.replaceAreas).toHaveBeenCalledWith(expect.anything(), 1, [1, 17, 37]);
+    });
+
+    it('does not touch areas when areaIds is not sent', async () => {
+      const { service, repo } = setup();
+      await service.update(1, 1, { nights: 3 });
+      expect(repo.replaceAreas).not.toHaveBeenCalled();
+    });
+
+    it('replaces areas on update, an empty list clears them', async () => {
+      const { service, repo } = setup();
+      await service.update(1, 1, { areaIds: [] });
+      expect(repo.replaceAreas).toHaveBeenCalledWith(expect.anything(), 1, []);
+    });
+
+    it('rejects unknown areas, star tiers and market segments', async () => {
+      const unknownArea = setup({ existingAreaIds: vi.fn().mockResolvedValue([1]) });
+      await expect(unknownArea.service.create(1, aiInput)).rejects.toThrow(
+        'Tỉnh/thành không tồn tại: 17, 37.',
+      );
+      expect(unknownArea.repo.create).not.toHaveBeenCalled();
+      const unknownTier = setup({ starTier: vi.fn().mockResolvedValue(undefined) });
+      await expect(unknownTier.service.update(1, 1, { starTierId: 9 })).rejects.toBeInstanceOf(
+        BusinessRuleError,
+      );
+      const unknownSegment = setup({ marketSegment: vi.fn().mockResolvedValue(undefined) });
+      await expect(unknownSegment.service.create(1, aiInput)).rejects.toBeInstanceOf(BusinessRuleError);
+    });
   });
 });
