@@ -1,4 +1,5 @@
 import { API_PREFIX, type AppModule } from '../module.js';
+import { IdParamSchema } from '../../docs/common.schemas.js';
 import { defineRoute, type AnyRoute } from '../../shared/http/route.js';
 import { Permission } from '../../shared/permissions.js';
 import { requireAiEnabled } from './ai-guard.js';
@@ -38,6 +39,38 @@ export const aiModule: AppModule = {
         request: { body: S.ParseBodySchema },
         response: { status: 200, schema: S.ParseResultSchema },
         handler: c.parse,
+      }),
+      defineRoute({
+        method: 'post',
+        path: '/tour-requests/:id/ai/suggestions',
+        summary: 'Gợi ý 3 tour giống nhất kèm giá/khách ước tính (engine giá)',
+        description:
+          'Điểm 5 phần do BE tính (khu vực 35%, số ngày 15%, hạng KS 10%, thị trường đã chốt 15%, ngữ nghĩa 25%); ' +
+          'giá/khách do engine giá; model chỉ viết lý do và khác biệt. refresh=false dùng kết quả lưu (7 ngày, ' +
+          'yêu cầu chưa sửa).',
+        permissions: [Permission.QuotationManage],
+        middlewares: guard,
+        request: { params: IdParamSchema, body: S.SuggestionsBodySchema },
+        response: { status: 200, schema: S.SuggestionsResultSchema },
+        handler: c.suggest,
+      }),
+      defineRoute({
+        method: 'get',
+        path: '/tour-requests/:id/ai/suggestions',
+        summary: 'Gợi ý chuyến đã lưu của yêu cầu (không gọi model)',
+        permissions: [Permission.QuotationView, Permission.QuotationManage],
+        request: { params: IdParamSchema },
+        response: { status: 200, schema: S.SuggestionsResultSchema },
+        handler: c.saved,
+      }),
+      defineRoute({
+        method: 'post',
+        path: '/tour-requests/:id/ai/suggestions/:tourId/accept',
+        summary: 'Saler chọn tour gợi ý để tạo báo giá (đo chất lượng)',
+        permissions: [Permission.QuotationManage],
+        request: { params: S.SuggestionAcceptParamsSchema },
+        response: { status: 204 },
+        handler: c.accept,
       }),
     ];
     return routes;
