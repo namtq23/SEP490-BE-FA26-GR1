@@ -56,6 +56,16 @@ export const QuotationItemSchema = z
     isApplied: z.boolean(),
     costTotalAmount: z.number().nullable().openapi({ description: 'Cột sinh tự động' }),
     totalAmount: z.number().nullable().openapi({ description: 'Cột sinh tự động' }),
+    singleRoomCount: z.number().openapi({ description: 'Số phòng đơn của dòng lưu trú (E1-06)' }),
+    singleSupplementCost: z.number().openapi({ description: 'Phụ thu phòng đơn NET / phòng / đêm (tiền báo giá)' }),
+    singleSupplementPrice: z
+      .number()
+      .openapi({ description: 'Phụ thu phòng đơn bán / phòng / đêm = NET × (1 + markup chung)' }),
+    singleSupplementCostTotal: z.number().nullable().openapi({ description: 'Cột sinh tự động' }),
+    singleSupplementTotal: z
+      .number()
+      .nullable()
+      .openapi({ description: 'Cột sinh tự động; cộng vào tổng báo giá' }),
     optionIds: z.array(z.number().int()),
   })
   .openapi('QuotationItem');
@@ -106,6 +116,13 @@ export const itemFields = z.object({
   salePriceMode: z.enum(['AUTO', 'MANUAL']).optional(),
   focMode: z.enum(['AUTO', 'MANUAL']).optional(),
   isApplied: z.boolean().default(true),
+  singleRoomCount: z
+    .number()
+    .int()
+    .min(0)
+    .max(1000)
+    .optional()
+    .openapi({ description: 'Số phòng đơn của dòng lưu trú; phụ thu tự tính từ ô giá, cộng vào tổng (E1-06)' }),
 });
 
 export const CreateItemBodySchema = itemFields

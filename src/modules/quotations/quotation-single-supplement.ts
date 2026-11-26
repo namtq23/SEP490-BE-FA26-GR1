@@ -1,13 +1,16 @@
 import type { Executor } from '../../db/database.js';
-import { singleSupplementPerPax, type SupplementItem } from './pricing-engine/single-supplement.js';
 import { loadPricing, type LoadedPricing } from './quotation-pricing-input.js';
 import type { QuotationItemsRepository } from './quotation-items.repository.js';
 import type { QuotationsRepository } from './quotations.repository.js';
 
 export interface SingleSupplementState {
-  /** Tự tính cho phương án đang chọn (hoặc cả báo giá nếu chưa có phương án). */
+  /**
+   * E1-06 / Q05 (quyết định 26/11/2026): tổng phụ thu phòng đơn của các dòng lưu trú thuộc phương án đang
+   * chọn (hoặc cả báo giá nếu chưa có phương án) = Σ số phòng đơn × số đêm × (NET × (1 + markup chung)).
+   * Đã cộng vào tổng báo giá; chỉ để hiển thị tổng.
+   */
   auto: number;
-  /** Sale đã nhập tay; null = dùng số tự tính. */
+  /** Không còn nhập tay ở cấp báo giá (phụ thu nhập theo từng dòng lưu trú): luôn null khi còn sửa được. */
   manual: number | null;
   effective: number;
   /** LOCKED: báo giá đã gửi, số đã chốt lúc gửi. */
@@ -15,28 +18,18 @@ export interface SingleSupplementState {
   byOption: { optionId: number; code: string; isSelected: boolean; auto: number }[];
 }
 
-function supplementItems(loaded: LoadedPricing): SupplementItem[] {
-  const currency = loaded.header.currencyCode;
-  return loaded.items.map((row, i) => {
-    const raw = row.singleSupplement === null ? null : Number(row.singleSupplement);
-    // Ô giá cùng tiền báo giá thì không đổi; khác thì dùng tỷ giá đã lưu trên dòng.
-    const rate =
-      row.priceCurrencyCode === currency
-        ? 1
-        : row.conversionRate !== null && row.priceCurrencyCode === row.sourceCurrencyCode
-          ? Number(row.conversionRate)
-          : null;
-    return {
-      id: row.id,
-      serviceCategory: row.serviceCategory,
-      included: loaded.input.items[i]!.included,
-      occurrenceCount: Number(row.occurrenceCount),
-      perNight: raw === null || rate === null ? null : raw * rate,
-    };
-  });
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+/** Tổng phụ thu phòng đơn (thành tiền bán đã lưu) của các dòng đang áp dụng; `memberIds` null = mọi dòng. */
+function totalOf(loaded: LoadedPricing, memberIds: ReadonlySet<number> | null): number {
+  return round2(
+    loaded.items
+      .filter((row) => row.isApplied && (memberIds === null || memberIds.has(row.id)))
+      .reduce((sum, row) => sum + Number(row.singleSupplementTotal ?? 0), 0),
+  );
 }
 
-/** Phụ thu phòng đơn của báo giá: số tự tính, số nhập tay và số áp dụng (GET /pricing). */
+/** Phụ thu phòng đơn của báo giá: tổng các dòng lưu trú (GET /pricing, bản in, email). */
 export async function singleSupplementState(
   db: Executor,
   repos: { quotations: QuotationsRepository; items: QuotationItemsRepository },
@@ -48,26 +41,20 @@ export async function singleSupplementState(
     repos.quotations.listOptionTotals(db, quotationId),
     repos.items.listOptionItems(db, quotationId),
   ]);
-  const items = supplementItems(pricing);
-  const markup = pricing.input.quotation.markupPercent;
   const idsOf = (optionId: number) =>
     new Set(mapping.filter((m) => m.quotationOptionId === optionId).map((m) => m.quotationItemId));
   const byOption = options.map((o) => ({
     optionId: o.quotationOptionId!,
     code: o.code!,
     isSelected: !!o.isSelected,
-    auto: singleSupplementPerPax(items, idsOf(o.quotationOptionId!), markup),
+    auto: totalOf(pricing, idsOf(o.quotationOptionId!)),
   }));
   const selected = byOption.find((o) => o.isSelected);
-  const auto = selected ? selected.auto : byOption.length ? 0 : singleSupplementPerPax(items, null, markup);
-  const stored =
-    pricing.header.singleRoomSupplement === null ? null : Number(pricing.header.singleRoomSupplement);
-  if (pricing.sent) return { auto, manual: stored, effective: stored ?? auto, source: 'LOCKED', byOption };
-  return {
-    auto,
-    manual: stored,
-    effective: stored ?? auto,
-    source: stored === null ? 'AUTO' : 'MANUAL',
-    byOption,
-  };
+  const auto = selected ? selected.auto : byOption.length ? 0 : totalOf(pricing, null);
+  if (pricing.sent) {
+    const stored =
+      pricing.header.singleRoomSupplement === null ? null : Number(pricing.header.singleRoomSupplement);
+    return { auto, manual: stored, effective: stored ?? auto, source: 'LOCKED', byOption };
+  }
+  return { auto, manual: null, effective: auto, source: 'AUTO', byOption };
 }

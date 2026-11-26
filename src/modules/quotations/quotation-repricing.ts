@@ -38,6 +38,8 @@ const itemPatch = (r: ItemResult) => ({
   supplierFocQuantity: r.supplierFocQuantity,
   costQuantity: r.costQuantity,
   saleQuantity: r.saleQuantity,
+  singleSupplementCost: r.singleSupplementCost,
+  singleSupplementPrice: r.singleSupplementPrice,
   costUnitPrice: r.costUnitPrice,
   markupPercent: r.markupPercent,
   unitPrice: r.unitPrice,

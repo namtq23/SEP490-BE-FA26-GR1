@@ -4,12 +4,11 @@ import { withTransaction } from '../../src/db/transaction.js';
 import { addDays, createE2EContext, login, uniqueSuffix, type E2EContext } from './setup.js';
 
 /**
- * E1-06 / UC-Q05 theo kỳ vọng BBK chốt 26/11/2026: phụ thu phòng đơn = Σ phụ thu/đêm × số đêm của
- * từng dòng lưu trú → một khoản USD cố định cho một khách ở riêng suốt hành trình, hiện thành dòng
- * riêng; KHÔNG cộng vào tổng báo giá, giá tour trọn gói vẫn chia theo khách trả tiền.
- * Ví dụ file kiểm thử: 2 đêm × 20 + 1 đêm × 50 + 1 đêm × 25 = 115 USD.
+ * E1-06 / Q05 (quyết định 26/11/2026): phụ thu phòng đơn theo TỪNG DÒNG LƯU TRÚ (migration 0045).
+ * Sale nhập số phòng đơn trên dòng khách sạn; phụ thu dòng = số phòng đơn × số đêm × NET/đêm × (1 + markup
+ * chung). Phụ thu cộng vào tổng báo giá; giá/khách = tổng ÷ khách trả tiền (không chia FOC).
  */
-describe('E2E: single-room supplement across hotel legs (E1-06)', () => {
+describe('E2E: per-line single-room supplement added to the total (E1-06)', () => {
   let ctx: E2EContext;
   const sfx = uniqueSuffix();
   const s: Record<string, number> = {};
@@ -17,19 +16,23 @@ describe('E2E: single-room supplement across hotel legs (E1-06)', () => {
   const as = (who: string) => (r: request.Test) => r.set('authorization', `Bearer ${tokens[who]}`);
   const api = () => request(ctx.app);
   const start = addDays(60);
+  // Chặng: phụ thu NET/đêm, số đêm, ngày, số phòng đơn nhập trên dòng.
   const legs = [
-    { supplement: 20, nights: 2, day: 1 },
-    { supplement: 50, nights: 1, day: 3 },
-    { supplement: 25, nights: 1, day: 4 },
+    { supplement: 20, nights: 2, day: 1, singles: 2 },
+    { supplement: 50, nights: 1, day: 3, singles: 1 },
+    { supplement: 25, nights: 1, day: 4, singles: 2 },
   ];
-  const pricing = () =>
-    as('sale')(api().get(`/api/v1/quotations/${s.quotationId}/pricing`))
-      .expect(200)
-      .then((r) => r.body);
+  const itemIds: number[] = [];
+  type Line = { id: number } & Record<string, unknown>;
   const detail = () =>
     as('sale')(api().get(`/api/v1/quotations/${s.quotationId}`))
       .expect(200)
       .then((r) => r.body);
+  const pricing = () =>
+    as('sale')(api().get(`/api/v1/quotations/${s.quotationId}/pricing`))
+      .expect(200)
+      .then((r) => r.body);
+  const line = (body: { items: Line[] }, i: number) => body.items.find((x) => x.id === itemIds[i])!;
 
   beforeAll(async () => {
     ctx = createE2EContext();
@@ -53,7 +56,7 @@ describe('E2E: single-room supplement across hotel legs (E1-06)', () => {
     }
   });
 
-  it('sets up three hotels with single supplements 20 / 50 / 25 and a 5-day quotation', async () => {
+  it('sets up three hotel legs (single supplement 20 / 50 / 25) and enters single rooms per line', async () => {
     const seg = await as('admin')(api().post('/api/v1/catalog/market-segments'))
       .send({ code: `SGL_${sfx}`, name: `Phòng đơn ${sfx}`, countries: ['KR'] })
       .expect(201);
@@ -146,52 +149,76 @@ describe('E2E: single-room supplement across hotel legs (E1-06)', () => {
       })
       .expect(201);
     s.quotationId = q.body.id;
-    for (const [i, leg] of legs.entries())
-      await as('sale')(api().post(`/api/v1/quotations/${s.quotationId}/items`))
+    for (const [i, leg] of legs.entries()) {
+      const res = await as('sale')(api().post(`/api/v1/quotations/${s.quotationId}/items`))
         .send({
           tourItemId: s[`tourItem${i}`],
           servicePriceId: rooms[i]!.priceId,
           name: `Single Hotel ${i}`,
           quantity: 11,
           occurrenceCount: leg.nights,
+          singleRoomCount: leg.singles,
         })
         .expect(201);
+      itemIds.push(res.body.items.at(-1).id);
+    }
   });
 
-  it('sums supplement × nights of every hotel line into one fixed amount per single traveller', async () => {
-    // 2 × 20 + 1 × 50 + 1 × 25 = 115 (markup 0).
-    expect((await pricing()).singleSupplement).toMatchObject({ auto: 115, manual: null, effective: 115 });
-  });
-
-  it('keeps the supplement out of the package total and price per paying guest', async () => {
+  it('computes the supplement on each hotel line from its own price and nights', async () => {
     const d = await detail();
-    // 11 phòng × 80 × (2 + 1 + 1) đêm = 3520; chia 20 khách trả tiền (FOC không chia) = 176.
-    expect(d.totalAmount).toBe(3520);
-    expect(d.pricePerPerson).toBe(176);
-    const p = await pricing();
-    expect(p.totals.totalAmount).toBe(3520);
+    // markup 0: 2 × 2 × 20 = 80; 1 × 1 × 50 = 50; 2 × 1 × 25 = 50.
+    expect(line(d, 0)).toMatchObject({
+      singleRoomCount: 2,
+      singleSupplementCost: 20,
+      singleSupplementPrice: 20,
+      singleSupplementTotal: 80,
+    });
+    expect(line(d, 1)).toMatchObject({ singleRoomCount: 1, singleSupplementTotal: 50 });
+    expect(line(d, 2)).toMatchObject({ singleRoomCount: 2, singleSupplementTotal: 50 });
   });
 
-  it('follows the common markup and survives a manual override then "back to auto" after reload', async () => {
+  it('adds the supplements to the total and splits it over paying guests (FOC excluded)', async () => {
+    const d = await detail();
+    // Dịch vụ 11 phòng × 80 × 4 đêm = 3520; + phụ thu 180 = 3700; ÷ 20 khách trả tiền = 185.
+    expect(d.totalAmount).toBe(3700);
+    expect(d.totalCostAmount).toBe(3700);
+    expect(d.pricePerPerson).toBe(185);
+    const p = await pricing();
+    expect(p.totals).toMatchObject({ totalAmount: 3700, pricePerPerson: 185 });
+    expect(p.singleSupplement).toMatchObject({ auto: 180, effective: 180, manual: null, source: 'AUTO' });
+  });
+
+  it('applies the common markup once to the NET supplement', async () => {
     await as('sale')(api().patch(`/api/v1/quotations/${s.quotationId}`))
       .send({ markupPercent: 15 })
       .expect(200);
-    // 115 × 1,15 = 132,25; tổng gói tăng theo markup, phụ thu vẫn không cộng vào tổng.
-    expect((await pricing()).singleSupplement).toMatchObject({ auto: 132.25, effective: 132.25 });
-    expect((await detail()).totalAmount).toBe(4048);
-    await as('sale')(api().patch(`/api/v1/quotations/${s.quotationId}`))
-      .send({ singleRoomSupplement: 35 })
+    const d = await detail();
+    // Dịch vụ 3520 × 1,15 = 4048; phụ thu 180 × 1,15 = 207 → 4255; ÷ 20 = 212,75. Vốn giữ 3700.
+    expect(line(d, 0)).toMatchObject({ singleSupplementPrice: 23, singleSupplementTotal: 92 });
+    expect(d.totalAmount).toBe(4255);
+    expect(d.totalCostAmount).toBe(3700);
+    expect(d.pricePerPerson).toBe(212.75);
+    expect((await pricing()).singleSupplement.auto).toBe(207);
+  });
+
+  it('changing single rooms on one line updates the total after reload', async () => {
+    await as('sale')(api().patch(`/api/v1/quotations/${s.quotationId}/items/${itemIds[2]}`))
+      .send({ singleRoomCount: 0 })
       .expect(200);
-    expect((await detail()).singleRoomSupplement).toBe(35);
-    expect((await pricing()).singleSupplement).toMatchObject({ manual: 35, effective: 35, source: 'MANUAL' });
-    expect((await detail()).totalAmount).toBe(4048);
-    await as('sale')(api().patch(`/api/v1/quotations/${s.quotationId}`))
-      .send({ singleRoomSupplement: null })
-      .expect(200);
-    expect((await pricing()).singleSupplement).toMatchObject({
-      manual: null,
-      effective: 132.25,
-      source: 'AUTO',
-    });
+    const d = await detail();
+    // Bỏ 2 phòng đơn chặng 3: phụ thu (80 + 50) × 1,15 = 149,5 → 4048 + 149,5 = 4197,5; ÷ 20 = 209,88.
+    expect(line(d, 2)).toMatchObject({ singleRoomCount: 0, singleSupplementTotal: 0 });
+    expect(d.totalAmount).toBe(4197.5);
+    expect(d.pricePerPerson).toBe(209.88);
+    expect((await pricing()).singleSupplement.auto).toBe(149.5);
+  });
+
+  it('a new version copies single rooms and keeps the same total', async () => {
+    const v = await as('sale')(api().post(`/api/v1/quotations/${s.quotationId}/versions`))
+      .send({ reason: 'Kiểm tra phụ thu phòng đơn' })
+      .expect(201);
+    expect(v.body.totalAmount).toBe(4197.5);
+    const hotel0 = v.body.items.find((x: Line) => x.name === 'Single Hotel 0');
+    expect(hotel0).toMatchObject({ singleRoomCount: 2, singleSupplementTotal: 92 });
   });
 });

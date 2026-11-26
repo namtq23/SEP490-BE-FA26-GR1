@@ -601,6 +601,12 @@ CREATE TABLE bbk_travel.quotation_item (
  foc_mode VARCHAR(10) NOT NULL DEFAULT 'AUTO' CHECK (foc_mode IN ('AUTO','MANUAL')),
  cost_total_amount NUMERIC(18,2) GENERATED ALWAYS AS (ROUND(cost_quantity * occurrence_count * cost_unit_price, 2)) STORED,
  total_amount NUMERIC(18,2) GENERATED ALWAYS AS (ROUND(sale_quantity * occurrence_count * unit_price, 2)) STORED,
+ -- 0045: phụ thu phòng đơn theo dòng lưu trú, cộng vào tổng báo giá (không gộp vào total_amount của dòng).
+ single_room_count NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (single_room_count >= 0),
+ single_supplement_cost NUMERIC(18,6) NOT NULL DEFAULT 0 CHECK (single_supplement_cost >= 0),
+ single_supplement_price NUMERIC(18,6) NOT NULL DEFAULT 0 CHECK (single_supplement_price >= 0),
+ single_supplement_cost_total NUMERIC(18,2) GENERATED ALWAYS AS (ROUND(single_room_count * occurrence_count * single_supplement_cost, 2)) STORED,
+ single_supplement_total NUMERIC(18,2) GENERATED ALWAYS AS (ROUND(single_room_count * occurrence_count * single_supplement_price, 2)) STORED,
  CHECK (cost_quantity <= quantity AND sale_quantity <= quantity AND supplier_foc_quantity <= quantity),
  CHECK (service_price_id IS NOT NULL OR price_source <> 'REPOSITORY' OR item_type <> 'SERVICE'),
  UNIQUE (quotation_id, item_order),
@@ -875,9 +881,9 @@ WHERE qi.is_applied AND (
 
 CREATE VIEW bbk_travel.v_quotation_option_totals AS
 SELECT o.id AS quotation_option_id, o.quotation_id, o.code, o.name, o.is_selected,
- COALESCE(sum(qi.cost_total_amount) FILTER (WHERE qi.is_applied), 0) AS total_cost_amount,
- COALESCE(sum(qi.total_amount) FILTER (WHERE qi.is_applied), 0) AS total_amount,
- ROUND(COALESCE(sum(qi.total_amount) FILTER (WHERE qi.is_applied), 0) / q.paying_guest_count, 2) AS price_per_person
+ COALESCE(sum(qi.cost_total_amount + qi.single_supplement_cost_total) FILTER (WHERE qi.is_applied), 0) AS total_cost_amount,
+ COALESCE(sum(qi.total_amount + qi.single_supplement_total) FILTER (WHERE qi.is_applied), 0) AS total_amount,
+ ROUND(COALESCE(sum(qi.total_amount + qi.single_supplement_total) FILTER (WHERE qi.is_applied), 0) / q.paying_guest_count, 2) AS price_per_person
 FROM bbk_travel.quotation_option o
 JOIN bbk_travel.quotation q ON q.id = o.quotation_id
 LEFT JOIN bbk_travel.quotation_option_item oi ON oi.quotation_option_id = o.id
@@ -886,7 +892,8 @@ GROUP BY o.id, q.paying_guest_count;
 
 CREATE VIEW bbk_travel.v_quotation_daily_totals AS
 SELECT qi.quotation_id, td.day_number, td.title,
- SUM(qi.cost_total_amount) AS total_cost_amount, SUM(qi.total_amount) AS total_amount
+ SUM(qi.cost_total_amount + qi.single_supplement_cost_total) AS total_cost_amount,
+ SUM(qi.total_amount + qi.single_supplement_total) AS total_amount
 FROM bbk_travel.v_active_quotation_items qi
 LEFT JOIN bbk_travel.tour_item ti ON ti.id = qi.tour_item_id
 LEFT JOIN bbk_travel.tour_day td ON td.id = ti.tour_day_id
@@ -1079,7 +1086,8 @@ CREATE FUNCTION bbk_travel.recalculate_quotation(p_id BIGINT) RETURNS VOID LANGU
 DECLARE c NUMERIC; s NUMERIC;
 BEGIN
  PERFORM 1 FROM bbk_travel.quotation WHERE id = p_id FOR UPDATE;
- SELECT COALESCE(sum(cost_total_amount), 0), COALESCE(sum(total_amount), 0) INTO c, s
+ SELECT COALESCE(sum(cost_total_amount + single_supplement_cost_total), 0),
+        COALESCE(sum(total_amount + single_supplement_total), 0) INTO c, s
  FROM bbk_travel.v_active_quotation_items WHERE quotation_id = p_id;
  UPDATE bbk_travel.quotation SET total_cost_amount = c, total_amount = s,
   price_per_person = ROUND(s / paying_guest_count, 2) WHERE id = p_id;
@@ -1202,7 +1210,8 @@ BEGIN
     AND NOT EXISTS (SELECT 1 FROM bbk_travel.quotation_option_item oi WHERE oi.quotation_item_id = qi.id)) THEN
   RAISE EXCEPTION 'Báo giá % có dòng chưa thuộc phương án nào: nối dòng vào phương án (dòng dùng chung nối vào mọi phương án)', q.quotation_number;
  END IF;
- SELECT COALESCE(sum(cost_total_amount), 0), COALESCE(sum(total_amount), 0) INTO c, s
+ SELECT COALESCE(sum(cost_total_amount + single_supplement_cost_total), 0),
+        COALESCE(sum(total_amount + single_supplement_total), 0) INTO c, s
  FROM bbk_travel.v_active_quotation_items WHERE quotation_id = q.id;
  IF q.total_cost_amount <> c OR q.total_amount <> s OR q.price_per_person <> ROUND(s / q.paying_guest_count, 2) THEN
   RAISE EXCEPTION 'Tổng báo giá không khớp dòng. Gọi recalculate_quotation(%)', q.id; END IF;
@@ -1445,6 +1454,9 @@ COMMENT ON COLUMN bbk_travel.quotation.exchange_rate IS 'Số đơn vị tiền 
 COMMENT ON COLUMN bbk_travel.quotation_item.cost_unit_price IS 'Snapshot giá vốn/đv trong tiền báo giá; không tính lại khi giá NCC đổi.';
 COMMENT ON COLUMN bbk_travel.quotation_item.cost_quantity IS 'Số lượng chịu giá vốn mỗi lần, sau FOC của NCC.';
 COMMENT ON COLUMN bbk_travel.quotation_item.sale_quantity IS 'Số lượng tính giá bán mỗi lần.';
+COMMENT ON COLUMN bbk_travel.quotation_item.single_room_count IS 'Số phòng đơn của dòng lưu trú (Sale nhập, mặc định 0).';
+COMMENT ON COLUMN bbk_travel.quotation_item.single_supplement_cost IS 'Phụ thu phòng đơn NET / phòng / đêm theo tiền báo giá (engine điền từ ô giá).';
+COMMENT ON COLUMN bbk_travel.quotation_item.single_supplement_price IS 'Phụ thu phòng đơn bán / phòng / đêm = NET × (1 + markup chung) (engine điền).';
 COMMENT ON COLUMN bbk_travel.quotation_item.base_cost_unit_price IS 'Giá vốn/đv trước quy tắc giá (tiền báo giá). cost_unit_price = gốc + điều chỉnh đang bật.';
 COMMENT ON COLUMN bbk_travel.quotation_item.markup_percent IS 'Markup engine dùng cho dòng (quy tắc MARKUP hoặc markup báo giá). NULL khi giá bán MANUAL.';
 COMMENT ON COLUMN bbk_travel.quotation_item.sale_price_mode IS 'AUTO = giá bán theo quy tắc; MANUAL = Sale nhập, engine không ghi đè.';

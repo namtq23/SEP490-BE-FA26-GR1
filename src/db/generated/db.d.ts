@@ -627,6 +627,20 @@ export interface QuotationItem {
    */
   saleQuantity: Numeric;
   servicePriceId: number | null;
+  /**
+   * Số phòng đơn của dòng lưu trú (Sale nhập, mặc định 0).
+   */
+  singleRoomCount: Generated<Numeric>;
+  /**
+   * Phụ thu phòng đơn NET / phòng / đêm theo tiền báo giá (engine điền từ ô giá).
+   */
+  singleSupplementCost: Generated<Numeric>;
+  singleSupplementCostTotal: Generated<Numeric | null>;
+  /**
+   * Phụ thu phòng đơn bán / phòng / đêm = NET × (1 + markup chung) (engine điền).
+   */
+  singleSupplementPrice: Generated<Numeric>;
+  singleSupplementTotal: Generated<Numeric | null>;
   sourceCurrencyCode: string | null;
   sourceUnitPrice: Numeric | null;
   supplierFocQuantity: Generated<Numeric>;
@@ -912,6 +926,11 @@ export interface TourDay {
   tourId: number;
 }
 
+export interface TourDayArea {
+  administrativeAreaId: number;
+  tourDayId: number;
+}
+
 export interface TourItem {
   description: string;
   id: Generated<number>;
@@ -983,23 +1002,32 @@ export interface UserRole {
 }
 
 export interface VActiveQuotationItems {
+  baseCostUnitPrice: Numeric | null;
   conversionRate: Numeric | null;
   costQuantity: Numeric | null;
   costTotalAmount: Numeric | null;
   costUnitPrice: Numeric | null;
   currencyCode: string | null;
   description: string | null;
+  focMode: string | null;
   id: number | null;
   isApplied: boolean | null;
   itemOrder: number | null;
   itemType: string | null;
+  markupPercent: Numeric | null;
   name: string | null;
   occurrenceCount: Numeric | null;
   priceSource: string | null;
   quantity: Numeric | null;
   quotationId: number | null;
+  salePriceMode: string | null;
   saleQuantity: Numeric | null;
   servicePriceId: number | null;
+  singleRoomCount: Numeric | null;
+  singleSupplementCost: Numeric | null;
+  singleSupplementCostTotal: Numeric | null;
+  singleSupplementPrice: Numeric | null;
+  singleSupplementTotal: Numeric | null;
   sourceCurrencyCode: string | null;
   sourceUnitPrice: Numeric | null;
   supplierFocQuantity: Numeric | null;
@@ -1215,6 +1243,7 @@ export interface DB {
   ticketType: TicketType;
   tour: Tour;
   tourDay: TourDay;
+  tourDayArea: TourDayArea;
   tourItem: TourItem;
   tourRequest: TourRequest;
   travelGroup: TravelGroup;

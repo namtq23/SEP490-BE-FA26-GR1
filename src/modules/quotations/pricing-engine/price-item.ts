@@ -153,6 +153,12 @@ export function priceItem(item: EngineItem, input: EngineInput): ItemResult {
   if (isService && manual && unitPrice < costUnitPrice)
     warnings.push({ code: 'SALE_BELOW_COST', itemId: item.id, message: 'Giá bán nhập tay thấp hơn giá vốn' });
 
+  // E1-06 / Q05: phụ thu phòng đơn của dòng lưu trú = số phòng đơn × số đêm × đơn giá.
+  // NET từ ô giá; bán = NET × (1 + markup chung của báo giá), áp một lần — không theo markup dòng.
+  const singles = isService && item.serviceCategory === 'ACCOMMODATION' ? (item.singleRoomCount ?? 0) : 0;
+  const singleSupplementCost = singles > 0 ? round(item.singleSupplementPerNight ?? 0, 6) : 0;
+  const singleSupplementPrice = round(singleSupplementCost * (1 + (q.markupPercent ?? 0) / 100), 6);
+
   // 4. Số đêm tối thiểu: chỉ cảnh báo.
   for (const h of hits.filter((x) => x.rule.kind === 'MIN_STAY' && x.rule.minNights)) {
     if (occ < h.rule.minNights!)
@@ -172,6 +178,10 @@ export function priceItem(item: EngineItem, input: EngineInput): ItemResult {
     supplierFocQuantity,
     costQuantity,
     saleQuantity,
+    singleSupplementCost,
+    singleSupplementPrice,
+    singleSupplementCostTotal: round(singles * occ * singleSupplementCost, 2),
+    singleSupplementTotal: round(singles * occ * singleSupplementPrice, 2),
     focSource,
     adjustments,
     baseCostUnitPrice: base,

@@ -19,10 +19,12 @@ export async function sendQuotationInTx(trx: Executor, repos: QuotationRepos, id
     throw new BusinessRuleError(
       'Có giá không phù hợp với ngày dùng, phân khúc, đơn vị hoặc dịch vụ. Chọn lại giá trước khi gửi.',
     );
-  // Phụ thu phòng đơn tự tính được chốt vào báo giá lúc gửi (bản chụp và bản in lấy số này).
+  // E1-06: tổng phụ thu phòng đơn các dòng lưu trú (đã cộng vào tổng) được chốt lúc gửi để bản chụp, bản in
+  // và email hiện đúng số. Không còn nhập tay cấp báo giá: luôn ghi đè số cũ (0 → null).
   const supplement = await singleSupplementState(trx, repos, id);
-  if (supplement.manual === null && supplement.auto > 0)
-    await repos.quotations.update(trx, id, { singleRoomSupplement: supplement.auto });
+  await repos.quotations.update(trx, id, {
+    singleRoomSupplement: supplement.auto > 0 ? supplement.auto : null,
+  });
   // UC-Q02: chốt bảng giá bậc ngay lúc gửi; báo giá đã gửi đọc lại từ export_snapshot.
   const tierPrices = paxTierPriceSnapshot(await quotationPaxTiers(trx, id));
   await repos.quotations.send(trx, id, tierPrices);

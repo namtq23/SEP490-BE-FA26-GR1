@@ -20,7 +20,7 @@ export interface QuotationEmailSnapshot {
   payingGuests: number;
   focGuests: number;
   pricePerPerson: number | null;
-  /** Phụ thu phòng đơn cho một khách ở riêng cả hành trình (chốt lúc gửi); không cộng vào tổng. */
+  /** Tổng phụ thu phòng đơn của các dòng lưu trú (chốt lúc gửi); đã gồm trong Tổng và Giá / khách (E1-06). */
   singleRoomSupplement?: number | null;
   total: number;
   itinerary?: { day: number; date: string | null; title: string | null; description: string | null }[] | null;
@@ -50,7 +50,7 @@ const L = {
     guests: 'Số khách',
     guestsValue: (pay: number, foc: number) => `${pay} khách${foc ? ` + ${foc} FOC` : ''}`,
     perPerson: 'Giá / khách',
-    singleSupplement: 'Phụ thu phòng đơn (1 khách ở riêng, cả hành trình)',
+    singleSupplement: 'Phụ thu phòng đơn (đã gồm trong giá)',
     total: 'Tổng',
     validUntil: 'Hiệu lực đến',
     itinerary: 'Lịch trình',
@@ -71,7 +71,7 @@ const L = {
     guests: 'Guests',
     guestsValue: (pay: number, foc: number) => `${pay} pax${foc ? ` + ${foc} FOC` : ''}`,
     perPerson: 'Price / pax',
-    singleSupplement: 'Single supplement (per single traveller, whole trip)',
+    singleSupplement: 'Single supplement (included in price)',
     total: 'Total',
     validUntil: 'Valid until',
     itinerary: 'Itinerary',
@@ -120,7 +120,7 @@ export function renderQuotationEmail(input: QuotationEmailInput): {
     ...(s.pricePerPerson != null
       ? [[t.perPerson, money(s.pricePerPerson, s.currency, lang)] as [string, string]]
       : []),
-    // E1-06: dòng riêng, không cộng vào tổng gói.
+    // E1-06: dòng riêng báo tổng phụ thu phòng đơn (đã gồm trong Tổng và Giá / khách).
     ...(s.singleRoomSupplement != null && Number(s.singleRoomSupplement) > 0
       ? [[t.singleSupplement, money(Number(s.singleRoomSupplement), s.currency, lang)] as [string, string]]
       : []),

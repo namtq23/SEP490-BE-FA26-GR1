@@ -43,7 +43,24 @@ export function toAdjustment(a: AdjustmentRow): AdjustmentResult {
   };
 }
 
-export function toEngineItem(r: ItemRow, decisions: Map<number, RuleDecision>): EngineItem {
+/**
+ * Phụ thu phòng đơn NET/đêm của ô giá theo tiền báo giá: cùng tiền thì giữ nguyên, khác thì dùng tỷ giá đã
+ * lưu trên dòng (cùng cách quotation-single-supplement); không quy đổi được → null.
+ */
+export function singleSupplementPerNight(r: ItemRow, quotationCurrency?: string): number | null {
+  if (r.singleSupplement === null) return null;
+  const raw = Number(r.singleSupplement);
+  if (r.priceCurrencyCode === quotationCurrency) return raw;
+  if (r.conversionRate !== null && r.priceCurrencyCode === r.sourceCurrencyCode)
+    return raw * Number(r.conversionRate);
+  return null;
+}
+
+export function toEngineItem(
+  r: ItemRow,
+  decisions: Map<number, RuleDecision>,
+  quotationCurrency?: string,
+): EngineItem {
   return {
     id: r.id,
     itemType: r.itemType,
@@ -66,6 +83,8 @@ export function toEngineItem(r: ItemRow, decisions: Map<number, RuleDecision>): 
     unitPrice: Number(r.unitPrice),
     included: r.included,
     decisions,
+    singleRoomCount: Number(r.singleRoomCount ?? 0),
+    singleSupplementPerNight: singleSupplementPerNight(r, quotationCurrency),
   };
 }
 
@@ -161,7 +180,7 @@ export async function loadPricing(
         markupPercent: q.markupPercent === null ? null : Number(q.markupPercent),
         supplierFocToCustomer: q.supplierFocToCustomer,
       },
-      items: items.map((r) => toEngineItem(r, decisionsOf(r.id))),
+      items: items.map((r) => toEngineItem(r, decisionsOf(r.id), q.currencyCode)),
       rules: ruleRows.map((r) => toRuleDto(r, conditions)),
       seasons: seasons.map((s) => ({ ...s, priority: Number(s.priority) })),
       events: groupEvents(events),
