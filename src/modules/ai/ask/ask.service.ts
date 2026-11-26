@@ -11,6 +11,7 @@ import * as P from './ask-prompts.js';
 import { resolveScope, suggestContact, type AskScopeInput } from './ask-scope.js';
 import { askScopeRepository } from './ask-scope.repository.js';
 import * as Src from './ask-sources.js';
+import { stripInvalidMarkers, unverifiedAmounts, verifyCitations } from './citation-guard.js';
 import { loadPriceFacts } from './price-facts.js';
 
 export interface AskInput {
@@ -169,12 +170,17 @@ export function createAskService(deps: AskDeps) {
       schemaName: 'AskAnswer',
       schema: P.AnswerSchema,
     });
-    const citations = Src.attachCitations(out, sources);
+    // Hậu kiểm (BE-AQA-05): bỏ trích dẫn sai nguồn/sai câu trích; hết trích dẫn hợp lệ → notFound.
+    const citations = verifyCitations(Src.attachCitations(out, sources), sources);
     if (out.notFound || !citations.length) return notFound();
-    const warnings = supplierIds.length > 1 || !supplierIds.length ? ['mayBeIncomplete'] : [];
+    const text = stripInvalidMarkers(out.answer, citations);
+    const warnings = [
+      ...(supplierIds.length > 1 || !supplierIds.length ? ['mayBeIncomplete'] : []),
+      ...(unverifiedAmounts(text, sources).length ? ['unverifiedNumbers'] : []),
+    ];
     return {
       intent: rw.intent,
-      answer: out.answer,
+      answer: text,
       notFound: false,
       confidence: Math.max(0, Math.min(1, Math.round(out.confidence * 1000) / 1000)),
       citations,

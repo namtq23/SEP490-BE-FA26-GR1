@@ -95,7 +95,8 @@ export const aiModule: AppModule = {
           'Phạm vi theo quotationItemId / quotationId / supplierId (hoặc toàn kho được xem) → model viết lại câu hỏi và ' +
           'nhận ý định → tìm lai 8 đoạn (lọc NCC, ngày còn hiệu lực, loại dịch vụ được xem) → câu hỏi số liệu ' +
           '(PRICE_FACT) lấy thêm Kho giá và quy tắc giá → model trả lời chỉ từ nguồn, mỗi ý có [n] → lưu hội thoại. ' +
-          'OUT_OF_SCOPE từ chối, không tìm kiếm. 422 câu hỏi ngoài 3–1000 ký tự; 404 hội thoại không phải của mình; ' +
+          'Hậu kiểm ở BE: trích dẫn sai nguồn hoặc câu trích không có trong nguồn bị bỏ (hết trích dẫn → notFound); số tiền ' +
+          'không có trong nguồn → warnings unverifiedNumbers. OUT_OF_SCOPE từ chối, không tìm kiếm. 422 câu hỏi ngoài 3–1000 ký tự; 404 hội thoại không phải của mình; ' +
           '502 model lỗi; 429 hết hạn mức; 503 AI tắt.',
         permissions: [
           Permission.QuotationView,
