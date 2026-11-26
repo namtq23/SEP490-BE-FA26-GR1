@@ -57,6 +57,13 @@ export interface AiCallLog {
   userId: number | null;
 }
 
+export interface AiConversation {
+  createdAt: Generated<Timestamp>;
+  id: Generated<number>;
+  scope: Generated<Json>;
+  userId: number;
+}
+
 export interface AiIndexJob {
   action: string;
   attempts: Generated<number>;
@@ -67,6 +74,21 @@ export interface AiIndexJob {
   sourceId: number;
   sourceType: string;
   status: Generated<string>;
+}
+
+export interface AiMessage {
+  answer: string;
+  callLogId: number | null;
+  citations: Generated<Json>;
+  confidence: Numeric | null;
+  conversationId: number;
+  createdAt: Generated<Timestamp>;
+  id: Generated<number>;
+  intent: string;
+  notFound: Generated<boolean>;
+  question: string;
+  rating: number | null;
+  ratingComment: string | null;
 }
 
 export interface AppUser {
@@ -1243,7 +1265,9 @@ export interface DB {
   address: Address;
   administrativeArea: AdministrativeArea;
   aiCallLog: AiCallLog;
+  aiConversation: AiConversation;
   aiIndexJob: AiIndexJob;
+  aiMessage: AiMessage;
   appUser: AppUser;
   attraction: Attraction;
   auditLog: AuditLog;
