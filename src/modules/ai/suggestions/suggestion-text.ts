@@ -43,3 +43,38 @@ export function describeRequest(f: RequestFacts) {
   if (free) lines.push(`Yêu cầu: ${redact(free).text}`);
   return lines.join('\n');
 }
+
+/**
+ * Khác biệt có cấu trúc giữa tour và yêu cầu — BE tính, gửi model như dữ kiện chắc chắn. Model không tự so tỉnh /
+ * số ngày / hạng KS (nó không biết vd Phú Quốc thuộc An Giang sau sáp nhập và hay nhận xét sai).
+ */
+export function tourFacts(
+  request: { areaIds: number[]; durationDays: number | null; stars: number | null },
+  tour: { areaIds: number[]; durationDays: number; hotelStars: number[] },
+  areaName: (id: number) => string,
+): string {
+  const names = (ids: number[]) => (ids.length ? ids.map(areaName).join(', ') : 'không có');
+  const lines = [
+    `- Tỉnh trùng yêu cầu: ${names(tour.areaIds.filter((a) => request.areaIds.includes(a)))}`,
+    `- Tỉnh yêu cầu mà tour thiếu: ${names(request.areaIds.filter((a) => !tour.areaIds.includes(a)))}`,
+    `- Tỉnh tour có thêm: ${names(tour.areaIds.filter((a) => !request.areaIds.includes(a)))}`,
+  ];
+  const days = request.durationDays;
+  const diff = days === null ? null : tour.durationDays - days;
+  lines.push(
+    `- Số ngày: tour ${tour.durationDays} ngày ${tour.durationDays - 1} đêm` +
+      (diff === null
+        ? ' (yêu cầu chưa rõ số ngày)'
+        : diff === 0
+          ? ', khớp yêu cầu'
+          : diff > 0
+            ? `, thừa ${diff} ngày so với yêu cầu ${days} ngày`
+            : `, thiếu ${-diff} ngày so với yêu cầu ${days} ngày`),
+  );
+  const stars = [...new Set(tour.hotelStars)].sort();
+  lines.push(
+    `- Hạng KS: tour ${stars.length ? stars.map((s) => `${s}★`).join('/') : 'chưa rõ'}` +
+      (request.stars ? `, yêu cầu ${request.stars}★` : ', yêu cầu không nêu'),
+  );
+  return lines.join('\n');
+}

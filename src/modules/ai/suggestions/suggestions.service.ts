@@ -11,7 +11,7 @@ import { scoreCandidate, type CandidateProfile } from './scoring.js';
 import { estimateCandidates } from './suggestion-estimates.js';
 import { writeReasons } from './suggestion-reasons.js';
 import { toResponse, type Budget } from './suggestion-response.js';
-import { describeRequest, requestDuration } from './suggestion-text.js';
+import { describeRequest, requestDuration, tourFacts } from './suggestion-text.js';
 import {
   suggestionsRepository as repo,
   type StoredMeta,
@@ -135,9 +135,21 @@ export function createSuggestionsService(deps: SuggestionsDeps) {
       req,
       ranked.slice(0, ESTIMATED).map((c) => c.t.id),
     );
+    // Tên mọi tỉnh của yêu cầu + tour được chọn → khác biệt có cấu trúc BE tính sẵn, model chỉ diễn đạt.
+    const allAreas = [...new Set([...areaIds, ...ranked.flatMap((c) => c.t.areaIds)])];
+    const nameById = new Map((await cands.areaNames(db, allAreas)).map((a) => [a.id, a.name]));
+    const asked = { areaIds, durationDays, stars: tier?.stars ?? null };
     const reasons = await writeReasons(
       { db, core: deps.core, templateSource: deps.templateSource },
-      { userId, requestId: req.id, request: requestText, tourIds: ranked.map((c) => c.t.id) },
+      {
+        userId,
+        requestId: req.id,
+        request: requestText,
+        tours: ranked.map((c) => ({
+          id: c.t.id,
+          facts: tourFacts(asked, c.t, (id) => nameById.get(id) ?? `#${id}`),
+        })),
+      },
     );
     return ranked.map<SuggestionRow>((c, i) => {
       const e = estimates.get(c.t.id);
