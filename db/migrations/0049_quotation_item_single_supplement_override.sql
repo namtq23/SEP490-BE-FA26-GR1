@@ -201,4 +201,3 @@ CREATE OR REPLACE FUNCTION bbk_travel.snapshot_quotation(p_id BIGINT) RETURNS JS
  JOIN bbk_travel.tour t ON t.id = q.tour_id
  WHERE q.id = p_id;
 $$;
-
