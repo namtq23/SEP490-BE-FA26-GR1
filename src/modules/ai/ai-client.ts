@@ -6,6 +6,8 @@ export interface ChatRequest {
   /** Tên + JSON Schema cho Structured Outputs (strict). */
   schemaName: string;
   jsonSchema: Record<string, unknown>;
+  /** Ảnh gửi kèm (data URL PNG/JPEG) — model đọc chữ trong ảnh, vd trang PDF scan. */
+  images?: string[];
 }
 
 export interface ChatResult {
@@ -27,6 +29,6 @@ export interface AiClient {
 }
 
 /** Tính năng gọi model — ghi vào ai_call_log.feature. */
-export type AiFeature = 'AIR_PARSE' | 'AIR_SUGGEST' | 'AIR_ADAPT' | 'AQA_ASK' | 'EMBED';
+export type AiFeature = 'AIR_PARSE' | 'AIR_SUGGEST' | 'AIR_ADAPT' | 'AIR_OCR' | 'AQA_ASK' | 'EMBED';
 
 export const EMBEDDING_DIMENSIONS = 1536;

@@ -227,6 +227,8 @@ Trợ lý AI (spec BE-AIR/BE-AQA) — mặc định tắt, mọi `/ai/*` trả 5
 | `OPENAI_CHAT_MODEL` | — | Model hỗ trợ Structured Outputs + function calling |
 | `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | 1536 chiều; đổi model thì phải nhúng lại toàn bộ |
 | `AI_MAX_INPUT_CHARS` | `8000` | Giới hạn văn bản dán vào |
+| `OPENAI_VISION_MODEL` | `gpt-4o` | Đọc chữ trong trang ảnh của PDF (OCR → Markdown) |
+| `AI_PDF_OCR_MAX_PAGES` | `15` | Số trang ảnh tối đa OCR cho mỗi file PDF |
 | `AI_DAILY_TOKEN_BUDGET` | `2000000` | Vượt trong ngày → 429; cảnh báo ở 80% |
 | `AI_WORKER_ENABLED` | `true` | Worker nhúng chạy trong tiến trình API |
 

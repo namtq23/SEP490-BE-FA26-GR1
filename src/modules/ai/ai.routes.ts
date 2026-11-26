@@ -42,6 +42,20 @@ export const aiModule: AppModule = {
       }),
       defineRoute({
         method: 'post',
+        path: '/ai/documents/to-markdown',
+        summary: 'Đọc file đối tác (PDF, Word .doc/.docx) thành Markdown — bước 1 của tải file, không ghi DB',
+        description:
+          'File ≤ 10 MB gửi base64, nhận loại theo nội dung. PDF (≤ 40 trang): trang có chữ dựng lại từ vị trí chữ, trang ảnh ' +
+          'nhờ model đọc ảnh (OPENAI_VISION_MODEL) chép lại, tối đa AI_PDF_OCR_MAX_PAGES trang. Word: lấy chữ và bảng trực ' +
+          'tiếp, không gọi AI. Kết quả nhớ theo mã băm file. Saler xem/sửa rồi gửi /ai/tour-requests/parse.',
+        permissions: [Permission.QuotationManage],
+        middlewares: guard,
+        request: { body: S.DocumentMarkdownBodySchema },
+        response: { status: 200, schema: S.DocumentMarkdownResultSchema },
+        handler: c.documentToMarkdown,
+      }),
+      defineRoute({
+        method: 'post',
         path: '/tour-requests/:id/ai/suggestions',
         summary: 'Gợi ý 3 tour giống nhất kèm giá/khách ước tính (engine giá)',
         description:

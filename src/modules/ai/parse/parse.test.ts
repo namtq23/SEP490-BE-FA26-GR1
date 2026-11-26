@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeDb } from '../../../../test/helpers/fakes.js';
-import { buildDraft, requirementsText } from './parse-draft.js';
+import { buildDraft, hasDateEvidence, requirementsText } from './parse-draft.js';
 import type { ParseMappingRepository } from './parse-mapping.repository.js';
 import { createParseService } from './parse.service.js';
 import { sampleExtraction } from '../../../../test/helpers/ai-fixtures.js';
@@ -115,6 +115,14 @@ describe('parse service', () => {
     expect(r.draft.areaIds).toEqual([5]);
     expect(r.warnings).toContain('Chưa xác định tỉnh/thành cho: Bangkok.');
   });
+
+  it('từ điển địa danh thắng tỉnh model gán sai (河內 bị gán TP.HCM trong lần chạy thật)', async () => {
+    const x = sampleExtraction();
+    x.destinations = [{ mention: '河內', province: 'TP. Hồ Chí Minh', evidence: '高雄(河內' }];
+    const { service } = setup(x);
+    const r = await service.parse(1, { text: TEXT });
+    expect(r.mapped.areas).toEqual([{ mention: '河內', administrativeAreaId: 1, name: 'Hà Nội' }]);
+  });
 });
 
 describe('buildDraft', () => {
@@ -138,6 +146,32 @@ describe('buildDraft', () => {
     );
   });
 
+  it('bỏ ngày model đoán khi đoạn trích không có ngày/tháng (brochure chỉ ghi 五天)', () => {
+    const x = sampleExtraction();
+    x.dates = {
+      startDate: '2026-12-01',
+      endDate: '2026-12-05',
+      flexibleDays: 0,
+      evidence: '越南富国岛五天精品纯玩团',
+    };
+    const { draft, warnings } = buildDraft(x, mapped, '2026-11-26');
+    expect([draft.startDate, draft.endDate]).toEqual([null, null]);
+    expect(warnings).toContain('Văn bản không ghi ngày đi cụ thể: đã bỏ ngày AI đoán, hãy nhập tay.');
+    expect(warnings).not.toContain('Chưa xác định ngày đi.');
+    expect(hasDateEvidence('1月20–23日')).toBe(true);
+    expect(hasDateEvidence('khoảng 20 tháng 1')).toBe(true);
+    expect(hasDateEvidence('一月下旬')).toBe(true);
+    expect(hasDateEvidence('五天四晚')).toBe(false);
+    expect(hasDateEvidence('20-23/01, Ha Noi')).toBe(true);
+    expect(hasDateEvidence('around Jan 20')).toBe(true);
+    expect(hasDateEvidence('1월 20일 출발')).toBe(true);
+    // Chỉ có số ngày hoặc giờ bay: không phải ngày đi.
+    expect(hasDateEvidence('富国岛5天4晚纯玩团')).toBe(false);
+    expect(hasDateEvidence('第 1 天')).toBe(false);
+    expect(hasDateEvidence('9G501 香港→富国岛 16:45/18:35')).toBe(false);
+    expect(hasDateEvidence('5 ngày 4 đêm')).toBe(false);
+  });
+
   it('derives the end date from nights when only the start is known', () => {
     const x = sampleExtraction();
     x.dates = { startDate: '2027-03-01', endDate: null, flexibleDays: null, evidence: null };
@@ -154,5 +188,14 @@ describe('buildDraft', () => {
     x.hotelStars = null;
     expect(buildDraft(x, mapped, '2026-11-26').draft.budgetCurrency).toBeNull();
     expect(requirementsText(x)).toBe('Có khách ăn Halal (không cồn). Muốn đi thuyền đêm.');
+  });
+
+  it('không lặp ý mua sắm khi đã có cờ không shopping', () => {
+    const x = sampleExtraction();
+    x.dietary = [];
+    x.hotelStars = null;
+    x.noShopping = true;
+    x.otherRequests = ['Muốn không có điểm mua sắm', 'Muốn ngắm hoàng hôn'];
+    expect(requirementsText(x)).toBe('Không shopping. Muốn ngắm hoàng hôn.');
   });
 });

@@ -54,6 +54,10 @@ const envSchema = z.object({
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_CHAT_MODEL: z.string().optional(),
   OPENAI_EMBEDDING_MODEL: z.string().default('text-embedding-3-small'),
+  /** Model đọc ảnh trang PDF (OCR → Markdown); gpt-4o tính ít token ảnh hơn gpt-4o-mini. */
+  OPENAI_VISION_MODEL: z.string().default('gpt-4o'),
+  /** Số trang ảnh tối đa OCR cho mỗi file PDF. */
+  AI_PDF_OCR_MAX_PAGES: z.coerce.number().int().min(0).max(40).default(15),
   AI_MAX_INPUT_CHARS: z.coerce.number().int().positive().default(8000),
   AI_DAILY_TOKEN_BUDGET: z.coerce.number().int().positive().default(2_000_000),
   AI_WORKER_ENABLED: z

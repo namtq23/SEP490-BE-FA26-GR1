@@ -2,6 +2,7 @@ import type { Executor } from '../../../db/database.js';
 import { BusinessRuleError } from '../../../shared/errors/index.js';
 import type { AiCore } from '../ai-core.js';
 import { redact } from '../redact.js';
+import { knownProvince } from './known-places.js';
 import { buildDraft, type MappedRefs } from './parse-draft.js';
 import { parseMappingRepository, type ParseMappingRepository } from './parse-mapping.repository.js';
 import {
@@ -12,6 +13,8 @@ import {
 } from './extraction.schema.js';
 
 export const MIN_TEXT_CHARS = 20;
+/** Thay cho văn bản khi PDF chỉ có ảnh: model đọc chữ trong ảnh đính kèm. */
+const IMAGE_ONLY_TEXT = '(PDF scan: không có chữ, hãy đọc yêu cầu trong các ảnh trang PDF đính kèm.)';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const todayLocal = () => {
@@ -64,7 +67,12 @@ export function createParseService(deps: {
         : [];
     if (partnerAgentId && !partnerCandidates.length) throw new BusinessRuleError('Đối tác không tồn tại.');
     const areas = x.destinations.map((d) => {
-      const hit = (d.province && byName.get(foldName(d.province))) || byName.get(foldName(d.mention));
+      // Địa danh quen thuộc: từ điển cố định thắng model (model từng gán 河內 thành TP.HCM).
+      const known = knownProvince(d.mention);
+      const hit =
+        (known && byName.get(foldName(known))) ||
+        (d.province && byName.get(foldName(d.province))) ||
+        byName.get(foldName(d.mention));
       return { mention: d.mention, administrativeAreaId: hit?.id ?? null, name: hit?.name ?? null };
     });
     const market = x.market && /^[A-Za-z]{2}$/.test(x.market) ? x.market.toUpperCase() : null;
@@ -79,27 +87,39 @@ export function createParseService(deps: {
     return mapped;
   }
 
+  /** Che dữ liệu → model (kèm ảnh trang PDF nếu có) → khôi phục đoạn trích → map id → draft + cảnh báo. */
+  async function run(
+    userId: number,
+    text: string,
+    images: string[],
+    partnerAgentId: number | null,
+    ref: string,
+  ) {
+    const provinces = await repo.provinces(deps.db);
+    const masked = redact(text);
+    const raw = await deps.core.callModel({
+      feature: 'AIR_PARSE',
+      userId,
+      requestRef: ref,
+      system: PARSE_SYSTEM_PROMPT,
+      user: parseUserPrompt(masked.text || IMAGE_ONLY_TEXT, today()),
+      schemaName: 'TourRequestExtraction',
+      schema: extractionSchema(provinces.map((p) => p.name)),
+      ...(images.length ? { images } : {}),
+    });
+    const extraction = restoreDeep(raw, masked.restore);
+    const mapped = await map(extraction, partnerAgentId, provinces);
+    const { draft, warnings } = buildDraft(extraction, mapped, today());
+    return { extraction, mapped, draft, warnings };
+  }
+
   return {
     async parse(userId: number, body: { text: string; partnerAgentId?: number | null }) {
       deps.core.assertEnabled();
       const text = body.text.trim();
       if (text.length < MIN_TEXT_CHARS || text.length > deps.maxChars)
         throw new BusinessRuleError(`Văn bản yêu cầu cần ${MIN_TEXT_CHARS}–${deps.maxChars} ký tự`);
-      const provinces = await repo.provinces(deps.db);
-      const masked = redact(text);
-      const raw = await deps.core.callModel({
-        feature: 'AIR_PARSE',
-        userId,
-        requestRef: 'tour_request:parse',
-        system: PARSE_SYSTEM_PROMPT,
-        user: parseUserPrompt(masked.text, today()),
-        schemaName: 'TourRequestExtraction',
-        schema: extractionSchema(provinces.map((p) => p.name)),
-      });
-      const extraction = restoreDeep(raw, masked.restore);
-      const mapped = await map(extraction, body.partnerAgentId ?? null, provinces);
-      const { draft, warnings } = buildDraft(extraction, mapped, today());
-      return { extraction, mapped, draft, warnings };
+      return run(userId, text, [], body.partnerAgentId ?? null, 'tour_request:parse');
     },
   };
 }
