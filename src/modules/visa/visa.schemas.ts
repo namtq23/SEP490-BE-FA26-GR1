@@ -25,6 +25,7 @@ export const VisaServiceSchema = z
     airportCode: z.string().nullable().openapi({ example: 'SGN' }),
     serviceTier: z.enum(SERVICE_TIERS).nullable(),
     processNotes: z.string().nullable(),
+    isActive: z.boolean().optional(),
   })
   .openapi('VisaService');
 

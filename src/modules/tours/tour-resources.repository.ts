@@ -22,6 +22,7 @@ export const tourResourcesRepository = {
         .innerJoin('hotel as h', 'h.id', 'rt.hotelId')
         .select(['rt.id', 'rt.name', 'h.name as parentName'])
         .where('h.supplierId', '=', supplierId)
+        .where('rt.isActive', '=', true)
         .execute()
         .then((data) => data.map((r) => ({ id: r.id, name: `${r.parentName} · ${r.name}` })));
     if (category === 'DINING')
@@ -31,6 +32,7 @@ export const tourResourcesRepository = {
         .select(['mp.id', 'mp.name', 'r.name as parentName'])
         .where('r.supplierId', '=', supplierId)
         .where('r.status', '=', 'ACTIVE')
+        .where('mp.isActive', '=', true)
         .execute()
         .then((data) => data.map((r) => ({ id: r.id, name: `${r.parentName} · ${r.name}` })));
     if (category === 'ATTRACTION')
@@ -40,6 +42,7 @@ export const tourResourcesRepository = {
         .select(['tt.id', 'tt.name', 'a.name as parentName'])
         .where('a.supplierId', '=', supplierId)
         .where('a.status', '=', 'ACTIVE')
+        .where('tt.isActive', '=', true)
         .execute()
         .then((data) => data.map((r) => ({ id: r.id, name: `${r.parentName} · ${r.name}` })));
     if (category === 'TRANSPORT')
@@ -47,6 +50,7 @@ export const tourResourcesRepository = {
         .selectFrom('vehicleRoute')
         .select(['id', 'name'])
         .where('supplierId', '=', supplierId)
+        .where('isActive', '=', true)
         .execute();
     const vehicleTypes =
       category === 'TRANSPORT'
