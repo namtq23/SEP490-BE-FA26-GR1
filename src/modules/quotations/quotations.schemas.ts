@@ -11,6 +11,11 @@ export const QuotationStatusSchema = z
   .enum(['DRAFT', 'READY', 'SENT', 'UNDER_REVIEW', 'CONFIRMED', 'CANCELLED', 'ARCHIVED'])
   .openapi('QuotationStatus');
 
+/** Duyệt trước khi gửi — chỉ với Sale không có quyền `quotation.send_direct`. */
+export const QuotationApprovalStatusSchema = z
+  .enum(['NONE', 'PENDING', 'APPROVED', 'REJECTED'])
+  .openapi('QuotationApprovalStatus');
+
 export const QuotationSchema = z
   .object({
     id: z.number().int(),
@@ -22,12 +27,14 @@ export const QuotationSchema = z
     status: QuotationStatusSchema,
     groupId: z.number().int().nullable().openapi({ description: 'Đoàn tạo khi khách xác nhận báo giá' }),
     groupStatus: GroupStatusSchema.nullable(),
+    approvalStatus: QuotationApprovalStatusSchema,
     tourId: z.number().int(),
     tourName: z.string(),
     partnerAgentId: z.number().int(),
     partnerName: z.string(),
     marketSegmentId: z.number().int(),
     createdBy: z.number().int(),
+    createdByName: z.string().openapi({ description: 'Họ tên người tạo báo giá (Sale)' }),
     startDate: date(),
     endDate: date(),
     payingGuestCount: z.number().int(),
@@ -38,7 +45,8 @@ export const QuotationSchema = z
     markupPercent: z.number().nullable(),
     isNoShopping: z.boolean(),
     supplierFocToCustomer: z.boolean().openapi({
-      description: 'true = FOC NCC trừ cả vào số lượng tính bán (lợi ích chuyển cho khách); false = chỉ giảm vốn',
+      description:
+        'true = FOC NCC trừ cả vào số lượng tính bán (lợi ích chuyển cho khách); false = chỉ giảm vốn',
     }),
     totalCostAmount: z.number(),
     totalAmount: z.number(),
@@ -139,6 +147,9 @@ export const QuotationDetailSchema = QuotationSchema.extend({
 
 export const QuotationListQuerySchema = PaginationQuerySchema.extend({
   status: QuotationStatusSchema.optional(),
+  approvalStatus: QuotationApprovalStatusSchema.optional().openapi({
+    description: 'Lọc theo trạng thái duyệt, vd PENDING = hàng chờ duyệt của Quản lý',
+  }),
   partnerAgentId: z.coerce.number().int().positive().optional(),
   startDateFrom: isoDate().optional(),
   startDateTo: isoDate().optional(),

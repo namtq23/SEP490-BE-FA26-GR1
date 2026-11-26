@@ -145,18 +145,44 @@ export interface SendCheckServiceDeps extends QuotationRepos {
   restrictedItemIds?: (db: Executor, quotationId: number) => Promise<number[]>;
 }
 
+const APPROVAL_MESSAGES: Record<string, string> = {
+  NONE: 'Cần Tổng quản duyệt trước khi gửi khách: bấm "Gửi duyệt"',
+  REJECTED: 'Tổng quản đã trả về báo giá: sửa theo góp ý rồi gửi duyệt lại',
+  PENDING: 'Báo giá đang chờ Tổng quản duyệt',
+};
+
+/**
+ * Người xem không có quyền gửi thẳng (`quotation.send_direct`) và báo giá chưa duyệt → thêm mục chặn
+ * APPROVAL_REQUIRED (khớp `assertMaySend` ở quotation-send.ts).
+ */
+export function withApprovalBlocker(result: SendCheckResult, approvalStatus: string, canSendDirect: boolean) {
+  if (canSendDirect || approvalStatus === 'APPROVED') return result;
+  if (result.blockers.some((b) => b.code === 'NOT_SENDABLE')) return result;
+  const blocker = {
+    code: 'APPROVAL_REQUIRED',
+    message: APPROVAL_MESSAGES[approvalStatus] ?? APPROVAL_MESSAGES.NONE!,
+  };
+  return { ...result, canSend: false, blockers: [...result.blockers, blocker] };
+}
+
 export function createSendCheckService(deps: SendCheckServiceDeps) {
   const restricted = deps.restrictedItemIds ?? quotationSendCheckRepository.restrictedRestaurantItemIds;
   return {
-    async check(quotationId: number): Promise<SendCheckResult> {
+    /**
+     * Không truyền `viewer` = chỉ kiểm nội dung báo giá (dùng khi gửi duyệt).
+     * Có `viewer` = thêm mục chặn cần duyệt theo quyền của người đang xem.
+     */
+    async check(quotationId: number, viewer?: { canSendDirect: boolean }): Promise<SendCheckResult> {
       const detail = await loadQuotationDetail(deps.db, deps, quotationId);
+      const approval = (r: SendCheckResult) =>
+        viewer ? withApprovalBlocker(r, detail.approvalStatus, viewer.canSendDirect) : r;
       if (detail.sentAt || detail.archivedAt || !SENDABLE_STATUSES.has(detail.status))
-        return buildSendCheck(detail, [], []);
+        return approval(buildSendCheck(detail, [], []));
       const [pricing, restrictedIds] = await Promise.all([
         deps.pricing.get(quotationId),
         restricted(deps.db, quotationId),
       ]);
-      return buildSendCheck(detail, pricing.warnings, restrictedIds);
+      return approval(buildSendCheck(detail, pricing.warnings, restrictedIds));
     },
   };
 }

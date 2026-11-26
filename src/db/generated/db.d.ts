@@ -514,6 +514,10 @@ export interface PricingRuleCondition {
 }
 
 export interface Quotation {
+  /**
+   * Duyệt trước khi gửi (chỉ với Sale không có quyền quotation.send_direct). NONE/PENDING/APPROVED/REJECTED.
+   */
+  approvalStatus: Generated<string>;
   archivedAt: Timestamp | null;
   cancelledAt: Timestamp | null;
   cancelReason: string | null;
@@ -568,6 +572,15 @@ export interface QuotationApplication {
   selectedAt: Generated<Timestamp>;
   selectedBy: number;
   versionNumber: number;
+}
+
+export interface QuotationApproval {
+  action: string;
+  actorId: number | null;
+  comment: string | null;
+  createdAt: Generated<Timestamp>;
+  id: Generated<number>;
+  quotationId: number;
 }
 
 export interface QuotationCollaborator {
@@ -1270,6 +1283,7 @@ export interface DB {
   pricingRuleCondition: PricingRuleCondition;
   quotation: Quotation;
   quotationApplication: QuotationApplication;
+  quotationApproval: QuotationApproval;
   quotationCollaborator: QuotationCollaborator;
   quotationDraft: QuotationDraft;
   quotationEmailLog: QuotationEmailLog;
