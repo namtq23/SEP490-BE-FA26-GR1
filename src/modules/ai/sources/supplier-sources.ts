@@ -1,5 +1,5 @@
 import type { KnowledgeSource, KnowledgeSources } from '../knowledge.types.js';
-import { loadDocument, type LoadedDocument } from './document-source.js';
+import { loadDocument, type LoadedDocument, type PageOcr } from './document-source.js';
 import { fileDocRepository as files } from './file-doc.repository.js';
 import { noteDocRepository as notes } from './note-doc.repository.js';
 import {
@@ -12,7 +12,10 @@ import {
 } from './supplier-doc.builder.js';
 
 export interface SupplierSourceDeps {
-  load?: (url: string) => Promise<LoadedDocument>;
+  /** Tải + đọc file; `ref` = `<loại nguồn>:<id>` để ghi log OCR. */
+  load?: (url: string, ref: string) => Promise<LoadedDocument>;
+  /** OCR trang scan (BE-AQA-02) — worker truyền vào; không có thì trang scan để lại `pendingOcrPages`. */
+  ocr?: (ref: string) => PageOcr;
   today?: () => string;
 }
 
@@ -27,14 +30,15 @@ const supplierOf = (r: { supplierId: number; supplierName: string; serviceCatego
  * đủ điều kiện (xoá file, giá ẩn, khảo sát còn nháp…) → indexer xoá đoạn cũ.
  */
 export function createSupplierSources(deps: SupplierSourceDeps = {}): KnowledgeSources {
-  const load = deps.load ?? ((url: string) => loadDocument(url));
+  const load =
+    deps.load ?? ((url: string, ref: string) => loadDocument(url, deps.ocr ? { ocr: deps.ocr(ref) } : {}));
   const today = deps.today ?? todayIso;
 
   const contract: KnowledgeSource = {
     async build(db, id) {
       const c = await files.contract(db, id);
       if (!c?.documentUrl) return null;
-      const doc = await load(c.documentUrl);
+      const doc = await load(c.documentUrl, `CONTRACT_DOC:${c.id}`);
       return buildFileDoc({
         kind: 'CONTRACT_DOC',
         title: `HĐ ${c.contractNumber} · ${c.supplierName}`,
@@ -54,7 +58,7 @@ export function createSupplierSources(deps: SupplierSourceDeps = {}): KnowledgeS
     async build(db, id) {
       const a = await files.addendum(db, id);
       if (!a?.documentUrl) return null;
-      const doc = await load(a.documentUrl);
+      const doc = await load(a.documentUrl, `ADDENDUM_DOC:${a.id}`);
       return buildFileDoc({
         kind: 'ADDENDUM_DOC',
         title: `Phụ lục ${a.addendumNumber} · HĐ ${a.contractNumber} · ${a.supplierName}`,
@@ -79,7 +83,7 @@ export function createSupplierSources(deps: SupplierSourceDeps = {}): KnowledgeS
     async build(db, id) {
       const s = await files.priceSheet(db, id);
       if (!s?.documentUrl || (s.status !== 'APPROVED' && s.status !== 'EXPIRED')) return null;
-      const doc = await load(s.documentUrl);
+      const doc = await load(s.documentUrl, `PRICE_SHEET_DOC:${s.id}`);
       const built = buildFileDoc({
         kind: 'PRICE_SHEET_DOC',
         title: `Bảng giá ${s.supplierName} · ${s.seasonName} · v${s.version}`,

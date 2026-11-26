@@ -6,6 +6,8 @@ import { aiConversationRepository } from './ai-conversation.repository.js';
 import { aiIndexJobRepository } from './ai-index-job.repository.js';
 import { createAiCore } from './ai-core.js';
 import { knowledgeSources } from './knowledge-sources.js';
+import { createPageOcr } from './sources/page-ocr.js';
+import { createSupplierSources } from './sources/supplier-sources.js';
 import { createIndexer, type Indexer } from './indexer.js';
 
 /** Mỗi 10 s lấy tối đa 20 việc (spec BE-AIR §5.5). */
@@ -24,12 +26,30 @@ export function startAiWorker(deps: {
   purgeConversations?: () => Promise<number>;
   today?: () => string;
 }) {
+  const core = createAiCore({ db: deps.db, env: deps.env, logger: deps.logger });
   const indexer =
     deps.indexer ??
     createIndexer({
       db: deps.db,
-      core: createAiCore({ db: deps.db, env: deps.env, logger: deps.logger }),
-      sources: knowledgeSources,
+      core,
+      sources: {
+        ...knowledgeSources,
+        // Tài liệu NCC có OCR trang scan khi nhúng (BE-AQA-02); AI_PDF_OCR_MAX_PAGES = 0 thì tắt OCR.
+        ...createSupplierSources(
+          deps.env.AI_PDF_OCR_MAX_PAGES > 0
+            ? {
+                ocr: (ref) =>
+                  createPageOcr({
+                    core,
+                    visionModel: deps.env.OPENAI_VISION_MODEL,
+                    maxPages: deps.env.AI_PDF_OCR_MAX_PAGES,
+                    logger: deps.logger,
+                    ref,
+                  }),
+              }
+            : {},
+        ),
+      },
     });
   const purgeConversations =
     deps.purgeConversations ?? (() => aiConversationRepository.purgeInactive(deps.db));
