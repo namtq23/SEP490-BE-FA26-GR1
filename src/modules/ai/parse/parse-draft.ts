@@ -34,6 +34,13 @@ const DIETARY_LABEL: Record<string, string> = {
   OTHER: 'yêu cầu ăn uống riêng',
 };
 
+/**
+ * Đoạn trích của ngày phải chứa ngày/tháng thật (chữ số, 月/日, "tháng", tên tháng tiếng Anh/Hàn…). Model đôi khi
+ * tự đặt ngày khi văn bản chỉ nói "5 ngày" (vd brochure 五天) — khi đó bỏ ngày, không để saler tin nhầm.
+ */
+const DATE_HINT = /\d|[月日号號월일]|tháng|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec/i;
+export const hasDateEvidence = (evidence: string | null) => !!evidence && DATE_HINT.test(evidence);
+
 const isDate = (v: string | null): v is string =>
   !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
 
@@ -57,14 +64,21 @@ export function requirementsText(x: TourRequestExtraction): string | null {
  */
 export function buildDraft(x: TourRequestExtraction, mapped: MappedRefs, today: string) {
   const warnings: string[] = [];
-  const startDate = isDate(x.dates.startDate) ? x.dates.startDate : null;
-  let endDate = isDate(x.dates.endDate) ? x.dates.endDate : null;
+  // Có đoạn trích mà đoạn đó không chứa ngày/tháng (vd chỉ "五天") → ngày là model đoán, bỏ đi.
+  const guessed =
+    !!(x.dates.startDate || x.dates.endDate) &&
+    x.dates.evidence !== null &&
+    !hasDateEvidence(x.dates.evidence);
+  const dated = !guessed;
+  if (guessed) warnings.push('Văn bản không ghi ngày đi cụ thể: đã bỏ ngày AI đoán, hãy nhập tay.');
+  const startDate = dated && isDate(x.dates.startDate) ? x.dates.startDate : null;
+  let endDate = dated && isDate(x.dates.endDate) ? x.dates.endDate : null;
   if (startDate && endDate && endDate < startDate) {
     warnings.push('Ngày về trước ngày đi: đã bỏ ngày về, hãy kiểm tra.');
     endDate = null;
   }
   if (startDate && startDate < today) warnings.push('Ngày đi đã qua.');
-  if (!startDate) warnings.push('Chưa xác định ngày đi.');
+  if (!startDate && !guessed) warnings.push('Chưa xác định ngày đi.');
   const nights =
     x.nights ??
     (startDate && endDate ? Math.round((Date.parse(endDate) - Date.parse(startDate)) / 86_400_000) : null) ??

@@ -52,6 +52,31 @@ export const ParseResultSchema = z
   })
   .openapi('AiParseResult');
 
+// BE-AIR-10 — POST /ai/tour-requests/parse-file (PDF đối tác gửi)
+export const ParseFileBodySchema = z
+  .strictObject({
+    fileName: z.string().trim().min(1).max(255),
+    /** Nội dung PDF base64 (có thể kèm tiền tố data URL), tối đa 10 MB — kiểm ở service để trả 422. */
+    contentBase64: z.string().min(1).max(15_000_000),
+    partnerAgentId: z.number().int().positive().nullable().optional(),
+  })
+  .openapi('AiParseFileInput');
+
+export const ParseFileResultSchema = ParseResultSchema.extend({
+  /** Chữ đã đọc từ PDF — FE lưu làm sourceText của yêu cầu. */
+  text: z.string(),
+  source: z.object({
+    fileName: z.string(),
+    pages: z.number().int(),
+    textPages: z.array(z.number().int()),
+    /** Trang scan đã gửi ảnh cho model đọc. */
+    imagePages: z.array(z.number().int()),
+    /** Trang chỉ có ảnh bị bỏ qua (PDF đã đủ chữ, hoặc quá số trang đọc ảnh). */
+    skippedPages: z.array(z.number().int()),
+    truncated: z.boolean(),
+  }),
+}).openapi('AiParseFileResult');
+
 // BE-AIR-07 — gợi ý chuyến giống
 export const SuggestionsBodySchema = z
   .strictObject({

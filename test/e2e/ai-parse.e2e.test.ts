@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setAiClientForTests } from '../../src/modules/ai/ai-client.provider.js';
 import { sampleExtraction } from '../helpers/ai-fixtures.js';
 import { createFakeAiClient } from '../helpers/fake-ai-client.js';
+import { makePdf } from '../helpers/pdf-fixtures.js';
 import { createE2EContext, login, type E2EContext } from './setup.js';
 
 const TEXT =
@@ -38,7 +39,7 @@ describe('BE-AIR-04: POST /ai/tour-requests/parse', () => {
     }
     await ctx?.database.db
       .deleteFrom('aiCallLog')
-      .where('requestRef', '=', 'tour_request:parse')
+      .where('requestRef', 'in', ['tour_request:parse', 'tour_request:parse-file'])
       .where('model', '=', 'fake-chat')
       .execute();
     await ctx?.database.close();
@@ -113,5 +114,51 @@ describe('BE-AIR-04: POST /ai/tour-requests/parse', () => {
   it('returns 503 when AI is disabled', async () => {
     const res = await parse({ text: TEXT }, sale, off.app).expect(503);
     expect(res.body.message).toBe('Chức năng AI chưa bật');
+  });
+
+  describe('BE-AIR-10: POST /ai/tour-requests/parse-file', () => {
+    const LINES = [
+      'Doan 30 khach Dai Loan + 2 HDV, 20-23/01, Ha Noi - Ha Long - Ninh Binh, KS 4 sao',
+      'Ngay 1: Ha Noi, pho co, Van Mieu. Ngay 2: Ha Long, du thuyen dem tren vinh',
+      'Ngay 3: Ninh Binh, Trang An, Bai Dinh. Ngay 4: Ha Noi, tien san bay Noi Bai',
+    ];
+    const upload = (pdf: Buffer, token = sale) =>
+      request(ctx.app)
+        .post('/api/v1/ai/tour-requests/parse-file')
+        .set('authorization', `Bearer ${token}`)
+        .send({ fileName: 'yeu-cau.pdf', contentBase64: pdf.toString('base64') });
+
+    it('đọc chữ PDF (bỏ trang ảnh), trả draft + text + source', async () => {
+      fake.queueChat(fake.json(sampleExtraction()));
+      const pdf = makePdf([{ image: { width: 400, height: 560 } }, { text: LINES }, { text: LINES }]);
+      const res = await upload(pdf).expect(200);
+      expect(res.body.draft.areaIds).toHaveLength(3);
+      expect(res.body.source).toEqual({
+        fileName: 'yeu-cau.pdf',
+        pages: 3,
+        textPages: [2, 3],
+        imagePages: [],
+        skippedPages: [1],
+        truncated: false,
+      });
+      expect(res.body.text).toContain('[Trang 2]');
+      expect(res.body.warnings).toContain('Bỏ qua 1 trang chỉ có ảnh (trang 1).');
+      const req = fake.chatCalls.at(-1)!;
+      expect(req.images).toBeUndefined();
+      expect(req.user).toContain('Ha Long');
+    });
+
+    it('PDF scan → gửi ảnh trang cho model đọc', async () => {
+      fake.queueChat(fake.json(sampleExtraction()));
+      const res = await upload(makePdf([{ image: { width: 800, height: 1100 } }])).expect(200);
+      expect(res.body.source.imagePages).toEqual([1]);
+      expect(fake.chatCalls.at(-1)!.images?.[0]).toMatch(/^data:image\/png;base64,/);
+    });
+
+    it('422 file không phải PDF, 403 không có quyền lập báo giá', async () => {
+      const bad = await upload(Buffer.from('hello')).expect(422);
+      expect(bad.body.message).toMatch(/không phải PDF/);
+      await upload(makePdf([{ text: LINES }]), staff).expect(403);
+    });
   });
 });

@@ -13,7 +13,18 @@ export function createOpenAiClient(apiKey: string): AiClient {
         model: req.model,
         messages: [
           { role: 'system', content: req.system },
-          { role: 'user', content: req.user },
+          {
+            role: 'user',
+            content: req.images?.length
+              ? [
+                  { type: 'text', text: req.user },
+                  ...req.images.map((url) => ({
+                    type: 'image_url' as const,
+                    image_url: { url, detail: 'high' as const },
+                  })),
+                ]
+              : req.user,
+          },
         ],
         response_format: {
           type: 'json_schema',

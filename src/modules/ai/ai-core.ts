@@ -32,6 +32,8 @@ export interface CallModelInput<T> {
   user: string;
   schemaName: string;
   schema: z.ZodType<T>;
+  /** Ảnh gửi kèm (data URL) — không che được dữ liệu cá nhân trong ảnh, chỉ dùng khi văn bản không đủ. */
+  images?: string[];
 }
 
 export const AI_DISABLED_MESSAGE = 'Chức năng AI chưa bật';
@@ -90,6 +92,7 @@ export function createAiCore(deps: AiCoreDeps) {
           user: input.user,
           schemaName: input.schemaName,
           jsonSchema,
+          ...(input.images?.length ? { images: input.images } : {}),
         });
       } catch (err) {
         await logRepo.insert(db, {

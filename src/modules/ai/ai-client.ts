@@ -6,6 +6,8 @@ export interface ChatRequest {
   /** Tên + JSON Schema cho Structured Outputs (strict). */
   schemaName: string;
   jsonSchema: Record<string, unknown>;
+  /** Ảnh gửi kèm (data URL PNG/JPEG) — model đọc chữ trong ảnh, vd trang PDF scan. */
+  images?: string[];
 }
 
 export interface ChatResult {

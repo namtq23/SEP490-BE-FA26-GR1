@@ -42,6 +42,19 @@ export const aiModule: AppModule = {
       }),
       defineRoute({
         method: 'post',
+        path: '/ai/tour-requests/parse-file',
+        summary: 'Tách yêu cầu tour từ file PDF đối tác gửi (không ghi DB)',
+        description:
+          'PDF ≤ 10 MB, ≤ 40 trang, gửi base64. Lấy chữ các trang có chữ; PDF scan (gần như không có chữ) thì gửi ' +
+          'ảnh tối đa 6 trang đầu cho model đọc. Sau đó như /parse. Trả thêm text (lưu làm sourceText) và source.',
+        permissions: [Permission.QuotationManage],
+        middlewares: guard,
+        request: { body: S.ParseFileBodySchema },
+        response: { status: 200, schema: S.ParseFileResultSchema },
+        handler: c.parseFile,
+      }),
+      defineRoute({
+        method: 'post',
         path: '/tour-requests/:id/ai/suggestions',
         summary: 'Gợi ý 3 tour giống nhất kèm giá/khách ước tính (engine giá)',
         description:

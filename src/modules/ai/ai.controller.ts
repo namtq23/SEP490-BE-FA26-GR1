@@ -5,6 +5,7 @@ import { createTourPriceEstimateService } from '../tours/tour-price-estimate.ser
 import { createAiCore } from './ai-core.js';
 import type {
   ParseBodySchema,
+  ParseFileBodySchema,
   ReindexBodySchema,
   SuggestionAcceptParamsSchema,
   SuggestionsBodySchema,
@@ -32,6 +33,8 @@ export function createAiController(ctx: AppContext) {
       ctx.runInTx(user.id, (trx) => queueReindex(trx, knowledgeSources, body.sourceTypes)),
     parse: ({ user, body }: HandlerInput<undefined, undefined, typeof ParseBodySchema>) =>
       parse.parse(user.id, body),
+    parseFile: ({ user, body }: HandlerInput<undefined, undefined, typeof ParseFileBodySchema>) =>
+      parse.parseFile(user.id, body),
     suggest: ({
       user,
       params,

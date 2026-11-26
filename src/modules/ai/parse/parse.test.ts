@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeDb } from '../../../../test/helpers/fakes.js';
-import { buildDraft, requirementsText } from './parse-draft.js';
+import { buildDraft, hasDateEvidence, requirementsText } from './parse-draft.js';
 import type { ParseMappingRepository } from './parse-mapping.repository.js';
 import { createParseService } from './parse.service.js';
+import type { PdfContent } from './pdf-reader.js';
 import { sampleExtraction } from '../../../../test/helpers/ai-fixtures.js';
 
 const provinces = [
@@ -12,7 +13,11 @@ const provinces = [
   { id: 5, name: 'TP. Hồ Chí Minh' },
 ];
 
-function setup(extraction = sampleExtraction(), repoOverrides: Partial<ParseMappingRepository> = {}) {
+function setup(
+  extraction = sampleExtraction(),
+  repoOverrides: Partial<ParseMappingRepository> = {},
+  readPdf?: Parameters<typeof createParseService>[0]['readPdf'],
+) {
   const repo = {
     provinces: vi.fn(async () => provinces),
     partnerById: vi.fn(async (_db: unknown, id: number) =>
@@ -31,6 +36,7 @@ function setup(extraction = sampleExtraction(), repoOverrides: Partial<ParseMapp
     maxChars: 8000,
     repo,
     today: () => '2026-11-26',
+    readPdf,
   });
   return { service, repo, callModel };
 }
@@ -117,6 +123,78 @@ describe('parse service', () => {
   });
 });
 
+const PDF_BASE64 = Buffer.from('%PDF-1.4 giả').toString('base64');
+const pdfContent = (over: Partial<PdfContent>): PdfContent => ({
+  pages: 3,
+  text: '',
+  textPages: [],
+  imageOnlyPages: [],
+  images: [],
+  imagePages: [],
+  truncated: false,
+  ...over,
+});
+
+describe('parse service — PDF', () => {
+  it('đọc chữ PDF, không gửi ảnh, báo trang ảnh bị bỏ qua và trả text làm sourceText', async () => {
+    const { service, callModel } = setup(sampleExtraction(), {}, async () =>
+      pdfContent({
+        text: `[Trang 2]
+${TEXT}`,
+        textPages: [2, 3],
+        imageOnlyPages: [1],
+      }),
+    );
+    const r = await service.parseFile(1, { fileName: 'yc.pdf', contentBase64: PDF_BASE64 });
+    const sent = (callModel.mock.calls[0] as unknown as [{ user: string; images?: string[] }])[0];
+    expect(sent.user).toContain('河內');
+    expect(sent.images).toBeUndefined();
+    expect(r.text).toContain('[Trang 2]');
+    expect(r.source).toEqual({
+      fileName: 'yc.pdf',
+      pages: 3,
+      textPages: [2, 3],
+      imagePages: [],
+      skippedPages: [1],
+      truncated: false,
+    });
+    expect(r.warnings[0]).toBe('Bỏ qua 1 trang chỉ có ảnh (trang 1).');
+    expect(r.draft.areaIds).toEqual([1, 17, 19]);
+  });
+
+  it('PDF scan: gửi ảnh trang cho model, cảnh báo đọc từ ảnh', async () => {
+    const { service, callModel } = setup(sampleExtraction(), {}, async () =>
+      pdfContent({
+        imageOnlyPages: [1, 2, 3],
+        images: ['data:image/png;base64,AA', 'data:image/png;base64,BB'],
+        imagePages: [1, 2],
+      }),
+    );
+    const r = await service.parseFile(1, { fileName: 'scan.pdf', contentBase64: PDF_BASE64 });
+    const sent = (callModel.mock.calls[0] as unknown as [{ user: string; images?: string[] }])[0];
+    expect(sent.images).toHaveLength(2);
+    expect(sent.user).toContain('PDF scan');
+    expect(r.warnings.slice(0, 2)).toEqual([
+      'Đọc chữ từ ảnh trang 1–2: kiểm kỹ số liệu.',
+      'Bỏ qua 1 trang chỉ có ảnh (trang 3).',
+    ]);
+    expect(r.text).toBe('[PDF scan.pdf] đọc từ ảnh trang 1–2');
+  });
+
+  it('422 khi PDF không có chữ lẫn ảnh đọc được, hoặc không phải PDF', async () => {
+    const { service, callModel } = setup(sampleExtraction(), {}, async () =>
+      pdfContent({ imageOnlyPages: [1] }),
+    );
+    await expect(service.parseFile(1, { fileName: 'x.pdf', contentBase64: PDF_BASE64 })).rejects.toThrow(
+      /Không đọc được chữ trong PDF/,
+    );
+    await expect(
+      service.parseFile(1, { fileName: 'x.docx', contentBase64: Buffer.from('PK..').toString('base64') }),
+    ).rejects.toThrow(/không phải PDF/);
+    expect(callModel).not.toHaveBeenCalled();
+  });
+});
+
 describe('buildDraft', () => {
   const mapped = { partnerCandidates: [], areas: [], marketSegmentId: null, starTierId: null };
 
@@ -136,6 +214,24 @@ describe('buildDraft', () => {
         'Chưa có phân khúc cho thị trường TW: chọn tay.',
       ]),
     );
+  });
+
+  it('bỏ ngày model đoán khi đoạn trích không có ngày/tháng (brochure chỉ ghi 五天)', () => {
+    const x = sampleExtraction();
+    x.dates = {
+      startDate: '2026-12-01',
+      endDate: '2026-12-05',
+      flexibleDays: 0,
+      evidence: '越南富国岛五天精品纯玩团',
+    };
+    const { draft, warnings } = buildDraft(x, mapped, '2026-11-26');
+    expect([draft.startDate, draft.endDate]).toEqual([null, null]);
+    expect(warnings).toContain('Văn bản không ghi ngày đi cụ thể: đã bỏ ngày AI đoán, hãy nhập tay.');
+    expect(warnings).not.toContain('Chưa xác định ngày đi.');
+    expect(hasDateEvidence('1月20–23日')).toBe(true);
+    expect(hasDateEvidence('khoảng 20 tháng 1')).toBe(true);
+    expect(hasDateEvidence('一月下旬')).toBe(true);
+    expect(hasDateEvidence('五天四晚')).toBe(false);
   });
 
   it('derives the end date from nights when only the start is known', () => {
