@@ -3,6 +3,7 @@ import type { TxRunner } from '../../db/transaction.js';
 import { countTourGroupServices } from '../../shared/db/usage.repository.js';
 import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/errors/index.js';
 import { toPage } from '../../shared/http/pagination.js';
+import { supplierDocJobs } from '../ai/sources/supplier-doc-jobs.js';
 import { requireSupplierOfCategory } from '../suppliers/supplier-category.js';
 import type { SuppliersRepository } from '../suppliers/suppliers.repository.js';
 import type { VisaRepository } from './visa.repository.js';
@@ -58,6 +59,7 @@ export function createVisaService(deps: VisaServiceDeps) {
         await requireVisaType(trx, input.visaTypeId);
         await requireCountry(trx, input.countryId);
         const { id } = await repo.insert(trx, { ...input, supplierId });
+        await supplierDocJobs.visa(trx, id);
         return requireService(trx, id);
       }),
 
@@ -88,6 +90,7 @@ export function createVisaService(deps: VisaServiceDeps) {
         await requireVisaType(trx, input.visaTypeId);
         await requireCountry(trx, input.countryId);
         await repo.update(trx, id, input);
+        await supplierDocJobs.visa(trx, id);
         return requireService(trx, id);
       }),
 
@@ -105,6 +108,7 @@ export function createVisaService(deps: VisaServiceDeps) {
             usage,
           );
         await repo.delete(trx, id);
+        await supplierDocJobs.visa(trx, id, 'DELETE');
       }),
   };
 }

@@ -1,4 +1,5 @@
 import type { Executor } from '../../db/database.js';
+import { supplierDocJobs } from '../ai/sources/supplier-doc-jobs.js';
 import type { ApprovalsRepository } from './approvals.repository.js';
 import { pricingUnitOf, type PriceSheetsRepository } from './price-sheets.repository.js';
 
@@ -53,7 +54,10 @@ export async function applyApproval(
   for (const o of others) {
     await repos.priceSheets.updatePriceSheet(trx, o.id, { status: 'EXPIRED' });
     await repos.priceSheets.insertHistory(trx, { priceSheetId: o.id, action: 'expired', actorId });
+    await supplierDocJobs.priceSheet(trx, o.id);
   }
+  // Giá cũ của HĐ × mùa sắp bị ẩn → worker xoá đoạn điều kiện của chúng (BE-AQA-01).
+  await supplierDocJobs.beforeDeactivate(trx, sheet.priceContractId, sheet.seasonId);
   await repos.approvals.deactivateServicePrices(trx, sheet.priceContractId, sheet.seasonId);
 
   const cells = await repos.priceSheets.listCells(trx, sheet.id);
@@ -61,7 +65,7 @@ export async function applyApproval(
   for (const cell of cells) {
     const unitPrice = cell.commonPrice ?? cell.offerPrice ?? null;
     if (unitPrice === null) continue;
-    await repos.approvals.materializeServicePrice(trx, {
+    const price = await repos.approvals.materializeServicePrice(trx, {
       priceContractId: sheet.priceContractId,
       seasonId: sheet.seasonId,
       marketSegmentId: cell.marketSegmentId,
@@ -85,6 +89,7 @@ export async function applyApproval(
       isActive: true,
       updatedBy: actorId,
     });
+    if (cell.note?.trim()) await supplierDocJobs.servicePrices(trx, [price.id]);
   }
 
   const updated = await repos.priceSheets.updatePriceSheet(trx, sheet.id, {
@@ -99,6 +104,7 @@ export async function applyApproval(
     returnBy: null,
     returnAt: null,
   });
+  await supplierDocJobs.priceSheet(trx, sheet.id);
   // Lịch sử chỉ có 10 action trong CHECK của DB: luồng tự duyệt ghi 'approved' và nói rõ ở note.
   await repos.priceSheets.insertHistory(trx, {
     priceSheetId: sheet.id,

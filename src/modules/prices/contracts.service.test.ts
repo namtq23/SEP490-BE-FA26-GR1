@@ -3,6 +3,21 @@ import { fakeDb, fakeTxRunner } from '../../../test/helpers/fakes.js';
 import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
 import type { ContractsRepository } from './contracts.repository.js';
 import { createContractsService } from './contracts.service.js';
+import { supplierDocJobs } from '../ai/sources/supplier-doc-jobs.js';
+
+vi.mock('../ai/sources/supplier-doc-jobs.js', () => ({
+  supplierDocJobs: {
+    contract: vi.fn(async () => {}),
+    addendum: vi.fn(async () => {}),
+    priceSheet: vi.fn(async () => {}),
+    servicePrices: vi.fn(async () => {}),
+    beforeDeactivate: vi.fn(async () => {}),
+    survey: vi.fn(async () => {}),
+    feedback: vi.fn(async () => {}),
+    visa: vi.fn(async () => {}),
+    visaCountry: vi.fn(async () => {}),
+  },
+}));
 
 const contract = {
   id: 1,
@@ -101,6 +116,8 @@ describe('contracts.service', () => {
       expect.anything(),
       expect.objectContaining({ recordedBy: 4 }),
     );
+    // BE-AQA-01: HĐ mới → việc nhúng tài liệu trong cùng transaction.
+    expect(supplierDocJobs.contract).toHaveBeenCalledWith(expect.anything(), expect.any(Number));
   });
 
   describe('số HĐ <mã NCC>-<năm>-<NN>', () => {

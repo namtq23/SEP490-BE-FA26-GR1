@@ -2,6 +2,7 @@ import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
 import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/errors/index.js';
 import { toPage } from '../../shared/http/pagination.js';
+import { supplierDocJobs } from '../ai/sources/supplier-doc-jobs.js';
 import type { ContractsRepository } from './contracts.repository.js';
 import type {
   ContractListQuery,
@@ -139,7 +140,9 @@ export function createContractsService(deps: ContractsServiceDeps) {
       runInTx(actorId, async (trx) => {
         await requireKind(trx, input.kind, false);
         await assertNumberFree(trx, input.supplierId, input.contractNumber);
-        return repo.insertContract(trx, { ...input, recordedBy: actorId });
+        const row = await repo.insertContract(trx, { ...input, recordedBy: actorId });
+        await supplierDocJobs.contract(trx, row.id);
+        return row;
       }),
 
     /** BE-PRC-04: không thu hẹp khi còn phụ lục ngoài khoảng (giá ngoài khoảng do trigger chặn). */
@@ -153,7 +156,9 @@ export function createContractsService(deps: ContractsServiceDeps) {
           throw new BusinessRuleError(
             `Không thu hẹp hiệu lực hợp đồng: phụ lục ${outside.map((a) => a.addendumNumber).join(', ')} nằm ngoài khoảng mới`,
           );
-        return found(await repo.updateContract(trx, id, input), 'hợp đồng', id);
+        const row = found(await repo.updateContract(trx, id, input), 'hợp đồng', id);
+        await supplierDocJobs.contract(trx, id);
+        return row;
       }),
 
     /** BE-PRC-05: chỉ xoá HĐ nhập nhầm, chưa có phụ lục và chưa có giá (kể cả đã ẩn). */
@@ -171,6 +176,7 @@ export function createContractsService(deps: ContractsServiceDeps) {
             servicePrices,
           });
         await repo.deleteContract(trx, id);
+        await supplierDocJobs.contract(trx, id, 'DELETE');
       }),
 
     async listAddenda(contractId: number) {
@@ -190,6 +196,8 @@ export function createContractsService(deps: ContractsServiceDeps) {
         const previous = await repo.latestAddendum(trx, contractId, input.kind);
         const row = await repo.insertAddendum(trx, { ...input, priceContractId: contractId, version });
         if (previous) await repo.updateAddendum(trx, previous.id, { supersededBy: row.id });
+        await supplierDocJobs.addendum(trx, row.id);
+        if (previous) await supplierDocJobs.addendum(trx, previous.id);
         return row;
       }),
 
@@ -198,7 +206,9 @@ export function createContractsService(deps: ContractsServiceDeps) {
         const current = found(await repo.findAddendum(trx, id), 'phụ lục', id);
         await requireKind(trx, input.kind, true);
         await requireAddendumInside(trx, current.priceContractId, merged(current, input));
-        return found(await repo.updateAddendum(trx, id, input), 'phụ lục', id);
+        const row = found(await repo.updateAddendum(trx, id, input), 'phụ lục', id);
+        await supplierDocJobs.addendum(trx, id);
+        return row;
       }),
 
     deleteAddendum: (actorId: number, id: number) =>
@@ -208,6 +218,7 @@ export function createContractsService(deps: ContractsServiceDeps) {
         if (servicePrices > 0)
           throw new ConflictError('Phụ lục đã có giá — không xoá được', { servicePrices });
         await repo.deleteAddendum(trx, id);
+        await supplierDocJobs.addendum(trx, id, 'DELETE');
       }),
   };
 }

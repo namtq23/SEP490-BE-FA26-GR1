@@ -4,6 +4,21 @@ import { BusinessRuleError, ConflictError } from '../../shared/errors/index.js';
 import type { ApprovalsRepository } from './approvals.repository.js';
 import { createApprovalsService, type ApprovalsServiceDeps } from './approvals.service.js';
 import type { PriceSheetsRepository } from './price-sheets.repository.js';
+import { supplierDocJobs } from '../ai/sources/supplier-doc-jobs.js';
+
+vi.mock('../ai/sources/supplier-doc-jobs.js', () => ({
+  supplierDocJobs: {
+    contract: vi.fn(async () => {}),
+    addendum: vi.fn(async () => {}),
+    priceSheet: vi.fn(async () => {}),
+    servicePrices: vi.fn(async () => {}),
+    beforeDeactivate: vi.fn(async () => {}),
+    survey: vi.fn(async () => {}),
+    feedback: vi.fn(async () => {}),
+    visa: vi.fn(async () => {}),
+    visaCountry: vi.fn(async () => {}),
+  },
+}));
 
 const sheet = {
   id: 1,
@@ -147,6 +162,10 @@ describe('approvals.service', () => {
         expect.objectContaining({ priceSheetId: 7, action: 'expired' }),
       );
       expect(repo.deactivateServicePrices).toHaveBeenCalledWith(expect.anything(), 4, 5);
+      // BE-AQA-01: bảng cũ (hết hạn) + bảng vừa duyệt nhúng lại; giá cũ sắp ẩn → xoá đoạn điều kiện.
+      expect(supplierDocJobs.priceSheet).toHaveBeenCalledWith(expect.anything(), 7);
+      expect(supplierDocJobs.priceSheet).toHaveBeenCalledWith(expect.anything(), 1);
+      expect(supplierDocJobs.beforeDeactivate).toHaveBeenCalledWith(expect.anything(), 4, 5);
       expect(repo.materializeServicePrice).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ priceContractId: 4, seasonId: 5, roomTypeId: 10, unitPrice: 100 }),
