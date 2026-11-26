@@ -53,6 +53,7 @@ const MENU_COLUMNS = [
   'm.menuContent',
   'm.menuItems',
   'm.minimumGuests',
+  'm.isActive',
 ] as const;
 
 const withCounts = <T extends { menuPackageCount?: unknown; activePriceCount?: unknown }>(r: T) => ({

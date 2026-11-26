@@ -4,7 +4,7 @@
 -- + các sửa đổi từ review (review-database-bbk-travel.html, lần 2).
 --
 -- Dùng cho DATABASE MỚI, RỖNG. Không DROP, không dữ liệu nghiệp vụ. Extension: chỉ vector + unaccent
--- (cho AI, migration 0045_ai_core — chốt BE-AIR Q4 25/11/2026; cần image pgvector/pgvector:pg16).
+-- (cho AI, migration 0046_ai_core — chốt BE-AIR Q4 25/11/2026; cần image pgvector/pgvector:pg16).
 -- Chạy toàn bộ file một lần (DBeaver: Execute SQL Script / psql -f). Lỗi → ROLLBACK.
 -- Sau đó có thể chạy 02_seed_demo.sql để có dữ liệu minh hoạ.
 --
@@ -1671,7 +1671,7 @@ CREATE INDEX ix_quotation_collaborator_user ON bbk_travel.quotation_collaborator
 CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON bbk_travel.quotation_collaborator
  FOR EACH ROW EXECUTE FUNCTION bbk_travel.audit_change();
 
--- Nền tảng AI (migration 0045_ai_core, BE-AIR §5.3). Không gắn audit_change: dữ liệu máy sinh.
+-- Nền tảng AI (migration 0046_ai_core, BE-AIR §5.3). Không gắn audit_change: dữ liệu máy sinh.
 CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public;
 CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA public;
 
