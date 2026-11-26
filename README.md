@@ -92,7 +92,14 @@ npm run dev                 # http://localhost:3000/docs
 | `npm run test:e2e`       | E2E qua HTTP với DB riêng `<tên>_test` (tự tạo + migrate + seed; `docker compose up -d db` trước) |
 | `npm run db:types`       | Sinh lại `src/db/generated/db.d.ts` từ DB đang chạy (kysely-codegen)                              |
 | `npm run db:types:check` | Kiểm tra type đã khớp DB chưa                                                                     |
+| `npm run test:coverage`  | Unit test kèm báo cáo coverage (v8); xem `coverage/index.html` sau khi chạy                      |
 | `npm run check`          | lint + format:check + typecheck + unit test (chạy trước khi mở PR)                                |
+
+## Chạy test và đo coverage
+
+- `npm test` — unit test (Vitest, không cần DB).
+- `npm run test:e2e` — e2e qua HTTP với DB test riêng (`docker compose up -d db` trước).
+- `npm run test:coverage` — unit test kèm đo coverage (v8): in bảng tóm tắt statements/branches/functions/lines ra console, đồng thời ghi báo cáo chi tiết vào `coverage/` — mở `coverage/index.html` bằng trình duyệt để xem theo từng file.
 
 ## Cấu trúc thư mục
 
@@ -217,5 +224,21 @@ Không ghi DB bằng `ctx.db` trực tiếp ngoài transaction — audit_log s�
 ## Biến môi trường
 
 Xem `.env.example`. Bắt buộc: `DATABASE_URL`, `JWT_SECRET` (≥ 32 ký tự). Sai cấu hình → API dừng ngay khi khởi động với danh sách lỗi.
+
+Trợ lý AI (spec BE-AIR/BE-AQA) — mặc định tắt, mọi `/ai/*` trả 503:
+
+| Biến | Mặc định | Ghi chú |
+| --- | --- | --- |
+| `AI_ENABLED` | `false` | Bật thì bắt buộc có `OPENAI_API_KEY` và `OPENAI_CHAT_MODEL` |
+| `OPENAI_API_KEY` | — | Không log, không trả về client |
+| `OPENAI_CHAT_MODEL` | — | Model hỗ trợ Structured Outputs + function calling |
+| `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | 1536 chiều; đổi model thì phải nhúng lại toàn bộ |
+| `AI_MAX_INPUT_CHARS` | `8000` | Giới hạn văn bản dán vào |
+| `OPENAI_VISION_MODEL` | `gpt-4o` | Đọc chữ trong trang ảnh của PDF (OCR → Markdown) |
+| `AI_PDF_OCR_MAX_PAGES` | `15` | Số trang ảnh tối đa OCR cho mỗi file PDF |
+| `AI_DAILY_TOKEN_BUDGET` | `2000000` | Vượt trong ngày → 429; cảnh báo ở 80% |
+| `AI_WORKER_ENABLED` | `true` | Worker nhúng chạy trong tiến trình API |
+
+DB cần extension `vector` → image `pgvector/pgvector:pg16` (đã đổi trong `docker-compose.yml`).
 
 Xem thêm quy trình làm việc nhóm trong [CONTRIBUTING.md](CONTRIBUTING.md).

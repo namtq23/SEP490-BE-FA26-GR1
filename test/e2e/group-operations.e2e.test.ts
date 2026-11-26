@@ -414,7 +414,7 @@ describe('Group operations persisted workflow', () => {
             },
             portrait: {
               name: 'portrait.jpg',
-              contentBase64: Buffer.from([255, 216, 255, 224, 255, 217]).toString('base64'),
+              contentBase64: Buffer.from([255, 216, 255, 224, 255, 219]).toString('base64'),
             },
           },
         },

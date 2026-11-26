@@ -49,6 +49,21 @@ const envSchema = z.object({
   /** Nominatim yêu cầu User-Agent nhận diện ứng dụng (+ email liên hệ nếu có). */
   GEO_USER_AGENT: z.string().default('BBK-Travel/0.1 (bbk-travel-api)'),
   NOMINATIM_EMAIL: z.string().optional(),
+  // Trợ lý AI (spec BE-AIR §5.1): tắt → mọi /ai/* trả 503.
+  AI_ENABLED: booleanFlag,
+  OPENAI_API_KEY: z.string().optional(),
+  OPENAI_CHAT_MODEL: z.string().optional(),
+  OPENAI_EMBEDDING_MODEL: z.string().default('text-embedding-3-small'),
+  /** Model đọc ảnh trang PDF (OCR → Markdown); gpt-4o tính ít token ảnh hơn gpt-4o-mini. */
+  OPENAI_VISION_MODEL: z.string().default('gpt-4o'),
+  /** Số trang ảnh tối đa OCR cho mỗi file PDF. */
+  AI_PDF_OCR_MAX_PAGES: z.coerce.number().int().min(0).max(40).default(15),
+  AI_MAX_INPUT_CHARS: z.coerce.number().int().positive().default(8000),
+  AI_DAILY_TOKEN_BUDGET: z.coerce.number().int().positive().default(2_000_000),
+  AI_WORKER_ENABLED: z
+    .enum(['0', '1', 'true', 'false'])
+    .default('1')
+    .transform((v) => v === '1' || v === 'true'),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -58,6 +73,14 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`).join('\n');
     throw new Error(`Cấu hình môi trường không hợp lệ:\n${issues}`);
+  }
+  // Bật AI thì bắt buộc có khoá và model chat.
+  if (parsed.data.AI_ENABLED) {
+    const missing = (['OPENAI_API_KEY', 'OPENAI_CHAT_MODEL'] as const).filter((k) => !parsed.data[k]);
+    if (missing.length) {
+      const issues = missing.map((k) => `  - ${k}: Bắt buộc khi AI_ENABLED=true`).join('\n');
+      throw new Error(`Cấu hình môi trường không hợp lệ:\n${issues}`);
+    }
   }
   return parsed.data;
 }

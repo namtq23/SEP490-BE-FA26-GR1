@@ -3,6 +3,11 @@ import { fakeDb, fakeTxRunner } from '../../../test/helpers/fakes.js';
 import { createToursService } from './tours.service.js';
 import type { ToursRepository } from './tours.repository.js';
 import { CreateTourSchema, DayInputSchema, TourQuerySchema } from './tours.schemas.js';
+import { tripDocJobs } from '../ai/trips/trip-doc-jobs.js';
+
+vi.mock('../ai/trips/trip-doc-jobs.js', () => ({
+  tripDocJobs: { tour: vi.fn(async () => {}), quotation: vi.fn(async () => {}) },
+}));
 
 function setup() {
   const repo = {
@@ -133,6 +138,8 @@ describe('tour templates', () => {
     repo.days.mockResolvedValueOnce([{ dayNumber: 1, title: 'Huế', items: [{ id: 1 }] }]);
     await service.setStatus(2, 1, { status: 'ACTIVE' });
     expect(repo.setStatus).toHaveBeenCalledWith(expect.anything(), 1, 'ACTIVE');
+    // BE-AIR-05: chia sẻ tour → tạo việc nhúng tài liệu chuyến trong cùng transaction.
+    expect(tripDocJobs.tour).toHaveBeenCalledWith(expect.anything(), 1);
     await expect(service.setStatus(9, 1, { status: 'DRAFT' })).rejects.toMatchObject({ statusCode: 403 });
   });
   it("lets an admin unpublish someone else's shared template but nothing else", async () => {
@@ -159,6 +166,7 @@ describe('tour templates', () => {
     await service.remove(2, 1);
     expect(tx.actors).toEqual([2]);
     expect(repo.remove).toHaveBeenCalledWith(expect.anything(), 1);
+    expect(tripDocJobs.tour).toHaveBeenCalledWith(expect.anything(), 1, 'DELETE');
   });
   it("refuses deleting someone else's template or one already used for quotations", async () => {
     const { service, repo } = setup();

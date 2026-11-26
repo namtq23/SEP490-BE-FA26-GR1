@@ -34,6 +34,7 @@ describe('app (no DB)', () => {
       'Notifications',
       'Surveys',
       'Feedback',
+      'AI',
     ]);
     expect(res.body.paths['/api/v1/quotations/{id}/send'].post.security).toEqual([{ bearerAuth: [] }]);
   });
