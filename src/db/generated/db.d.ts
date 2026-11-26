@@ -282,6 +282,7 @@ export interface MarketSegment {
 
 export interface MenuPackage {
   id: Generated<number>;
+  isActive: Generated<boolean>;
   mealType: string | null;
   menuContent: string | null;
   /**
@@ -750,6 +751,7 @@ export interface RoomType {
   bedType: string | null;
   hotelId: number;
   id: Generated<number>;
+  isActive: Generated<boolean>;
   isRoh: Generated<boolean>;
   maxOccupancy: number;
   name: string;
@@ -885,6 +887,7 @@ export interface TicketType {
   attractionId: number;
   eligibilityConditions: string | null;
   id: Generated<number>;
+  isActive: Generated<boolean>;
   name: string;
   nameEn: string | null;
   nameZh: string | null;
@@ -1031,6 +1034,7 @@ export interface VehicleRoute {
   destination: string;
   distanceKm: Numeric | null;
   id: Generated<number>;
+  isActive: Generated<boolean>;
   name: string;
   nameEn: string | null;
   nameZh: string | null;
@@ -1073,6 +1077,7 @@ export interface VisaService {
   country: string | null;
   countryId: number | null;
   id: Generated<number>;
+  isActive: Generated<boolean>;
   name: string;
   nameEn: string | null;
   nameZh: string | null;

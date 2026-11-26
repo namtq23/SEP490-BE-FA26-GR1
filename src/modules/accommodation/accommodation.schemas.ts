@@ -15,6 +15,7 @@ export const RoomTypeSchema = z
     maxOccupancy: z.number().int(),
     bedType: z.string().nullable(),
     isRoh: z.boolean().openapi({ description: 'Run-of-house' }),
+    isActive: z.boolean().optional(),
   })
   .openapi('RoomType');
 
