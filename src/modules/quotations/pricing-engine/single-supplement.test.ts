@@ -16,6 +16,10 @@ describe('singleSupplementPerPax (UC-Q05)', () => {
     expect(singleSupplementPerPax([hotel(1, 20, 2), hotel(2, 30, 1)], null, 10)).toBe(77);
   });
 
+  it('E1-06: nhiều chặng — 2 đêm × 20 + 1 đêm × 50 + 1 đêm × 25 = 115 cho một khách ở riêng', () => {
+    expect(singleSupplementPerPax([hotel(1, 20, 2), hotel(2, 50, 1), hotel(3, 25, 1)], null, 0)).toBe(115);
+  });
+
   it('không markup thì giữ nguyên, markup null coi như 0', () => {
     expect(singleSupplementPerPax([hotel(1, 25, 2)], null, null)).toBe(50);
     expect(singleSupplementPerPax([hotel(1, 25, 2)], null, 0)).toBe(50);
