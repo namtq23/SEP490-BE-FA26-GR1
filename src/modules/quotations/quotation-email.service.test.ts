@@ -4,6 +4,7 @@ import { createQuotationEmailService, type QuotationEmailServiceDeps } from './q
 
 vi.mock('./quotation-send.js', () => ({ sendQuotationInTx: vi.fn() }));
 const { sendQuotationInTx } = await import('./quotation-send.js');
+const sale = { id: 3, canSendDirect: true };
 
 const snapshot = {
   quotationNumber: 'BG-1',
@@ -83,7 +84,7 @@ describe('quotation email service (UC-Q09)', () => {
 
   it('first email on a draft marks it sent, logs it and replies to the seller', async () => {
     const { service, send, insert } = setup('DRAFT');
-    const log = await service.send(3, 5, { ...body, message: 'Gửi anh' });
+    const log = await service.send(sale, 5, { ...body, message: 'Gửi anh' });
     expect(sendQuotationInTx).toHaveBeenCalledTimes(1);
     expect(insert).toHaveBeenCalledWith(
       {},
@@ -102,7 +103,7 @@ describe('quotation email service (UC-Q09)', () => {
 
   it('resending an already sent quotation does not run the send step again', async () => {
     const { service, insert } = setup('CONFIRMED');
-    await service.send(3, 5, { ...body, subject: 'Báo giá cập nhật' });
+    await service.send(sale, 5, { ...body, subject: 'Báo giá cập nhật' });
     expect(sendQuotationInTx).not.toHaveBeenCalled();
     expect(insert).toHaveBeenCalledWith(
       {},
@@ -111,14 +112,14 @@ describe('quotation email service (UC-Q09)', () => {
   });
 
   it('fails (so the transaction rolls back) when SMTP is off or errors', async () => {
-    await expect(setup('DRAFT', false).service.send(3, 5, body)).rejects.toThrow(/SMTP/);
-    await expect(setup('SENT', new Error('Invalid login')).service.send(3, 5, body)).rejects.toThrow(
+    await expect(setup('DRAFT', false).service.send(sale, 5, body)).rejects.toThrow(/SMTP/);
+    await expect(setup('SENT', new Error('Invalid login')).service.send(sale, 5, body)).rejects.toThrow(
       /Không gửi được email: Invalid login/,
     );
   });
 
   it('refuses cancelled quotations', async () => {
-    await expect(setup('CANCELLED').service.send(3, 5, body)).rejects.toBeInstanceOf(BusinessRuleError);
+    await expect(setup('CANCELLED').service.send(sale, 5, body)).rejects.toBeInstanceOf(BusinessRuleError);
   });
 
   it('preview pre-fills the partner email', async () => {

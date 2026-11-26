@@ -2,7 +2,7 @@ import { PaginationQuerySchema, paginatedSchema } from '../../shared/http/pagina
 import { z } from '../../docs/zod.js';
 
 /**
- * Thông báo quét on-demand (UC-Q07). `kind` cố định theo các sự kiện đang quét; FE map sang nhãn/route.
+ * Thông báo cho saler (UC-Q07). `kind`: các sự kiện quét on-demand + 3 sự kiện duyệt báo giá (ghi ngay khi thao tác); FE map sang nhãn/route.
  * UC-D08 thêm: `feedback_missing` (Sale: tour kết thúc ≥3 ngày chưa có feedback) và `group_visa_pending`
  * (nhân viên visa: đoàn sắp đi còn khách chưa xong visa).
  */
@@ -15,6 +15,9 @@ export const NotificationKindSchema = z
     'quotation_cancelled',
     'feedback_missing',
     'group_visa_pending',
+    'quotation_approval_requested',
+    'quotation_approved',
+    'quotation_rejected',
   ])
   .openapi('NotificationKind');
 export type NotificationKind = z.output<typeof NotificationKindSchema>;

@@ -8,6 +8,7 @@ import { createQuotationsService, generateQuotationNumber } from './quotations.s
 import type * as HistoryModule from './quotation-history.repository.js';
 import { quotationHistoryRepository } from './quotation-history.repository.js';
 import { singleSupplementState } from './quotation-single-supplement.js';
+import { quotationApprovalRepository as approvalRepo } from './quotation-approval.repository.js';
 import { quotationCollaboratorsRepository } from './quotation-collaborators.repository.js';
 import { tripDocJobs } from '../ai/trips/trip-doc-jobs.js';
 vi.mock('../ai/trips/trip-doc-jobs.js', () => ({
@@ -35,6 +36,14 @@ vi.mock('./quotation-collaborators.repository.js', () => ({
   quotationCollaboratorsRepository: { isCollaborator: vi.fn().mockResolvedValue(false) },
 }));
 vi.mock('./quotation-repricing.js', () => ({ repriceQuotation: vi.fn() }));
+vi.mock('./quotation-approval.repository.js', () => ({
+  quotationApprovalRepository: {
+    lock: vi.fn(async () => ({ approvalStatus: 'NONE' })),
+    setStatus: vi.fn(),
+    log: vi.fn(),
+    markSending: vi.fn(),
+  },
+}));
 vi.mock('./quotation-single-supplement.js', () => ({ singleSupplementState: vi.fn() }));
 vi.mock('./quotation-pax-tiers.js', () => ({
   quotationPaxTiers: vi.fn().mockResolvedValue({
@@ -226,6 +235,36 @@ describe('quotations.service', () => {
     );
   });
 
+  it('duplicates into a NEW quotation: new number, v1, DRAFT, fresh validity, children copied', async () => {
+    const { service, quotations, versioning, tx } = setup({
+      ...header,
+      status: 'CANCELLED',
+      sentAt: new Date(),
+      createdAt: new Date('2026-09-01T00:00:00Z'),
+      validUntil: '2026-09-15',
+      pricingDate: '2026-09-01',
+    });
+    await service.duplicate(42, 10);
+    const inserted = vi.mocked(quotations.insert).mock.calls[0]![1];
+    expect(inserted).toMatchObject({
+      quotationNumber: expect.stringMatching(/^BG-20261012-/),
+      versionNumber: 1,
+      versionReason: null,
+      status: 'DRAFT',
+      createdBy: 42,
+      validUntil: '2026-10-26', // 14 ngày hiệu lực như bản gốc, tính từ hôm nay
+    });
+    expect(inserted).not.toHaveProperty('pricingDate'); // DB đặt hôm nay
+    expect(versioning.copyChildren).toHaveBeenCalledWith(expect.anything(), 10, 11, expect.any(Map));
+    expect(tx.actors).toEqual([42]);
+  });
+
+  it('only the creator duplicates a quotation', async () => {
+    const { service, quotations } = setup();
+    await expect(service.duplicate(7, 10)).rejects.toMatchObject({ statusCode: 403 });
+    expect(quotations.insert).not.toHaveBeenCalled();
+  });
+
   const supplement = (over: { auto: number; manual: number | null }) =>
     vi.mocked(singleSupplementState).mockResolvedValue({
       ...over,
@@ -237,7 +276,7 @@ describe('quotations.service', () => {
   it('sends through the DB function with a customer-safe pax tier table', async () => {
     supplement({ auto: 0, manual: null });
     const { service, quotations } = setup();
-    await service.send(42, 10);
+    await service.send({ id: 42, canSendDirect: true }, 10);
     // Không lãi, cờ dưới sàn hay ghi chú xe; chỉ giá/khách theo phương án và bậc.
     expect(quotations.send).toHaveBeenCalledWith(expect.anything(), 10, {
       currency: 'USD',
@@ -249,7 +288,7 @@ describe('quotations.service', () => {
   it('E1-06: chốt tổng phụ thu phòng đơn các dòng lưu trú vào báo giá trước khi gửi', async () => {
     supplement({ auto: 37.5, manual: null });
     const { service, quotations } = setup();
-    await service.send(42, 10);
+    await service.send({ id: 42, canSendDirect: true }, 10);
     expect(quotations.update).toHaveBeenCalledWith(expect.anything(), 10, { singleRoomSupplement: 37.5 });
     const update = vi.mocked(quotations.update).mock.invocationCallOrder[0]!;
     expect(update).toBeLessThan(vi.mocked(quotations.send).mock.invocationCallOrder[0]!);
@@ -258,8 +297,39 @@ describe('quotations.service', () => {
   it('E1-06: không có phụ thu thì xoá số cũ cấp báo giá (không còn nhập tay ở đây)', async () => {
     supplement({ auto: 0, manual: null });
     const { service, quotations } = setup();
-    await service.send(42, 10);
+    await service.send({ id: 42, canSendDirect: true }, 10);
     expect(quotations.update).toHaveBeenCalledWith(expect.anything(), 10, { singleRoomSupplement: null });
+    expect(quotations.send).toHaveBeenCalled();
+  });
+
+  it('chặn gửi khi Sale không có quyền gửi thẳng và báo giá chưa duyệt', async () => {
+    supplement({ auto: 0, manual: null });
+    const { service, quotations } = setup();
+    await expect(service.send({ id: 42, canSendDirect: false }, 10)).rejects.toThrow(/Tổng quản duyệt/);
+    expect(quotations.send).not.toHaveBeenCalled();
+  });
+
+  it('cho gửi bản đã duyệt dù không có quyền gửi thẳng', async () => {
+    supplement({ auto: 0, manual: null });
+    vi.mocked(approvalRepo.lock).mockResolvedValueOnce({ approvalStatus: 'APPROVED' } as never);
+    const { service, quotations } = setup();
+    await service.send({ id: 42, canSendDirect: false }, 10);
+    expect(quotations.send).toHaveBeenCalled();
+  });
+
+  it('Sale có quyền gửi thẳng gửi bản đang chờ duyệt → tự rút yêu cầu duyệt rồi gửi', async () => {
+    supplement({ auto: 0, manual: null });
+    vi.mocked(approvalRepo.lock).mockResolvedValueOnce({ approvalStatus: 'PENDING' } as never);
+    const { service, quotations } = setup();
+    await service.send({ id: 42, canSendDirect: true }, 10);
+    expect(approvalRepo.setStatus).toHaveBeenCalledWith(expect.anything(), 10, 'NONE');
+    expect(approvalRepo.log).toHaveBeenCalledWith(
+      expect.anything(),
+      10,
+      'WITHDRAW',
+      42,
+      'Gửi thẳng cho khách',
+    );
     expect(quotations.send).toHaveBeenCalled();
   });
   it('rejects creating a version under another seller identity', async () => {
@@ -293,7 +363,9 @@ describe('quotations.service', () => {
       await expect(service.update(7, 10, { payingGuestCount: 25 })).rejects.toMatchObject({
         statusCode: 403,
       });
-      await expect(service.send(7, 10)).rejects.toMatchObject({ statusCode: 403 });
+      await expect(service.send({ id: 7, canSendDirect: true }, 10)).rejects.toMatchObject({
+        statusCode: 403,
+      });
       await expect(service.cancel(7, 10, 'x')).rejects.toMatchObject({ statusCode: 403 });
       const confirmed = setup({ ...header, status: 'CONFIRMED' });
       await expect(confirmed.service.generateCostEstimate(7, 10, { versionNumber: 1 })).rejects.toMatchObject(

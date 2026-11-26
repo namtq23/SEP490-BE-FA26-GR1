@@ -11,6 +11,7 @@ const HEADER_COLUMNS = [
   'q.versionNumber',
   'q.versionReason',
   'q.status',
+  'q.approvalStatus',
   'q.tourId',
   't.name as tourName',
   't.code as tourCode',
@@ -18,6 +19,8 @@ const HEADER_COLUMNS = [
   'pa.name as partnerName',
   'q.marketSegmentId',
   'q.createdBy',
+  // Họ tên kiểu Việt: họ · đệm · tên — Tổng quản thấy ai tạo báo giá mình đang duyệt.
+  sql<string>`concat_ws(' ', creator.last_name, creator.middle_name, creator.first_name)`.as('createdByName'),
   'q.startDate',
   'q.endDate',
   'q.payingGuestCount',
@@ -53,6 +56,7 @@ const headerQuery = (db: Executor) =>
     .selectFrom('quotation as q')
     .innerJoin('tour as t', 't.id', 'q.tourId')
     .innerJoin('partnerAgent as pa', 'pa.id', 'q.partnerAgentId')
+    .innerJoin('appUser as creator', 'creator.id', 'q.createdBy')
     .leftJoin('quotationApplication as application', 'application.quotationNumber', 'q.quotationNumber')
     .leftJoin('quotation as applied', (j) =>
       j
@@ -84,7 +88,12 @@ export const quotationsRepository = {
   /** viewerId: bản DRAFT/READY chỉ người tạo và người được cấp quyền thấy (issue #110). */
   async list(
     db: Executor,
-    q: QuotationListQuery & { createdById?: number; viewerId?: number; managedById?: number },
+    q: QuotationListQuery & {
+      createdById?: number;
+      viewerId?: number;
+      managedById?: number;
+      reviewer?: boolean;
+    },
   ) {
     let base = headerQuery(db).where('q.deletedAt', 'is', null);
     const collaboratorOf = (userId: number) =>
@@ -97,12 +106,15 @@ export const quotationsRepository = {
           eb('q.status', 'not in', ['DRAFT', 'READY']),
           eb('q.createdBy', '=', viewerId),
           collaboratorOf(viewerId),
+          // Người duyệt thấy nháp đã gửi duyệt (hàng chờ duyệt của Tổng quản).
+          ...(q.reviewer ? [eb('q.approvalStatus', '!=', 'NONE')] : []),
         ]),
       );
     const managedById = q.managedById;
     if (managedById !== undefined)
       base = base.where((eb) => eb.or([eb('q.createdBy', '=', managedById), collaboratorOf(managedById)]));
     if (q.status) base = base.where('q.status', '=', q.status);
+    if (q.approvalStatus) base = base.where('q.approvalStatus', '=', q.approvalStatus);
     if (q.partnerAgentId) base = base.where('q.partnerAgentId', '=', q.partnerAgentId);
     if (q.startDateFrom) base = base.where('q.startDate', '>=', q.startDateFrom);
     if (q.startDateTo) base = base.where('q.startDate', '<=', q.startDateTo);

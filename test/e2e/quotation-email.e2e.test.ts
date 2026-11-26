@@ -138,7 +138,7 @@ describe('E2E: UC-Q09 email a quotation', () => {
       smtpConfigured: false,
     });
     expect(res.body.subject).toContain('Huế 2N1Đ');
-    expect(res.body.html).toContain('Dear Anh Lâm,');
+    expect(res.body.html).toContain('Dear Anh Lâm — ');
   });
 
   it('rolls back when SMTP is not configured: still a draft, no history', async () => {

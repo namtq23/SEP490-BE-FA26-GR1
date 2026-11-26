@@ -1,5 +1,7 @@
 import type { IdParamSchema } from '../../docs/common.schemas.js';
 import type { HandlerInput } from '../../shared/http/route.js';
+import { Permission } from '../../shared/permissions.js';
+import { senderOf } from './quotation-send.js';
 import type * as I from './quotation-items.schemas.js';
 import type { QuotationItemsService } from './quotation-items.service.js';
 import type * as S from './quotations.schemas.js';
@@ -13,7 +15,7 @@ type ByOption<B = undefined> = HandlerInput<typeof I.OptionParamsSchema, undefin
 export function createQuotationsController(s: QuotationsService, items: QuotationItemsService) {
   return {
     list: ({ user, query }: HandlerInput<undefined, typeof S.QuotationListQuerySchema, undefined>) =>
-      s.list(user.id, query),
+      s.list(user.id, query, user.permissions.has(Permission.QuotationApprove)),
     get: ({ params }: ById) => s.get(params.id),
     history: ({ params }: ById) => s.history(params.id),
     statusHistory: ({ params }: ById) => s.statusHistory(params.id),
@@ -22,7 +24,7 @@ export function createQuotationsController(s: QuotationsService, items: Quotatio
     update: ({ user, params, body }: ById<typeof S.UpdateQuotationBodySchema>) =>
       s.update(user.id, params.id, body),
 
-    send: ({ user, params }: ById) => s.send(user.id, params.id),
+    send: ({ user, params }: ById) => s.send(senderOf(user), params.id),
     confirm: ({ user, params }: ById) => s.confirm(user.id, params.id),
     applyVersion: ({ user, params }: ById) => s.applyVersion(user.id, params.id),
     remove: ({ user, params }: ById<undefined>) => s.remove(user.id, params.id),
@@ -30,6 +32,7 @@ export function createQuotationsController(s: QuotationsService, items: Quotatio
       s.cancel(user.id, params.id, body.reason),
     review: ({ user, params, body }: ById<typeof S.ReviewQuotationBodySchema>) =>
       s.markUnderReview(user.id, params.id, body.reason),
+    duplicate: ({ user, params }: ById) => s.duplicate(user.id, params.id),
     createVersion: ({ user, params, body }: ById<typeof S.CreateVersionBodySchema>) =>
       s.createVersion(user.id, params.id, body),
     generateCostEstimate: ({ user, params, body }: ById<typeof S.CreateCostEstimateBodySchema>) =>

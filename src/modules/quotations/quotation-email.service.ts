@@ -10,7 +10,7 @@ import type { QuotationEmailLogDto, SendQuotationEmailBody } from './quotation-e
 import { paxTierPriceSnapshot } from './quotation-pax-tier-snapshot.js';
 import { quotationPaxTiers } from './quotation-pax-tiers.js';
 import { quotationPricingContextRepository } from './quotation-pricing-context.repository.js';
-import { sendQuotationInTx } from './quotation-send.js';
+import { sendQuotationInTx, type Sender } from './quotation-send.js';
 
 /** Trạng thái chưa gửi: gửi email lần đầu sẽ chạy luôn bước "gửi" (khoá phiên bản, lưu bản gửi khách). */
 const UNSENT = new Set(['DRAFT', 'READY']);
@@ -96,14 +96,15 @@ export function createQuotationEmailService(deps: QuotationEmailServiceDeps) {
      * Gửi email báo giá. Chưa gửi → chạy bước gửi (Đã gửi) rồi gửi email; đã gửi → gửi lại, không đổi trạng thái.
      * Tất cả trong một transaction: SMTP lỗi hoặc chưa cấu hình thì rollback, báo giá không bị đánh dấu Đã gửi.
      */
-    send: (actorId: number, id: number, body: SendQuotationEmailBody) =>
-      runInTx(actorId, async (trx) => {
+    send: (sender: Sender, id: number, body: SendQuotationEmailBody) =>
+      runInTx(sender.id, async (trx) => {
+        const actorId = sender.id;
         const q = await requireQuotation(trx, repos, id);
         await assertQuotationManager(trx, q, actorId);
         if (q.archivedAt || q.status === 'CANCELLED')
           throw new BusinessRuleError('Báo giá đã huỷ hoặc đã lưu trữ: không gửi email.');
         const firstSend = UNSENT.has(q.status);
-        if (firstSend) await sendQuotationInTx(trx, repos, id);
+        if (firstSend) await sendQuotationInTx(trx, repos, id, sender);
 
         const snapshot = (await deps.quotations.findExportSnapshot(trx, id))?.exportSnapshot as
           QuotationEmailSnapshot | null | undefined;

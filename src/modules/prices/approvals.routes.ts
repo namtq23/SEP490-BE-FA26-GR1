@@ -12,6 +12,8 @@ import { PriceSheetSchema } from './price-sheets.schemas.js';
 import { createSheetAccess } from './sheet-access.js';
 
 const canApprove = [Permission.PriceSheetApprove];
+/** Xem hàng đợi: người duyệt + người xem bảng giá (vd Tổng quản theo dõi, issue #65). Hàng đợi vẫn lọc theo bộ phận. */
+const canViewQueue = [Permission.PriceSheetApprove, Permission.PriceSheetView];
 const byId = { params: IdParamSchema };
 
 /** Hàng đợi duyệt bảng giá + duyệt (materialize vào service_price) / trả về — gắn vào module prices. */
@@ -29,8 +31,8 @@ export function approvalRoutes(ctx: Pick<AppContext, 'db' | 'runInTx'>) {
     defineRoute({
       method: 'get',
       path: '/approvals',
-      summary: 'Hàng đợi duyệt: bảng giá PENDING, chờ lâu nhất trước, kèm số ô lệch giá',
-      permissions: canApprove,
+      summary: 'Hàng đợi duyệt: bảng giá PENDING, chờ lâu nhất trước, kèm số ô lệch giá (xem được khi có quyền xem bảng giá)',
+      permissions: canViewQueue,
       request: { query: S.ApprovalQueueQuerySchema },
       response: { status: 200, schema: z.array(S.ApprovalQueueRowSchema) },
       handler: c.queue,
