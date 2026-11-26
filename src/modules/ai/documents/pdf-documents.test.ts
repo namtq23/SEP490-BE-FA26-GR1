@@ -21,7 +21,7 @@ describe('dựng Markdown từ vị trí chữ', () => {
     expect(rows).toEqual([['Ngày 1', 'Hà Nội']]);
   });
 
-  it('nhóm dòng nhiều cột thành bảng Markdown, đoạn văn giữ nguyên', () => {
+  it('mỗi dòng một hàng, cột cách nhau " | " (dấu | trong chữ được thoát)', () => {
     const md = pageMarkdown([
       item('Tour Phu Quoc 5N4D', 50, 800),
       item('Ngay', 50, 760, 24),
@@ -37,14 +37,22 @@ describe('dựng Markdown từ vị trí chữ', () => {
     expect(md).toBe(
       [
         'Tour Phu Quoc 5N4D',
-        '',
-        '| Ngay | Hanh trinh | Sang | Toi |',
-        '| --- | --- | --- | --- |',
-        '| D1 | Ha Noi - Phu Quoc | Tu tuc | Bun ca \\| dac san |',
-        '',
+        'Ngay | Hanh trinh | Sang | Toi',
+        'D1 | Ha Noi - Phu Quoc | Tu tuc | Bun ca \\| dac san',
         'Ghi chu: gio Viet Nam cham 1 tieng',
       ].join('\n'),
     );
+  });
+
+  it('ô xuống dòng làm lệch số cột: vẫn giữ ranh giới cột, không đoán thành bảng', () => {
+    const md = pageMarkdown([
+      item('D1', 50, 760, 12),
+      item('Tham Quyen - Phu Quoc', 150, 760),
+      item('Tu tuc', 300, 760),
+      item('Tu tuc', 400, 760),
+      item('Bun ca', 400, 748),
+    ]);
+    expect(md).toBe('D1 | Tham Quyen - Phu Quoc | Tu tuc | Tu tuc\nBun ca');
   });
 });
 

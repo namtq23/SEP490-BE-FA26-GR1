@@ -35,11 +35,19 @@ const DIETARY_LABEL: Record<string, string> = {
 };
 
 /**
- * Đoạn trích của ngày phải chứa ngày/tháng thật (chữ số, 月/日, "tháng", tên tháng tiếng Anh/Hàn…). Model đôi khi
- * tự đặt ngày khi văn bản chỉ nói "5 ngày" (vd brochure 五天) — khi đó bỏ ngày, không để saler tin nhầm.
+ * Đoạn trích của ngày phải chứa DẠNG ngày/tháng thật: 20/01, 2027-01-20, 1月20日, 一月, 1월, "tháng 1",
+ * "ngày 20", tên tháng tiếng Anh. Chỉ có số ngày ("5天4晚", "5 ngày") hay giờ bay ("16:45/18:35") thì không tính:
+ * model đôi khi tự đặt ngày khi brochure chỉ ghi số ngày — khi đó bỏ ngày, không để saler tin nhầm.
  */
-const DATE_HINT = /\d|[月日号號월일]|tháng|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec/i;
-export const hasDateEvidence = (evidence: string | null) => !!evidence && DATE_HINT.test(evidence);
+const DATE_PATTERNS = [
+  /(?<![:\d])\d{1,4}\s*[/\-.]\s*\d{1,2}(?![:\d])/, // 20/01, 20-23, 2027-01
+  /\d\s*[月日号號월일]/, // 1月, 20日, 20号, 1월
+  /[一二三四五六七八九十]+\s*月/, // 一月
+  /tháng\s*\d|\d+\s*tháng|ngày\s*\d{1,2}(?!\d|\s*đêm)/i, // "ngày 20" nhưng không "5 ngày 4 đêm"
+  /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b/i,
+];
+export const hasDateEvidence = (evidence: string | null) =>
+  !!evidence && DATE_PATTERNS.some((re) => re.test(evidence));
 
 const isDate = (v: string | null): v is string =>
   !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));

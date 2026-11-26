@@ -154,6 +154,14 @@ describe('buildDraft', () => {
     expect(hasDateEvidence('khoảng 20 tháng 1')).toBe(true);
     expect(hasDateEvidence('一月下旬')).toBe(true);
     expect(hasDateEvidence('五天四晚')).toBe(false);
+    expect(hasDateEvidence('20-23/01, Ha Noi')).toBe(true);
+    expect(hasDateEvidence('around Jan 20')).toBe(true);
+    expect(hasDateEvidence('1월 20일 출발')).toBe(true);
+    // Chỉ có số ngày hoặc giờ bay: không phải ngày đi.
+    expect(hasDateEvidence('富国岛5天4晚纯玩团')).toBe(false);
+    expect(hasDateEvidence('第 1 天')).toBe(false);
+    expect(hasDateEvidence('9G501 香港→富国岛 16:45/18:35')).toBe(false);
+    expect(hasDateEvidence('5 ngày 4 đêm')).toBe(false);
   });
 
   it('derives the end date from nights when only the start is known', () => {

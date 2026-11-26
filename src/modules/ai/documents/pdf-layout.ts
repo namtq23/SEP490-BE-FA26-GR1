@@ -9,8 +9,6 @@ export interface TextItem {
 
 /** Khoảng trống ngang lớn hơn ~1,5 cỡ chữ coi như sang cột khác (ô bảng). */
 const CELL_GAP = 1.5;
-/** Dòng có từ 3 ô trở lên, liên tiếp ≥ 2 dòng → bảng Markdown. */
-const MIN_TABLE_CELLS = 3;
 
 const cellText = (s: string) => s.replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|');
 
@@ -40,28 +38,13 @@ export function toRows(items: TextItem[]): string[][] {
 }
 
 /**
- * Dựng Markdown cho một trang có chữ: đoạn văn giữ theo dòng; nhóm dòng nhiều cột (bảng lịch trình
- * "Ngày | Hành trình | Sáng | Trưa | Tối | KS") thành bảng Markdown để model không ghép nhầm cột.
+ * Văn bản của một trang có chữ: mỗi dòng một hàng, các cột cách nhau " | ". Không tự dựng bảng Markdown: bảng
+ * tóm tắt lịch trình hay có ô xuống nhiều dòng, đoán thành bảng dễ lệch cột (tệ hơn không có bảng); giữ ranh giới
+ * cột là đủ để model không ghép nhầm ô.
  */
 export function pageMarkdown(items: TextItem[]): string {
-  const rows = toRows(items);
-  const out: string[] = [];
-  for (let i = 0; i < rows.length;) {
-    let j = i;
-    while (j < rows.length && rows[j]!.length >= MIN_TABLE_CELLS) j++;
-    if (j - i >= 2) {
-      const table = rows.slice(i, j);
-      const width = Math.max(...table.map((r) => r.length));
-      const line = (r: string[]) => `| ${[...r, ...Array(width - r.length).fill('')].join(' | ')} |`;
-      out.push('', line(table[0]!), `|${' --- |'.repeat(width)}`, ...table.slice(1).map(line), '');
-      i = j;
-    } else {
-      out.push(rows[i]!.join(' '));
-      i++;
-    }
-  }
-  return out
+  return toRows(items)
+    .map((cells) => cells.join(' | '))
     .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
