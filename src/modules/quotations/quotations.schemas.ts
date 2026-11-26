@@ -34,6 +34,7 @@ export const QuotationSchema = z
     partnerName: z.string(),
     marketSegmentId: z.number().int(),
     createdBy: z.number().int(),
+    createdByName: z.string().openapi({ description: 'Họ tên người tạo báo giá (Sale)' }),
     startDate: date(),
     endDate: date(),
     payingGuestCount: z.number().int(),

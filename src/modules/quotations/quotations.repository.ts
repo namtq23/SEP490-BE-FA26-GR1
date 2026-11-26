@@ -19,6 +19,8 @@ const HEADER_COLUMNS = [
   'pa.name as partnerName',
   'q.marketSegmentId',
   'q.createdBy',
+  // Họ tên kiểu Việt: họ · đệm · tên — Tổng quản thấy ai tạo báo giá mình đang duyệt.
+  sql<string>`concat_ws(' ', creator.last_name, creator.middle_name, creator.first_name)`.as('createdByName'),
   'q.startDate',
   'q.endDate',
   'q.payingGuestCount',
@@ -54,6 +56,7 @@ const headerQuery = (db: Executor) =>
     .selectFrom('quotation as q')
     .innerJoin('tour as t', 't.id', 'q.tourId')
     .innerJoin('partnerAgent as pa', 'pa.id', 'q.partnerAgentId')
+    .innerJoin('appUser as creator', 'creator.id', 'q.createdBy')
     .leftJoin('quotationApplication as application', 'application.quotationNumber', 'q.quotationNumber')
     .leftJoin('quotation as applied', (j) =>
       j
