@@ -29,6 +29,6 @@ export interface AiClient {
 }
 
 /** Tính năng gọi model — ghi vào ai_call_log.feature. */
-export type AiFeature = 'AIR_PARSE' | 'AIR_SUGGEST' | 'AIR_ADAPT' | 'AQA_ASK' | 'EMBED';
+export type AiFeature = 'AIR_PARSE' | 'AIR_SUGGEST' | 'AIR_ADAPT' | 'AIR_OCR' | 'AQA_ASK' | 'EMBED';
 
 export const EMBEDDING_DIMENSIONS = 1536;

@@ -2,7 +2,6 @@ import type { Executor } from '../../../db/database.js';
 import { BusinessRuleError } from '../../../shared/errors/index.js';
 import type { AiCore } from '../ai-core.js';
 import { redact } from '../redact.js';
-import { decodePdf, readPdf } from './pdf-reader.js';
 import { buildDraft, type MappedRefs } from './parse-draft.js';
 import { parseMappingRepository, type ParseMappingRepository } from './parse-mapping.repository.js';
 import {
@@ -15,18 +14,6 @@ import {
 export const MIN_TEXT_CHARS = 20;
 /** Thay cho văn bản khi PDF chỉ có ảnh: model đọc chữ trong ảnh đính kèm. */
 const IMAGE_ONLY_TEXT = '(PDF scan: không có chữ, hãy đọc yêu cầu trong các ảnh trang PDF đính kèm.)';
-const visible = (s: string) => s.replace(/\s/g, '').length;
-/** "1–3, 5" cho danh sách trang tăng dần. */
-function pages(list: number[]): string {
-  const out: string[] = [];
-  for (let i = 0; i < list.length; i++) {
-    let j = i;
-    while (j + 1 < list.length && list[j + 1] === list[j]! + 1) j++;
-    out.push(j > i ? `${list[i]}–${list[j]}` : String(list[i]));
-    i = j;
-  }
-  return out.join(', ');
-}
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const todayLocal = () => {
@@ -62,8 +49,6 @@ export function createParseService(deps: {
   maxChars: number;
   repo?: ParseMappingRepository;
   today?: () => string;
-  /** Test thay bộ đọc PDF. */
-  readPdf?: typeof readPdf;
 }) {
   const repo = deps.repo ?? parseMappingRepository;
   const today = deps.today ?? todayLocal;
@@ -129,49 +114,6 @@ export function createParseService(deps: {
       if (text.length < MIN_TEXT_CHARS || text.length > deps.maxChars)
         throw new BusinessRuleError(`Văn bản yêu cầu cần ${MIN_TEXT_CHARS}–${deps.maxChars} ký tự`);
       return run(userId, text, [], body.partnerAgentId ?? null, 'tour_request:parse');
-    },
-
-    /**
-     * Tách yêu cầu từ file PDF đối tác gửi: chữ của các trang có chữ; PDF scan thì ảnh vài trang đầu.
-     * Trả thêm `text` (lưu làm sourceText) và `source` (trang đã đọc) để saler biết AI dựa vào đâu.
-     */
-    async parseFile(
-      userId: number,
-      body: { fileName: string; contentBase64: string; partnerAgentId?: number | null },
-    ) {
-      deps.core.assertEnabled();
-      const pdf = await (deps.readPdf ?? readPdf)(decodePdf(body.contentBase64), deps.maxChars);
-      if (visible(pdf.text) < MIN_TEXT_CHARS && !pdf.images.length)
-        throw new BusinessRuleError('Không đọc được chữ trong PDF. Hãy mở file, copy nội dung rồi dán vào.');
-      const result = await run(
-        userId,
-        pdf.text,
-        pdf.images,
-        body.partnerAgentId ?? null,
-        'tour_request:parse-file',
-      );
-      const skipped = pdf.imageOnlyPages.filter((p) => !pdf.imagePages.includes(p));
-      const notes: string[] = [];
-      if (pdf.imagePages.length)
-        notes.push(`Đọc chữ từ ảnh trang ${pages(pdf.imagePages)}: kiểm kỹ số liệu.`);
-      if (skipped.length) notes.push(`Bỏ qua ${skipped.length} trang chỉ có ảnh (trang ${pages(skipped)}).`);
-      if (pdf.truncated) notes.push(`PDF dài: chỉ đọc ${deps.maxChars} ký tự đầu.`);
-      const text =
-        pdf.text ||
-        `[PDF ${body.fileName}] đọc từ ảnh trang ${pages(pdf.imagePages)}`.slice(0, deps.maxChars);
-      return {
-        ...result,
-        warnings: [...notes, ...result.warnings],
-        text,
-        source: {
-          fileName: body.fileName,
-          pages: pdf.pages,
-          textPages: pdf.textPages,
-          imagePages: pdf.imagePages,
-          skippedPages: skipped,
-          truncated: pdf.truncated,
-        },
-      };
     },
   };
 }

@@ -42,16 +42,17 @@ export const aiModule: AppModule = {
       }),
       defineRoute({
         method: 'post',
-        path: '/ai/tour-requests/parse-file',
-        summary: 'Tách yêu cầu tour từ file PDF đối tác gửi (không ghi DB)',
+        path: '/ai/documents/pdf-to-markdown',
+        summary: 'Đọc file PDF đối tác thành Markdown (bước 1 của tải PDF, không ghi DB)',
         description:
-          'PDF ≤ 10 MB, ≤ 40 trang, gửi base64. Lấy chữ các trang có chữ; PDF scan (gần như không có chữ) thì gửi ' +
-          'ảnh tối đa 6 trang đầu cho model đọc. Sau đó như /parse. Trả thêm text (lưu làm sourceText) và source.',
+          'PDF ≤ 10 MB, ≤ 40 trang, gửi base64. Trang có chữ dựng lại từ vị trí chữ (giữ bảng); trang ảnh nhờ model ' +
+          'đọc ảnh (OPENAI_VISION_MODEL) chép lại, tối đa AI_PDF_OCR_MAX_PAGES trang. Kết quả nhớ theo mã băm file. ' +
+          'Saler xem/sửa Markdown rồi gửi /ai/tour-requests/parse.',
         permissions: [Permission.QuotationManage],
         middlewares: guard,
-        request: { body: S.ParseFileBodySchema },
-        response: { status: 200, schema: S.ParseFileResultSchema },
-        handler: c.parseFile,
+        request: { body: S.PdfMarkdownBodySchema },
+        response: { status: 200, schema: S.PdfMarkdownResultSchema },
+        handler: c.pdfToMarkdown,
       }),
       defineRoute({
         method: 'post',

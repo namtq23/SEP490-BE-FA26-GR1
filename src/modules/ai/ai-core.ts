@@ -34,6 +34,8 @@ export interface CallModelInput<T> {
   schema: z.ZodType<T>;
   /** Ảnh gửi kèm (data URL) — không che được dữ liệu cá nhân trong ảnh, chỉ dùng khi văn bản không đủ. */
   images?: string[];
+  /** Đổi model cho lời gọi này (vd model đọc ảnh); mặc định OPENAI_CHAT_MODEL. */
+  model?: string;
 }
 
 export const AI_DISABLED_MESSAGE = 'Chức năng AI chưa bật';
@@ -76,7 +78,7 @@ export function createAiCore(deps: AiCoreDeps) {
 
   async function callModel<T>(input: CallModelInput<T>): Promise<T> {
     assertEnabled();
-    const model = chatModel();
+    const model = input.model ?? chatModel();
     const ref = input.requestRef ?? null;
     await assertBudget(input.feature, model, input.userId, input.requestRef);
     const jsonSchema = toStrictJsonSchema(input.schema);

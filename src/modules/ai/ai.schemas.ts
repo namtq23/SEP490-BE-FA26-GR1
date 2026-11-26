@@ -52,30 +52,31 @@ export const ParseResultSchema = z
   })
   .openapi('AiParseResult');
 
-// BE-AIR-10 — POST /ai/tour-requests/parse-file (PDF đối tác gửi)
-export const ParseFileBodySchema = z
+// BE-AIR-10 — POST /ai/documents/pdf-to-markdown (PDF đối tác → Markdown, saler xem/sửa rồi /parse)
+export const PdfMarkdownBodySchema = z
   .strictObject({
     fileName: z.string().trim().min(1).max(255),
     /** Nội dung PDF base64 (có thể kèm tiền tố data URL), tối đa 10 MB — kiểm ở service để trả 422. */
     contentBase64: z.string().min(1).max(15_000_000),
-    partnerAgentId: z.number().int().positive().nullable().optional(),
   })
-  .openapi('AiParseFileInput');
+  .openapi('AiPdfMarkdownInput');
 
-export const ParseFileResultSchema = ParseResultSchema.extend({
-  /** Chữ đã đọc từ PDF — FE lưu làm sourceText của yêu cầu. */
-  text: z.string(),
-  source: z.object({
+const pageNumbers = z.array(z.number().int());
+export const PdfMarkdownResultSchema = z
+  .object({
     fileName: z.string(),
+    /** Mỗi trang một mục "## Trang n"; trang ảnh ghi "(đọc từ ảnh)". */
+    markdown: z.string(),
     pages: z.number().int(),
-    textPages: z.array(z.number().int()),
-    /** Trang scan đã gửi ảnh cho model đọc. */
-    imagePages: z.array(z.number().int()),
-    /** Trang chỉ có ảnh bị bỏ qua (PDF đã đủ chữ, hoặc quá số trang đọc ảnh). */
-    skippedPages: z.array(z.number().int()),
-    truncated: z.boolean(),
-  }),
-}).openapi('AiParseFileResult');
+    textPages: pageNumbers,
+    ocrPages: pageNumbers,
+    emptyPages: pageNumbers,
+    skippedPages: pageNumbers,
+    warnings: z.array(z.string()),
+    /** Lấy lại kết quả đã đọc trước đó (cùng file), không gọi AI. */
+    cached: z.boolean(),
+  })
+  .openapi('AiPdfMarkdownResult');
 
 // BE-AIR-07 — gợi ý chuyến giống
 export const SuggestionsBodySchema = z
