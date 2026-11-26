@@ -1,0 +1,264 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeDb, fakeTxRunner } from '../../../../test/helpers/fakes.js';
+import { aiConversationRepository as conversations } from '../ai-conversation.repository.js';
+import type { SearchHit } from '../knowledge.service.js';
+import { askScopeRepository as scopeRepo } from './ask-scope.repository.js';
+import { createAskService } from './ask.service.js';
+import type { ToolSource } from './ask-sources.js';
+
+vi.mock('../ai-conversation.repository.js', () => ({
+  aiConversationRepository: {
+    findOwned: vi.fn(),
+    recentMessages: vi.fn(async () => []),
+    create: vi.fn(async () => ({ id: 7, scope: {} })),
+    insertMessage: vi.fn(async () => ({ id: 41 })),
+  },
+}));
+vi.mock('./ask-scope.repository.js', () => ({
+  askScopeRepository: {
+    quotation: vi.fn(),
+    quotationSupplierIds: vi.fn(),
+    quotationItem: vi.fn(),
+    suppliers: vi.fn(async (_db: unknown, ids: number[]) =>
+      ids.map((id) => ({ id, name: `NCC ${id}`, serviceCategory: 'ACCOMMODATION' })),
+    ),
+    suppliersByName: vi.fn(async () => []),
+    rules: vi.fn(async () => []),
+    departmentByCode: vi.fn(async () => ({ code: 'LUU_TRU', name: 'Bộ phận Lưu trú' })),
+  },
+}));
+
+const hit = (over: Partial<SearchHit> = {}): SearchHit => ({
+  id: 812,
+  sourceType: 'CONTRACT_DOC',
+  sourceId: 14,
+  chunkNo: 3,
+  title: 'HĐ FUR-2026-01 · Furama Resort',
+  content: 'Compulsory Gala Dinner on 24 Dec: VND 2,500,000 net/person; children under 6 free of charge.',
+  metadata: { supplierId: 3, page: 4, validTo: '2027-03-31', expired: false },
+  score: 0.03,
+  cosine: 0.8,
+  ...over,
+});
+
+const priceTool: ToolSource = {
+  sourceType: 'PRICE_REPOSITORY',
+  sourceId: 552,
+  tool: 'getServicePrices',
+  title: 'Kho giá · Furama · Deluxe Garden · 2026-12-24',
+  content: 'Giá NET: 3.640.000 VND/phòng/đêm',
+  validTo: '2026-12-31',
+  open: { kind: 'PRICE', servicePriceId: 552 },
+};
+
+function setup(opts: {
+  rewrite: Record<string, unknown>;
+  answer?: Record<string, unknown>;
+  hits?: SearchHit[];
+  tools?: ToolSource[];
+}) {
+  const callModel = vi.fn(async (input: { schemaName: string; user: string }) =>
+    input.schemaName === 'AskRewrite'
+      ? { supplierNames: [], date: null, language: 'vi', question: 'q', ...opts.rewrite }
+      : opts.answer,
+  );
+  const search = vi.fn(async () => opts.hits ?? []);
+  const priceFacts = vi.fn(async () => opts.tools ?? []);
+  const tx = fakeTxRunner();
+  const service = createAskService({
+    db: fakeDb,
+    runInTx: tx.runInTx,
+    core: { assertEnabled: vi.fn(), callModel: callModel as never },
+    knowledge: { search: search as never },
+    categoriesOf: async () => null,
+    priceFacts,
+    today: () => '2026-11-26',
+  });
+  return { service, callModel, search, priceFacts, tx };
+}
+
+const user = { id: 5, canSeeFeedback: false };
+
+beforeEach(() => vi.clearAllMocks());
+
+describe('POST /ai/ask (BE-AQA-04)', () => {
+  it('OUT_OF_SCOPE: từ chối, không tìm kiếm, không gọi model sinh câu trả lời; vẫn lưu tin nhắn', async () => {
+    const { service, callModel, search } = setup({ rewrite: { intent: 'OUT_OF_SCOPE' } });
+    const res = await service.ask(user, { question: 'Mai Hà Nội mưa không?' });
+    expect(res.intent).toBe('OUT_OF_SCOPE');
+    expect(res.citations).toEqual([]);
+    expect(search).not.toHaveBeenCalled();
+    expect(callModel).toHaveBeenCalledTimes(1);
+    expect(conversations.insertMessage).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ intent: 'OUT_OF_SCOPE', conversationId: 7 }),
+    );
+    expect(res).toMatchObject({ conversationId: 7, messageId: 41 });
+  });
+
+  it('phạm vi báo giá: lọc đoạn theo NCC của báo giá, ngày đi, bỏ nguồn hết hạn', async () => {
+    vi.mocked(scopeRepo.quotation).mockResolvedValue({
+      id: 31,
+      quotationNumber: 'BG-31',
+      startDate: '2026-12-24',
+      marketSegmentId: 2,
+    });
+    vi.mocked(scopeRepo.quotationSupplierIds).mockResolvedValue([3, 9]);
+    const { service, search } = setup({
+      rewrite: { intent: 'POLICY', question: 'Furama có bắt buộc Gala dinner đêm 24/12 không?' },
+      hits: [hit()],
+      answer: {
+        answer: 'Có. Furama bắt buộc Gala dinner đêm 24/12 [1].',
+        citations: [{ n: 1, quote: 'Compulsory Gala Dinner on 24 Dec' }],
+        notFound: false,
+        confidence: 0.86,
+        followUps: ['Có phụ thu phòng đêm 24/12 không?', 'a', 'b'],
+      },
+    });
+    const res = await service.ask(user, { question: 'Gala 24/12?', scope: { quotationId: 31 } });
+    expect(search).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sourceTypes: ['CONTRACT_DOC', 'ADDENDUM_DOC', 'PRICE_SHEET_DOC', 'SERVICE_CONDITION'],
+        anyMetadata: [{ supplierId: 3 }, { supplierIds: [3] }, { supplierId: 9 }, { supplierIds: [9] }],
+        excludeMetadata: { expired: true },
+        validOn: '2026-12-24',
+      }),
+    );
+    expect(res.citations).toEqual([
+      expect.objectContaining({
+        n: 1,
+        sourceType: 'CONTRACT_DOC',
+        chunkId: 812,
+        page: 4,
+        open: { kind: 'DOCUMENT', sourceType: 'CONTRACT_DOC', sourceId: 14, page: 4 },
+      }),
+    ]);
+    expect(res.followUps).toHaveLength(2);
+    expect(res.warnings).toEqual(['mayBeIncomplete']);
+    expect(conversations.create).toHaveBeenCalledWith(expect.anything(), {
+      userId: 5,
+      scope: { quotationId: 31 },
+    });
+  });
+
+  it('PRICE_FACT: lấy Kho giá/quy tắc theo NCC + ngày + phân khúc của dòng báo giá, trích nguồn "Kho giá"', async () => {
+    vi.mocked(scopeRepo.quotationItem).mockResolvedValue({
+      id: 90,
+      quotationId: 31,
+      startDate: '2026-12-24',
+      marketSegmentId: 2,
+      supplierId: 3,
+    });
+    const { service, priceFacts } = setup({
+      rewrite: { intent: 'PRICE_FACT' },
+      hits: [hit()],
+      tools: [priceTool],
+      answer: {
+        answer: 'Giá phòng đêm này theo Kho giá là 3.640.000 ₫ [2].',
+        citations: [
+          { n: 2, quote: 'Giá NET: 3.640.000 VND/phòng/đêm' },
+          { n: 9, quote: 'nguồn không tồn tại' },
+        ],
+        notFound: false,
+        confidence: 0.9,
+        followUps: [],
+      },
+    });
+    const res = await service.ask(user, { question: 'Giá phòng đêm 24/12?', scope: { quotationItemId: 90 } });
+    expect(priceFacts).toHaveBeenCalledWith(fakeDb, {
+      supplierIds: [3],
+      categories: null,
+      date: '2026-12-24',
+      marketSegmentId: 2,
+    });
+    expect(res.citations).toEqual([
+      expect.objectContaining({
+        n: 2,
+        sourceType: 'PRICE_REPOSITORY',
+        tool: 'getServicePrices',
+        chunkId: null,
+        open: { kind: 'PRICE', servicePriceId: 552 },
+      }),
+    ]);
+    expect(res.warnings).toEqual([]);
+  });
+
+  it('không có nguồn: notFound + gợi ý bộ phận, không gọi model trả lời', async () => {
+    const { service, callModel } = setup({ rewrite: { intent: 'POLICY', question: 'Sea Pearl huỷ phòng?' } });
+    const res = await service.ask(user, { question: 'Sea Pearl huỷ phòng?', scope: { supplierId: 3 } });
+    expect(res.notFound).toBe(true);
+    expect(res.answer).toMatch(/^Không có trong tài liệu đã lưu/);
+    expect(res.suggestContact).toEqual({ departmentCode: 'LUU_TRU', departmentName: 'Bộ phận Lưu trú' });
+    expect(callModel).toHaveBeenCalledTimes(1);
+  });
+
+  it('model trả lời không có trích dẫn hợp lệ → notFound', async () => {
+    const { service } = setup({
+      rewrite: { intent: 'POLICY' },
+      hits: [hit()],
+      answer: {
+        answer: 'Có.',
+        citations: [{ n: 5, quote: 'x' }],
+        notFound: false,
+        confidence: 0.5,
+        followUps: [],
+      },
+    });
+    const res = await service.ask(user, { question: 'Gala 24/12?' });
+    expect(res).toMatchObject({ notFound: true, citations: [] });
+  });
+
+  it('QUALITY: không có quyền xem phản hồi khách → chỉ tìm khảo sát', async () => {
+    const { service, search } = setup({ rewrite: { intent: 'QUALITY' } });
+    await service.ask(user, { question: 'Đoàn Hàn phàn nàn gì về Hương Sen?' });
+    expect(search).toHaveBeenCalledWith(expect.objectContaining({ sourceTypes: ['SURVEY_NOTE'] }));
+    await service.ask({ id: 5, canSeeFeedback: true }, { question: 'Đoàn Hàn phàn nàn gì?' });
+    expect(search).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sourceTypes: ['SURVEY_NOTE', 'FEEDBACK_COMMENT'] }),
+    );
+  });
+
+  it('không có phạm vi: tìm NCC theo tên model nhận ra trong câu hỏi', async () => {
+    vi.mocked(scopeRepo.suppliersByName).mockResolvedValue([
+      { id: 3, name: 'Furama Resort', serviceCategory: 'ACCOMMODATION' },
+    ]);
+    const { service, search } = setup({ rewrite: { intent: 'POLICY', supplierNames: ['Furama'] } });
+    await service.ask(user, { question: 'Furama cho trẻ em ở miễn phí không?' });
+    expect(scopeRepo.suppliersByName).toHaveBeenCalledWith(fakeDb, ['Furama']);
+    expect(search).toHaveBeenCalledWith(
+      expect.objectContaining({ anyMetadata: [{ supplierId: 3 }, { supplierIds: [3] }] }),
+    );
+  });
+
+  it('hỏi tiếp: dùng phạm vi và 3 câu trước của hội thoại; hội thoại của người khác → 404', async () => {
+    vi.mocked(conversations.findOwned).mockResolvedValueOnce({
+      id: 7,
+      userId: 5,
+      scope: { supplierId: 3 },
+      createdAt: new Date(),
+    });
+    vi.mocked(conversations.recentMessages).mockResolvedValueOnce([
+      { id: 40, question: 'Furama có gala 24/12?', answer: 'Có [1]' },
+    ]);
+    const { service, callModel } = setup({ rewrite: { intent: 'OUT_OF_SCOPE' } });
+    await service.ask(user, { question: 'Còn trẻ em thì sao?', conversationId: 7 });
+    expect(vi.mocked(callModel).mock.calls[0]![0]).toMatchObject({
+      user: expect.stringContaining('Hỏi: Furama có gala 24/12?'),
+    });
+    expect(conversations.create).not.toHaveBeenCalled();
+
+    vi.mocked(conversations.findOwned).mockResolvedValueOnce(undefined);
+    await expect(service.ask(user, { question: 'abc', conversationId: 99 })).rejects.toMatchObject({
+      statusCode: 404,
+    });
+  });
+
+  it('câu hỏi ngoài 3–1000 ký tự → 422; che email/điện thoại trước khi gửi model', async () => {
+    const { service, callModel } = setup({ rewrite: { intent: 'OUT_OF_SCOPE' } });
+    await expect(service.ask(user, { question: ' a ' })).rejects.toMatchObject({ statusCode: 422 });
+    await service.ask(user, { question: 'Khách anh Nam 0912 345 678, a@b.com hỏi visa' });
+    const sent = vi.mocked(callModel).mock.calls[0]![0];
+    expect(sent.user).not.toContain('0912 345 678');
+    expect(sent.user).not.toContain('a@b.com');
+  });
+});
