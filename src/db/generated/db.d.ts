@@ -43,6 +43,32 @@ export interface AdministrativeArea {
   parentId: number | null;
 }
 
+export interface AiCallLog {
+  createdAt: Generated<Timestamp>;
+  error: string | null;
+  feature: string;
+  id: Generated<number>;
+  inputTokens: number | null;
+  latencyMs: number | null;
+  model: string;
+  outputTokens: number | null;
+  requestRef: string | null;
+  status: string;
+  userId: number | null;
+}
+
+export interface AiIndexJob {
+  action: string;
+  attempts: Generated<number>;
+  createdAt: Generated<Timestamp>;
+  doneAt: Timestamp | null;
+  id: Generated<number>;
+  lastError: string | null;
+  sourceId: number;
+  sourceType: string;
+  status: Generated<string>;
+}
+
 export interface AppUser {
   addressId: number | null;
   createdAt: Generated<Timestamp>;
@@ -266,6 +292,20 @@ export interface InternalVisaRateEvent {
   id: Generated<number>;
   note: string;
   rateId: number;
+}
+
+export interface KnowledgeChunk {
+  chunkNo: number;
+  content: string;
+  contentHash: string;
+  embedding: string;
+  id: Generated<number>;
+  indexedAt: Generated<Timestamp>;
+  metadata: Generated<Json>;
+  sourceId: number;
+  sourceType: string;
+  title: string;
+  tsv: Generated<string | null>;
 }
 
 export interface MarketSegment {
@@ -915,6 +955,11 @@ export interface TourDay {
   tourId: number;
 }
 
+export interface TourDayArea {
+  administrativeAreaId: number;
+  tourDayId: number;
+}
+
 export interface TourItem {
   description: string;
   id: Generated<number>;
@@ -1152,6 +1197,8 @@ export interface VQuotationOptionTotals {
 export interface DB {
   address: Address;
   administrativeArea: AdministrativeArea;
+  aiCallLog: AiCallLog;
+  aiIndexJob: AiIndexJob;
   appUser: AppUser;
   attraction: Attraction;
   auditLog: AuditLog;
@@ -1173,6 +1220,7 @@ export interface DB {
   hotel: Hotel;
   internalVisaRate: InternalVisaRate;
   internalVisaRateEvent: InternalVisaRateEvent;
+  knowledgeChunk: KnowledgeChunk;
   marketSegment: MarketSegment;
   menuPackage: MenuPackage;
   notification: Notification;
@@ -1220,6 +1268,7 @@ export interface DB {
   ticketType: TicketType;
   tour: Tour;
   tourDay: TourDay;
+  tourDayArea: TourDayArea;
   tourItem: TourItem;
   tourRequest: TourRequest;
   travelGroup: TravelGroup;
