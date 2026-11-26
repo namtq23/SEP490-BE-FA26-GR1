@@ -49,14 +49,19 @@ describe('renderQuotationEmail (UC-Q09)', () => {
   });
 
   it('E1-06: tổng phụ thu phòng đơn đã chốt hiện thành dòng riêng (HTML + text), ghi rõ đã gồm trong giá', () => {
-    const vi = renderQuotationEmail({ snapshot: { ...snapshot, singleRoomSupplement: 115 }, language: 'vi' });
+    const included = { ...snapshot, singleRoomSupplement: 115, singleSupplementIncluded: true };
+    const vi = renderQuotationEmail({ snapshot: included, language: 'vi' });
     expect(vi.html).toContain('Phụ thu phòng đơn (đã gồm trong giá)');
     expect(vi.html).toContain('115,00 USD');
     expect(vi.text).toContain('Phụ thu phòng đơn (đã gồm trong giá): 115,00 USD');
     // Tổng lấy từ snapshot (đã gồm phụ thu do recalculate_quotation), email không cộng thêm.
     expect(vi.text).toContain('Tổng: 4.833,60 USD');
-    const en = renderQuotationEmail({ snapshot: { ...snapshot, singleRoomSupplement: 115 }, language: 'en' });
+    const en = renderQuotationEmail({ snapshot: included, language: 'en' });
     expect(en.text).toContain('Single supplement (included in price): 115.00 USD');
+    // Bản gửi trước 0045 (không có cờ): mức cho một khách, không ghi "đã gồm trong giá".
+    const legacy = renderQuotationEmail({ snapshot: { ...snapshot, singleRoomSupplement: 44.8 }, language: 'vi' });
+    expect(legacy.text).toContain('Phụ thu phòng đơn / khách: 44,80 USD');
+    expect(legacy.text).not.toContain('đã gồm trong giá');
     for (const value of [null, 0, undefined])
       expect(
         renderQuotationEmail({ snapshot: { ...snapshot, singleRoomSupplement: value }, language: 'vi' }).text,

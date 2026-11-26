@@ -20,8 +20,12 @@ export interface QuotationEmailSnapshot {
   payingGuests: number;
   focGuests: number;
   pricePerPerson: number | null;
-  /** Tổng phụ thu phòng đơn của các dòng lưu trú (chốt lúc gửi); đã gồm trong Tổng và Giá / khách (E1-06). */
+  /**
+   * Phụ thu phòng đơn chốt lúc gửi. Có `singleSupplementIncluded` (bản gửi từ 0045): tổng phụ thu các dòng lưu
+   * trú, đã gồm trong Tổng và Giá / khách. Không có (bản gửi trước 0045): mức cho một khách, không gồm trong giá.
+   */
   singleRoomSupplement?: number | null;
+  singleSupplementIncluded?: boolean | null;
   total: number;
   itinerary?: { day: number; date: string | null; title: string | null; description: string | null }[] | null;
   terms?: { type: string; content: string; language: string }[] | null;
@@ -51,6 +55,7 @@ const L = {
     guestsValue: (pay: number, foc: number) => `${pay} khách${foc ? ` + ${foc} FOC` : ''}`,
     perPerson: 'Giá / khách',
     singleSupplement: 'Phụ thu phòng đơn (đã gồm trong giá)',
+    singleSupplementLegacy: 'Phụ thu phòng đơn / khách',
     total: 'Tổng',
     validUntil: 'Hiệu lực đến',
     itinerary: 'Lịch trình',
@@ -72,6 +77,7 @@ const L = {
     guestsValue: (pay: number, foc: number) => `${pay} pax${foc ? ` + ${foc} FOC` : ''}`,
     perPerson: 'Price / pax',
     singleSupplement: 'Single supplement (included in price)',
+    singleSupplementLegacy: 'Single supplement / pax',
     total: 'Total',
     validUntil: 'Valid until',
     itinerary: 'Itinerary',
@@ -122,7 +128,12 @@ export function renderQuotationEmail(input: QuotationEmailInput): {
       : []),
     // E1-06: dòng riêng báo tổng phụ thu phòng đơn (đã gồm trong Tổng và Giá / khách).
     ...(s.singleRoomSupplement != null && Number(s.singleRoomSupplement) > 0
-      ? [[t.singleSupplement, money(Number(s.singleRoomSupplement), s.currency, lang)] as [string, string]]
+      ? [
+          [
+            s.singleSupplementIncluded ? t.singleSupplement : t.singleSupplementLegacy,
+            money(Number(s.singleRoomSupplement), s.currency, lang),
+          ] as [string, string],
+        ]
       : []),
     [t.total, money(s.total, s.currency, lang)],
     ...(s.validUntil ? [[t.validUntil, date(s.validUntil, lang)] as [string, string]] : []),

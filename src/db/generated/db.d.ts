@@ -122,6 +122,10 @@ export interface CostEstimateLine {
   description: string;
   estimateCategoryId: number;
   id: Generated<number>;
+  /**
+   * SERVICE: vốn dịch vụ của dòng báo giá; SINGLE_SUPPLEMENT: vốn phụ thu phòng đơn của dòng lưu trú (0045).
+   */
+  lineKind: Generated<string>;
   occurrenceCount: Numeric;
   quantity: Numeric;
   quotationItemId: number;

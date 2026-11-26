@@ -58,7 +58,15 @@ export async function repriceQuotation(db: Executor, quotationId: number, itemId
       (!itemIds || itemIds.includes(r.itemId)) &&
       input.items.find((i) => i.id === r.itemId)!.itemType === 'SERVICE',
   );
-  for (const r of targets) await quotationItemsRepository.updateItem(db, r.itemId, itemPatch(r));
+  for (const r of targets) {
+    const source = input.items.find((i) => i.id === r.itemId)!;
+    // E1-06: chỉ dòng lưu trú có phòng đơn; dòng khác (kể cả vừa đổi loại) đưa số phòng đơn về 0.
+    const clearSingles = source.serviceCategory !== 'ACCOMMODATION' && (source.singleRoomCount ?? 0) > 0;
+    await quotationItemsRepository.updateItem(db, r.itemId, {
+      ...itemPatch(r),
+      ...(clearSingles && { singleRoomCount: 0 }),
+    });
+  }
   await ctxRepo.replaceAdjustments(
     db,
     quotationId,

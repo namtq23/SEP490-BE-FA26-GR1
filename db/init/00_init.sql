@@ -752,7 +752,9 @@ CREATE TABLE bbk_travel.cost_estimate_line (
  unit_price NUMERIC(18,6) NOT NULL CHECK (unit_price >= 0),
  currency_code VARCHAR(3) NOT NULL,
  total_amount NUMERIC(18,2) GENERATED ALWAYS AS (ROUND(quantity * occurrence_count * unit_price, 2)) STORED,
- UNIQUE (cost_estimate_id, quotation_item_id)
+ -- 0045: SERVICE = vốn dịch vụ của dòng; SINGLE_SUPPLEMENT = vốn phụ thu phòng đơn của dòng lưu trú.
+ line_kind VARCHAR(20) NOT NULL DEFAULT 'SERVICE' CHECK (line_kind IN ('SERVICE', 'SINGLE_SUPPLEMENT')),
+ CONSTRAINT cost_estimate_line_estimate_item_kind_key UNIQUE (cost_estimate_id, quotation_item_id, line_kind)
 );
 
 CREATE TABLE bbk_travel.visa_record (
@@ -1275,22 +1277,28 @@ CREATE FUNCTION bbk_travel.snapshot_quotation(p_id BIGINT) RETURNS JSONB LANGUAG
   'tour_name', t.name, 'start_date', q.start_date, 'end_date', q.end_date, 'currency', q.currency_code,
   'paying_guests', q.paying_guest_count, 'foc_guests', q.foc_guest_count, 'no_shopping', q.is_no_shopping,
   'total', q.total_amount, 'price_per_person', q.price_per_person, 'single_room_supplement', q.single_room_supplement,
+  'single_supplement_included', true,
   'valid_until', q.valid_until,
   'itinerary', (SELECT jsonb_agg(jsonb_build_object('day', td.day_number, 'date', q.start_date + td.day_number - 1,
                  'title', td.title, 'description', td.description) ORDER BY td.day_number)
                 FROM bbk_travel.tour_day td WHERE td.tour_id = q.tour_id),
   'items', (SELECT jsonb_agg(jsonb_build_object('id', qi.id, 'day', td.day_number, 'name', qi.name, 'description', qi.description,
              'quantity', qi.quantity, 'sale_quantity', qi.sale_quantity, 'occurrences', qi.occurrence_count, 'unit', qi.unit,
-             'selling_unit_price', qi.unit_price, 'selling_amount', qi.total_amount) ORDER BY qi.item_order)
+             'selling_unit_price', qi.unit_price, 'selling_amount', qi.total_amount,
+             'single_rooms', qi.single_room_count, 'single_supplement_amount', qi.single_supplement_total) ORDER BY qi.item_order)
             FROM bbk_travel.v_active_quotation_items qi
             LEFT JOIN bbk_travel.tour_item ti ON ti.id = qi.tour_item_id
             LEFT JOIN bbk_travel.tour_day td ON td.id = ti.tour_day_id WHERE qi.quotation_id = q.id),
   'options', (SELECT jsonb_agg(jsonb_build_object('id', o.quotation_option_id, 'code', o.code, 'name', o.name,
                'selected', o.is_selected, 'total', o.total_amount, 'price_per_person', o.price_per_person,
+               'single_supplement', (SELECT COALESCE(sum(qi.single_supplement_total), 0)
+                          FROM bbk_travel.quotation_option_item oi JOIN bbk_travel.quotation_item qi ON qi.id = oi.quotation_item_id
+                          WHERE oi.quotation_option_id = o.quotation_option_id AND qi.is_applied),
                'items', (SELECT jsonb_agg(jsonb_build_object('id', qi.id, 'day', td.day_number, 'name', qi.name,
                           'description', qi.description, 'quantity', qi.quantity, 'sale_quantity', qi.sale_quantity,
                           'occurrences', qi.occurrence_count, 'unit', qi.unit, 'selling_unit_price', qi.unit_price,
-                          'amount', qi.total_amount) ORDER BY qi.item_order)
+                          'amount', qi.total_amount, 'single_rooms', qi.single_room_count,
+                          'single_supplement_amount', qi.single_supplement_total) ORDER BY qi.item_order)
                          FROM bbk_travel.quotation_option_item oi JOIN bbk_travel.quotation_item qi ON qi.id = oi.quotation_item_id
                          LEFT JOIN bbk_travel.tour_item ti ON ti.id = qi.tour_item_id
                          LEFT JOIN bbk_travel.tour_day td ON td.id = ti.tour_day_id
@@ -1358,8 +1366,18 @@ BEGIN
  LEFT JOIN bbk_travel.tour_item ti ON ti.id = qi.tour_item_id
  JOIN bbk_travel.estimate_category ec ON ec.code = COALESCE(ti.service_category, 'OTHER') AND ec.entry_type = 'COST'
  WHERE qi.quotation_id = p_quote;
+ -- 0045: vốn phụ thu phòng đơn của dòng lưu trú, cùng nhóm chi phí với khách sạn.
+ INSERT INTO bbk_travel.cost_estimate_line(cost_estimate_id, quotation_item_id, estimate_category_id,
+  description, quantity, occurrence_count, unit, unit_price, currency_code, line_kind)
+ SELECT eid, qi.id, ec.id, qi.name || ' · Phụ thu phòng đơn', qi.single_room_count, qi.occurrence_count,
+  'Phòng đơn', qi.single_supplement_cost, qi.currency_code, 'SINGLE_SUPPLEMENT'
+ FROM bbk_travel.v_active_quotation_items qi
+ LEFT JOIN bbk_travel.tour_item ti ON ti.id = qi.tour_item_id
+ JOIN bbk_travel.estimate_category ec ON ec.code = COALESCE(ti.service_category, 'OTHER') AND ec.entry_type = 'COST'
+ WHERE qi.quotation_id = p_quote AND qi.single_room_count > 0 AND qi.single_supplement_cost > 0;
  IF (SELECT count(*) FROM bbk_travel.cost_estimate_line WHERE cost_estimate_id = eid)
-    <> (SELECT count(*) FROM bbk_travel.v_active_quotation_items WHERE quotation_id = p_quote) THEN
+    <> (SELECT count(*) + count(*) FILTER (WHERE single_room_count > 0 AND single_supplement_cost > 0)
+        FROM bbk_travel.v_active_quotation_items WHERE quotation_id = p_quote) THEN
   RAISE EXCEPTION 'Thiếu nhóm chi phí (estimate_category) cho một dịch vụ'; END IF;
  RETURN eid;
 END $$;
@@ -1375,7 +1393,11 @@ BEGIN
   RAISE EXCEPTION 'Dòng dự toán phải thuộc nhóm COST'; END IF;
  IF NOT EXISTS (SELECT 1 FROM bbk_travel.v_active_quotation_items WHERE id = qi.id) THEN
   RAISE EXCEPTION 'Dòng dự toán nằm ngoài phương án đang chọn'; END IF;
- IF NEW.quantity <> qi.cost_quantity OR NEW.occurrence_count <> qi.occurrence_count
+ IF NEW.line_kind = 'SINGLE_SUPPLEMENT' THEN
+  IF qi.single_room_count <= 0 OR NEW.quantity <> qi.single_room_count OR NEW.occurrence_count <> qi.occurrence_count
+     OR NEW.unit_price <> qi.single_supplement_cost THEN
+   RAISE EXCEPTION 'Dòng phụ thu phòng đơn của dự toán phải giữ nguyên số phòng đơn và giá vốn phụ thu của báo giá'; END IF;
+ ELSIF NEW.quantity <> qi.cost_quantity OR NEW.occurrence_count <> qi.occurrence_count
     OR NEW.unit_price <> qi.cost_unit_price OR NEW.unit <> qi.unit THEN
   RAISE EXCEPTION 'Dòng dự toán phải giữ nguyên giá vốn của báo giá'; END IF;
  RETURN NEW;

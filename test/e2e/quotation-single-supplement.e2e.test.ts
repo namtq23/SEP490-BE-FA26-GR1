@@ -220,5 +220,39 @@ describe('E2E: per-line single-room supplement added to the total (E1-06)', () =
     expect(v.body.totalAmount).toBe(4197.5);
     const hotel0 = v.body.items.find((x: Line) => x.name === 'Single Hotel 0');
     expect(hotel0).toMatchObject({ singleRoomCount: 2, singleSupplementTotal: 92 });
+    s.v2Id = v.body.id;
+  });
+
+  it('snapshots per-line and per-option supplements on send, and the cost estimate carries the supplement cost', async () => {
+    const before = await as('sale')(api().get(`/api/v1/quotations/${s.v2Id}`)).expect(200);
+    expect(before.body.totalAmount).toBe(4197.5);
+    await as('sale')(api().post(`/api/v1/quotations/${s.v2Id}/send`)).expect(200);
+    const row = await ctx.database.db
+      .selectFrom('quotation')
+      .select(['exportSnapshot', 'singleRoomSupplement'])
+      .where('id', '=', s.v2Id!)
+      .executeTakeFirstOrThrow();
+    const snap = row.exportSnapshot as {
+      singleSupplementIncluded: boolean;
+      total: number;
+      items: { name: string; singleRooms: number; singleSupplementAmount: number }[];
+    };
+    expect(Number(row.singleRoomSupplement)).toBe(149.5);
+    expect(snap.singleSupplementIncluded).toBe(true);
+    expect(Number(snap.total)).toBe(4197.5);
+    expect(snap.items.find((i) => i.name === 'Single Hotel 0')).toMatchObject({ singleRooms: 2 });
+    expect(Number(snap.items.find((i) => i.name === 'Single Hotel 0')!.singleSupplementAmount)).toBe(92);
+    await as('sale')(api().post(`/api/v1/quotations/${s.v2Id}/confirm`)).expect(200);
+    const est = await as('sale')(api().post(`/api/v1/quotations/${s.v2Id}/cost-estimates`))
+      .send({})
+      .expect(201);
+    // Vốn dịch vụ 11 × 80 × 4 = 3520 + vốn phụ thu NET (2 × 2 × 20) + (1 × 1 × 50) = 130 → 3650.
+    expect(est.body).toMatchObject({ estimatedCost: 3650, estimatedReceipts: 4197.5, estimatedDifference: 547.5 });
+    const detail = await as('sale')(api().get(`/api/v1/quotations/${s.v2Id}/cost-estimates/${est.body.id}`)).expect(200);
+    const supplements = detail.body.lines.filter((l: { description: string }) =>
+      l.description.endsWith('Phụ thu phòng đơn'),
+    );
+    expect(supplements).toHaveLength(2);
+    expect(supplements.map((l: { totalAmount: number }) => l.totalAmount).sort()).toEqual([50, 80]);
   });
 });
