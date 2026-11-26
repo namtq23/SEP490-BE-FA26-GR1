@@ -62,7 +62,11 @@ export function requirementsText(x: TourRequestExtraction): string | null {
   if (x.noShopping) parts.push('Không shopping.');
   if (x.visaNeeded) parts.push('Cần hỗ trợ visa.');
   if (x.hotelStars) parts.push(`Khách sạn ${x.hotelStars}★.`);
-  for (const r of x.otherRequests) if (r.trim()) parts.push(r.trim().replace(/[.。]?$/, '.'));
+  for (const r of x.otherRequests) {
+    // Model hay lặp lại ý đã có cờ riêng ("Muốn không có điểm mua sắm" khi noShopping) — bỏ bản lặp.
+    if (!r.trim() || (x.noShopping && /mua sắm|shopping|購物|购物/i.test(r))) continue;
+    parts.push(r.trim().replace(/[.。]?$/, '.'));
+  }
   const text = parts.join(' ').slice(0, 2000);
   return text || null;
 }

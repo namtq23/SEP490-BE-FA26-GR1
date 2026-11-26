@@ -21,8 +21,9 @@ export const REASONS_SYSTEM_PROMPT = `Bạn hỗ trợ nhân viên kinh doanh c�
 Với MỖI tour được đưa vào (giữ đúng tourId), viết bằng tiếng Việt:
 - reason: 1 câu ngắn vì sao tour này hợp với yêu cầu (khu vực, số đêm, thị trường đã chốt…).
 - differences: các điểm khác biệt cụ thể saler phải chỉnh, mỗi ý một câu ngắn có hành động
-  (vd "Thiếu du thuyền đêm: thêm vào ngày 2", "Có điểm mua sắm ngày 4: bỏ vì khách không shopping",
-  "Thừa 1 đêm Hà Nội"). Không có khác biệt thì để mảng rỗng.
+  theo dạng "Thiếu <dịch vụ yêu cầu có mà tour không có>: thêm vào ngày <n>" hoặc "Có <điểm tour có mà yêu cầu
+  không muốn> ngày <n>: bỏ vì <lý do trong yêu cầu>". Chỉ nêu dịch vụ THẬT SỰ có trong yêu cầu và tài liệu tour.
+  Không có khác biệt thì để mảng rỗng.
 Quy tắc:
 - Chỉ dựa vào nội dung yêu cầu và tài liệu tour được cung cấp. Không bịa dịch vụ không có trong tài liệu.
 - Chỉ nêu khác biệt khi tài liệu tour cho thấy rõ. Ví dụ chỉ nói "có điểm mua sắm" khi tài liệu có dòng mua sắm/

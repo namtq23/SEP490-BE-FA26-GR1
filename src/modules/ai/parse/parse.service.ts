@@ -2,6 +2,7 @@ import type { Executor } from '../../../db/database.js';
 import { BusinessRuleError } from '../../../shared/errors/index.js';
 import type { AiCore } from '../ai-core.js';
 import { redact } from '../redact.js';
+import { knownProvince } from './known-places.js';
 import { buildDraft, type MappedRefs } from './parse-draft.js';
 import { parseMappingRepository, type ParseMappingRepository } from './parse-mapping.repository.js';
 import {
@@ -66,7 +67,12 @@ export function createParseService(deps: {
         : [];
     if (partnerAgentId && !partnerCandidates.length) throw new BusinessRuleError('Đối tác không tồn tại.');
     const areas = x.destinations.map((d) => {
-      const hit = (d.province && byName.get(foldName(d.province))) || byName.get(foldName(d.mention));
+      // Địa danh quen thuộc: từ điển cố định thắng model (model từng gán 河內 thành TP.HCM).
+      const known = knownProvince(d.mention);
+      const hit =
+        (known && byName.get(foldName(known))) ||
+        (d.province && byName.get(foldName(d.province))) ||
+        byName.get(foldName(d.mention));
       return { mention: d.mention, administrativeAreaId: hit?.id ?? null, name: hit?.name ?? null };
     });
     const market = x.market && /^[A-Za-z]{2}$/.test(x.market) ? x.market.toUpperCase() : null;

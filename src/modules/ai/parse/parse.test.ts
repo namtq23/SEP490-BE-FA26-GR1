@@ -115,6 +115,14 @@ describe('parse service', () => {
     expect(r.draft.areaIds).toEqual([5]);
     expect(r.warnings).toContain('Chưa xác định tỉnh/thành cho: Bangkok.');
   });
+
+  it('từ điển địa danh thắng tỉnh model gán sai (河內 bị gán TP.HCM trong lần chạy thật)', async () => {
+    const x = sampleExtraction();
+    x.destinations = [{ mention: '河內', province: 'TP. Hồ Chí Minh', evidence: '高雄(河內' }];
+    const { service } = setup(x);
+    const r = await service.parse(1, { text: TEXT });
+    expect(r.mapped.areas).toEqual([{ mention: '河內', administrativeAreaId: 1, name: 'Hà Nội' }]);
+  });
 });
 
 describe('buildDraft', () => {
@@ -180,5 +188,14 @@ describe('buildDraft', () => {
     x.hotelStars = null;
     expect(buildDraft(x, mapped, '2026-11-26').draft.budgetCurrency).toBeNull();
     expect(requirementsText(x)).toBe('Có khách ăn Halal (không cồn). Muốn đi thuyền đêm.');
+  });
+
+  it('không lặp ý mua sắm khi đã có cờ không shopping', () => {
+    const x = sampleExtraction();
+    x.dietary = [];
+    x.hotelStars = null;
+    x.noShopping = true;
+    x.otherRequests = ['Muốn không có điểm mua sắm', 'Muốn ngắm hoàng hôn'];
+    expect(requirementsText(x)).toBe('Không shopping. Muốn ngắm hoàng hôn.');
   });
 });
