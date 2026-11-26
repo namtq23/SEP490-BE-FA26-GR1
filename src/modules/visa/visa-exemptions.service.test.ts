@@ -2,6 +2,21 @@ import { describe, expect, it, vi } from 'vitest';
 import { fakeDb, fakeTxRunner } from '../../../test/helpers/fakes.js';
 import type { VisaExemptionsRepository } from './visa-exemptions.repository.js';
 import { createVisaExemptionsService } from './visa-exemptions.service.js';
+import { supplierDocJobs } from '../ai/sources/supplier-doc-jobs.js';
+
+vi.mock('../ai/sources/supplier-doc-jobs.js', () => ({
+  supplierDocJobs: {
+    contract: vi.fn(async () => {}),
+    addendum: vi.fn(async () => {}),
+    priceSheet: vi.fn(async () => {}),
+    servicePrices: vi.fn(async () => {}),
+    beforeDeactivate: vi.fn(async () => {}),
+    survey: vi.fn(async () => {}),
+    feedback: vi.fn(async () => {}),
+    visa: vi.fn(async () => {}),
+    visaCountry: vi.fn(async () => {}),
+  },
+}));
 
 const exemption = (areaId: number) => ({
   id: areaId * 10,
@@ -70,6 +85,7 @@ describe('visa-exemptions.service', () => {
       expect.anything(),
       expect.objectContaining({ countryId: 1, administrativeAreaId: 1 }),
     );
+    expect(supplierDocJobs.visaCountry).toHaveBeenCalledWith(expect.anything(), 1);
     const bad = setup({ countryExists: vi.fn().mockResolvedValue(false) });
     await expect(
       bad.service.create(1, { administrativeAreaId: 1, nationalityCountryId: 99, documentType: 'OTHER' }),

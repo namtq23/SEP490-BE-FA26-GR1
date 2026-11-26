@@ -1,6 +1,7 @@
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
 import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
+import { supplierDocJobs } from '../ai/sources/supplier-doc-jobs.js';
 import type { VisaExemptionsRepository } from './visa-exemptions.repository.js';
 import type {
   CreateVisaExemptionBody,
@@ -37,20 +38,23 @@ export function createVisaExemptionsService({ db, runInTx, repo }: VisaExemption
             nationalityCountryId: input.nationalityCountryId,
           });
         const { id } = await repo.insert(trx, { ...input, countryId: area.countryId });
+        await supplierDocJobs.visaCountry(trx, area.countryId);
         return requireExemption(trx, id);
       }),
 
     update: (actorId: number, id: number, input: UpdateVisaExemptionBody) =>
       runInTx(actorId, async (trx) => {
-        await requireExemption(trx, id);
+        const current = await requireExemption(trx, id);
         await repo.update(trx, id, input);
+        await supplierDocJobs.visaCountry(trx, current.countryId);
         return requireExemption(trx, id);
       }),
 
     remove: (actorId: number, id: number) =>
       runInTx(actorId, async (trx) => {
-        await requireExemption(trx, id);
+        const current = await requireExemption(trx, id);
         await repo.delete(trx, id);
+        await supplierDocJobs.visaCountry(trx, current.countryId);
       }),
 
     /**

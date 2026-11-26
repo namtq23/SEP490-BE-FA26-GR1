@@ -4,6 +4,21 @@ import { BusinessRuleError, ForbiddenError, NotFoundError } from '../../shared/e
 import { feedbackRepository as repo } from './feedback.repository.js';
 import { feedbackSettingsRepository as settingsRepo } from './feedback-settings.repository.js';
 import { createFeedbackService } from './feedback.service.js';
+import { supplierDocJobs } from '../ai/sources/supplier-doc-jobs.js';
+
+vi.mock('../ai/sources/supplier-doc-jobs.js', () => ({
+  supplierDocJobs: {
+    contract: vi.fn(async () => {}),
+    addendum: vi.fn(async () => {}),
+    priceSheet: vi.fn(async () => {}),
+    servicePrices: vi.fn(async () => {}),
+    beforeDeactivate: vi.fn(async () => {}),
+    survey: vi.fn(async () => {}),
+    feedback: vi.fn(async () => {}),
+    visa: vi.fn(async () => {}),
+    visaCountry: vi.fn(async () => {}),
+  },
+}));
 
 vi.mock('./feedback-settings.repository.js', () => ({
   feedbackSettingsRepository: { listCriteria: vi.fn() },
@@ -100,6 +115,7 @@ describe('feedback.service (UC-D04, UC-D06)', () => {
     const res = await s.import(7, 10, { source: 'GOOGLE_FORM', csvText: CSV, assignRowNumbers: [3] });
     expect(res).toEqual({ imported: 2, skipped: 3 });
     expect(repo.insertFeedback).toHaveBeenCalledTimes(2);
+    expect(supplierDocJobs.feedback).toHaveBeenCalledWith(expect.anything(), [100, 100]);
     expect(repo.insertFeedback).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
