@@ -31,6 +31,7 @@ export const MenuPackageSchema = z
     minimumGuests: z.number().int().nullable(),
     serviceRef: z.string().openapi({ example: 'MENU:12', description: 'Mã hàng trong ma trận giá' }),
     activePriceCount: z.number().int(),
+    isActive: z.boolean().optional(),
   })
   .openapi('MenuPackage');
 

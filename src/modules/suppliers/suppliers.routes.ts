@@ -1,5 +1,7 @@
+import { sql } from 'kysely';
 import { IdParamSchema } from '../../docs/common.schemas.js';
 import { z } from '../../docs/zod.js';
+import { NotFoundError } from '../../shared/errors/index.js';
 import { defineRoute } from '../../shared/http/route.js';
 import { Permission } from '../../shared/permissions.js';
 import { API_PREFIX, type AppModule } from '../module.js';
@@ -12,6 +14,22 @@ import { createSupplierScope } from './supplier-scope.js';
 const canRead = [Permission.SupplierView, Permission.SupplierManage];
 const canWrite = [Permission.SupplierManage];
 const byId = { params: IdParamSchema };
+const ServiceItemParamsSchema = z.object({
+  type: z.enum(['hotel', 'vehicle', 'restaurant', 'attraction', 'visa']),
+  id: z.coerce.number().int().positive(),
+});
+const ServiceItemStatusSchema = z.object({
+  id: z.number().int(),
+  type: z.enum(['hotel', 'vehicle', 'restaurant', 'attraction', 'visa']),
+  isActive: z.boolean(),
+});
+const SERVICE_ITEM_TABLES: Record<z.infer<typeof ServiceItemParamsSchema>['type'], string> = {
+  hotel: 'room_type',
+  vehicle: 'vehicle_route',
+  restaurant: 'menu_package',
+  attraction: 'ticket_type',
+  visa: 'visa_service',
+};
 
 export const suppliersModule: AppModule = {
   tag: { name: 'Suppliers', description: 'Nhà cung cấp (5 loại dịch vụ) và người liên hệ' },
@@ -89,6 +107,38 @@ export const suppliersModule: AppModule = {
         request: byId,
         response: { status: 200, schema: S.SupplierSchema },
         handler: c.activate,
+      }),
+      defineRoute({
+        method: 'post',
+        path: '/suppliers/service-items/:type/:id/deactivate',
+        summary: 'Ngưng dùng dịch vụ của NCC (áp dụng cho cả 5 loại NCC)',
+        permissions: canWrite,
+        request: { params: ServiceItemParamsSchema },
+        response: { status: 200, schema: ServiceItemStatusSchema },
+        handler: async ({ params }) => {
+          const table = sql.table(SERVICE_ITEM_TABLES[params.type]);
+          const { rows } = await sql<{ id: number }>`
+            UPDATE ${table} SET is_active = FALSE WHERE id = ${params.id} RETURNING id
+          `.execute(ctx.db);
+          if (!rows.length) throw new NotFoundError('Không tìm thấy dịch vụ.');
+          return { id: params.id, type: params.type, isActive: false };
+        },
+      }),
+      defineRoute({
+        method: 'post',
+        path: '/suppliers/service-items/:type/:id/activate',
+        summary: 'Dùng lại dịch vụ của NCC (áp dụng cho cả 5 loại NCC)',
+        permissions: canWrite,
+        request: { params: ServiceItemParamsSchema },
+        response: { status: 200, schema: ServiceItemStatusSchema },
+        handler: async ({ params }) => {
+          const table = sql.table(SERVICE_ITEM_TABLES[params.type]);
+          const { rows } = await sql<{ id: number }>`
+            UPDATE ${table} SET is_active = TRUE WHERE id = ${params.id} RETURNING id
+          `.execute(ctx.db);
+          if (!rows.length) throw new NotFoundError('Không tìm thấy dịch vụ.');
+          return { id: params.id, type: params.type, isActive: true };
+        },
       }),
       defineRoute({
         method: 'delete',
