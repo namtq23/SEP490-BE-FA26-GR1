@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setAiClientForTests } from '../../src/modules/ai/ai-client.provider.js';
@@ -48,11 +49,11 @@ describe('BE-AIR-10: PDF → Markdown', () => {
     await ctx?.database.close();
   });
 
-  const upload = (pdf: Buffer, token = sale) =>
+  const upload = (pdf: Buffer, token = sale, fileName = 'chuong-trinh.pdf') =>
     request(ctx.app)
-      .post('/api/v1/ai/documents/pdf-to-markdown')
+      .post('/api/v1/ai/documents/to-markdown')
       .set('authorization', `Bearer ${token}`)
-      .send({ fileName: 'chuong-trinh.pdf', contentBase64: pdf.toString('base64') });
+      .send({ fileName, contentBase64: pdf.toString('base64') });
 
   it('trang chữ lấy thẳng, trang ảnh nhờ model đọc ảnh; gửi lại cùng file thì dùng kết quả đã nhớ', async () => {
     const pdf = makePdf([{ image: { width: 800, height: 1100 } }, { text: LINES }]);
@@ -84,9 +85,18 @@ describe('BE-AIR-10: PDF → Markdown', () => {
     expect(log).toEqual([{ feature: 'AIR_OCR', status: 'OK' }]);
   });
 
+  it('file Word .doc: lấy chữ và bảng trực tiếp, không gọi AI', async () => {
+    const calls = fake.chatCalls.length;
+    const doc = readFileSync('test/fixtures/ai/itinerary.doc');
+    const res = await upload(doc, sale, 'chuong-trinh.doc').expect(200);
+    expect(res.body).toMatchObject({ kind: 'DOC', fileName: 'chuong-trinh.doc', ocrPages: [] });
+    expect(res.body.markdown).toContain('VN-587 | 08:40 | 10:25');
+    expect(fake.chatCalls.length).toBe(calls);
+  });
+
   it('422 file không phải PDF, 403 không có quyền lập báo giá', async () => {
     const bad = await upload(Buffer.from('hello')).expect(422);
-    expect(bad.body.message).toMatch(/không phải PDF/);
+    expect(bad.body.message).toMatch(/Chỉ nhận file PDF hoặc Word/);
     await upload(makePdf([{ text: LINES }]), staff).expect(403);
   });
 });

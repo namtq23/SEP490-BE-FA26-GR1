@@ -52,19 +52,21 @@ export const ParseResultSchema = z
   })
   .openapi('AiParseResult');
 
-// BE-AIR-10 — POST /ai/documents/pdf-to-markdown (PDF đối tác → Markdown, saler xem/sửa rồi /parse)
-export const PdfMarkdownBodySchema = z
+// BE-AIR-10 — POST /ai/documents/to-markdown (PDF/Word đối tác → Markdown, saler xem/sửa rồi /parse)
+export const DocumentMarkdownBodySchema = z
   .strictObject({
     fileName: z.string().trim().min(1).max(255),
-    /** Nội dung PDF base64 (có thể kèm tiền tố data URL), tối đa 10 MB — kiểm ở service để trả 422. */
+    /** Nội dung file base64 (PDF, .doc, .docx; có thể kèm tiền tố data URL), tối đa 10 MB — kiểm ở service để trả 422. */
     contentBase64: z.string().min(1).max(15_000_000),
   })
-  .openapi('AiPdfMarkdownInput');
+  .openapi('AiDocumentMarkdownInput');
 
 const pageNumbers = z.array(z.number().int());
-export const PdfMarkdownResultSchema = z
+export const DocumentMarkdownResultSchema = z
   .object({
     fileName: z.string(),
+    /** Loại file nhận theo nội dung. */
+    kind: z.enum(['PDF', 'DOC', 'DOCX']),
     /** Mỗi trang một mục "## Trang n"; trang ảnh ghi "(đọc từ ảnh)". */
     markdown: z.string(),
     pages: z.number().int(),
@@ -76,7 +78,7 @@ export const PdfMarkdownResultSchema = z
     /** Lấy lại kết quả đã đọc trước đó (cùng file), không gọi AI. */
     cached: z.boolean(),
   })
-  .openapi('AiPdfMarkdownResult');
+  .openapi('AiDocumentMarkdownResult');
 
 // BE-AIR-07 — gợi ý chuyến giống
 export const SuggestionsBodySchema = z

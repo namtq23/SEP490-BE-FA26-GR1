@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { AppError } from '../../../shared/errors/index.js';
+import { AppError, BusinessRuleError } from '../../../shared/errors/index.js';
 import type { AiCore } from '../ai-core.js';
-import { decodePdf, openPdf, type PdfDocument } from './pdf-pages.js';
+import { decodeDocument, wordToText, type DocumentKind } from './document-file.js';
+import { openPdf, type PdfDocument } from './pdf-pages.js';
 
 export const OCR_SYSTEM_PROMPT = `Bạn chép lại chữ trong ảnh một trang tài liệu du lịch (brochure, chương trình tour, yêu cầu
 đối tác, hợp đồng) thành Markdown.
@@ -19,8 +20,10 @@ const OCR_CONCURRENCY = 3;
 const CACHE_SIZE = 30;
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
-export interface PdfMarkdown {
+export interface DocumentMarkdown {
   fileName: string;
+  /** Loại file nhận theo nội dung: PDF, Word 97–2003 (.doc) hoặc Word 2007+ (.docx). */
+  kind: DocumentKind;
   markdown: string;
   pages: number;
   textPages: number[];
@@ -47,10 +50,11 @@ export function pageList(list: number[]): string {
 }
 
 /**
- * BE-AIR-10 — PDF đối tác → Markdown (bước 1 của "tải PDF"): trang có chữ dựng lại từ vị trí chữ (giữ bảng),
- * trang ảnh nhờ model đọc ảnh chép lại. Saler xem/sửa Markdown rồi mới gửi tách yêu cầu (/parse) như văn bản dán.
+ * BE-AIR-10 — tài liệu đối tác (PDF, Word .doc/.docx) → Markdown, bước 1 của "tải file": PDF lấy chữ từ vị trí chữ,
+ * trang ảnh nhờ model đọc ảnh chép lại; Word lấy chữ + bảng trực tiếp. Saler xem/sửa rồi mới gửi tách yêu cầu
+ * (/parse) như văn bản dán.
  */
-export function createPdfMarkdownService(deps: {
+export function createDocumentMarkdownService(deps: {
   core: Pick<AiCore, 'assertEnabled' | 'callModel'>;
   visionModel: string;
   maxOcrPages: number;
@@ -59,7 +63,7 @@ export function createPdfMarkdownService(deps: {
 }) {
   const open = deps.open ?? openPdf;
   const now = deps.now ?? Date.now;
-  const cache = new Map<string, { at: number; value: Omit<PdfMarkdown, 'fileName' | 'cached'> }>();
+  const cache = new Map<string, { at: number; value: Omit<DocumentMarkdown, 'fileName' | 'cached'> }>();
 
   async function ocr(userId: number, doc: PdfDocument, page: number) {
     const image = await doc.pageImage(page);
@@ -130,18 +134,39 @@ export function createPdfMarkdownService(deps: {
     };
   }
 
+  /** Word: chữ + bảng lấy thẳng, không gọi AI (ảnh trong file Word chưa đọc). */
+  function readWord(kind: Exclude<DocumentKind, 'PDF'>, bytes: Buffer) {
+    const markdown = wordToText(kind, bytes);
+    if (markdown.replace(/\s/g, '').length < 20)
+      throw new BusinessRuleError(
+        'File Word gần như không có chữ (chỉ có ảnh?). Hãy chụp/xuất PDF rồi tải lên.',
+      );
+    return {
+      kind,
+      markdown,
+      pages: 0,
+      textPages: [],
+      ocrPages: [],
+      emptyPages: [],
+      skippedPages: [],
+      warnings: [] as string[],
+      complete: true,
+    };
+  }
+
   return {
     async toMarkdown(
       userId: number,
       body: { fileName: string; contentBase64: string },
-    ): Promise<PdfMarkdown> {
+    ): Promise<DocumentMarkdown> {
       deps.core.assertEnabled();
-      const bytes = decodePdf(body.contentBase64);
+      const { kind, bytes } = decodeDocument(body.contentBase64);
       const key = createHash('sha256').update(bytes).digest('hex');
       const hit = cache.get(key);
       if (hit && now() - hit.at < CACHE_TTL_MS)
         return { ...hit.value, fileName: body.fileName, cached: true };
-      const { complete, ...value } = await convert(userId, bytes);
+      const { complete, ...value } =
+        kind === 'PDF' ? { kind, ...(await convert(userId, new Uint8Array(bytes))) } : readWord(kind, bytes);
       // Chỉ nhớ kết quả đọc trọn vẹn; có trang lỗi thì lần sau đọc lại.
       if (complete) {
         cache.delete(key);
@@ -153,4 +178,4 @@ export function createPdfMarkdownService(deps: {
   };
 }
 
-export type PdfMarkdownService = ReturnType<typeof createPdfMarkdownService>;
+export type DocumentMarkdownService = ReturnType<typeof createDocumentMarkdownService>;

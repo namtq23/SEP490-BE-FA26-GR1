@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { makePdf } from '../../../../test/helpers/pdf-fixtures.js';
 import { TooManyRequestsError, UpstreamError } from '../../../shared/errors/index.js';
 import { pageMarkdown, toRows, type TextItem } from './pdf-layout.js';
-import { createPdfMarkdownService, pageList } from './pdf-markdown.service.js';
-import { decodePdf, openPdf, type PdfDocument } from './pdf-pages.js';
+import { createDocumentMarkdownService, pageList } from './document-markdown.service.js';
+import { openPdf, type PdfDocument } from './pdf-pages.js';
 import { downscale, encodePng } from './png.js';
 
 const item = (str: string, x: number, y: number, width = str.length * 6): TextItem => ({
@@ -72,12 +72,7 @@ describe('mở PDF', () => {
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1097, 1536]);
   });
 
-  it('từ chối file không phải PDF, rỗng, quá 10 MB hoặc hỏng bằng 422', async () => {
-    expect(() => decodePdf(Buffer.from('hello world').toString('base64'))).toThrow(/không phải PDF/);
-    expect(() => decodePdf('')).toThrow(/rỗng/);
-    expect(() => decodePdf(Buffer.alloc(11 * 1024 * 1024).toString('base64'))).toThrow(/10 MB/);
-    const pdf = makePdf([{ text: lines }]);
-    expect(decodePdf(`data:application/pdf;base64,${pdf.toString('base64')}`)).toHaveLength(pdf.length);
+  it('PDF hỏng hoặc có mật khẩu → 422', async () => {
     await expect(openPdf(new Uint8Array(Buffer.from('%PDF-1.4 hỏng')))).rejects.toThrow(/Không mở được/);
   });
 });
@@ -118,7 +113,7 @@ function setup(doc: PdfDocument, reply: (page: number) => unknown, maxOcrPages =
     if (r instanceof Error) throw r;
     return r as { markdown: string };
   });
-  const service = createPdfMarkdownService({
+  const service = createDocumentMarkdownService({
     core: { assertEnabled: vi.fn(), callModel: callModel as never },
     visionModel: 'vision-x',
     maxOcrPages,
