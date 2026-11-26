@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { createAiCore } from '../../src/modules/ai/ai-core.js';
 import { aiIndexJobRepository } from '../../src/modules/ai/ai-index-job.repository.js';
 import { createIndexer } from '../../src/modules/ai/indexer.js';
+import { knowledgeSources } from '../../src/modules/ai/knowledge-sources.js';
 import { createKnowledgeService } from '../../src/modules/ai/knowledge.service.js';
 import type { SourceDoc } from '../../src/modules/ai/knowledge.types.js';
 import { createFakeAiClient } from '../helpers/fake-ai-client.js';
@@ -52,7 +53,15 @@ describe('ai retrieval (DB)', () => {
   const indexer = createIndexer({
     db,
     core,
-    sources: { TOUR_TEMPLATE: { build: async (_db, id) => docs.get(id) ?? null, listIds: async () => ids } },
+    // Nguồn giả cho id của test; việc của nguồn khác (test khác để lại) dùng cách dựng thật.
+    sources: {
+      ...knowledgeSources,
+      TOUR_TEMPLATE: {
+        build: async (db, id) =>
+          docs.has(id) ? docs.get(id)! : knowledgeSources.TOUR_TEMPLATE!.build(db, id),
+        listIds: async () => ids,
+      },
+    },
   });
 
   afterAll(async () => {
@@ -94,8 +103,14 @@ describe('ai retrieval (DB)', () => {
       .execute();
     expect(pending).toHaveLength(3);
     const r = await runAll();
-    expect(r.failed).toBe(0);
     expect(r.done).toBeGreaterThanOrEqual(3);
+    const own = await db
+      .selectFrom('aiIndexJob')
+      .select('status')
+      .where('sourceType', '=', 'TOUR_TEMPLATE')
+      .where('sourceId', 'in', ids)
+      .execute();
+    expect(own.map((j) => j.status)).toEqual(['DONE', 'DONE', 'DONE']);
     const chunks = await db
       .selectFrom('knowledgeChunk')
       .select('sourceId')
