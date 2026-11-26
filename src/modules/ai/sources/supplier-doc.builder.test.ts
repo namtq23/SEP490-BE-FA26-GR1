@@ -32,7 +32,10 @@ describe('tài liệu từ file NCC (HĐ / phụ lục / bảng giá)', () => {
         { page: 4, text: 'Compulsory Gala Dinner on 24 Dec: VND 2,500,000 net/person' },
       ],
     })!;
-    expect(doc.sections.map((s) => s.metadata)).toEqual([{ page: 1 }, { page: 4 }]);
+    expect(doc.sections.map((s) => s.metadata)).toEqual([
+      { page: 1, ocr: false },
+      { page: 4, ocr: false },
+    ]);
     expect(doc.sections[1]!.text).toBe(
       'HĐ FUR-2026-01 · Furama Resort Đà Nẵng · trang 4\nCompulsory Gala Dinner on 24 Dec: VND 2,500,000 net/person',
     );
@@ -58,9 +61,25 @@ describe('tài liệu từ file NCC (HĐ / phụ lục / bảng giá)', () => {
     expect(doc.metadata).toMatchObject({ expired: true, pendingOcrPages: [2, 3] });
   });
 
+  it('trang đọc từ bản scan: metadata ocr = true ở đoạn đó, tiêu đề ghi rõ; tài liệu có trang scan → ocr chung = true', () => {
+    const doc = buildFileDoc({
+      ...base,
+      sections: [
+        { page: 1, text: 'Điều 1. Giá phòng', ocr: false },
+        { page: 2, text: 'Gala dinner 24/12 bắt buộc', ocr: true },
+      ],
+    })!;
+    expect(doc.sections.map((s) => s.metadata)).toEqual([
+      { page: 1, ocr: false },
+      { page: 2, ocr: true },
+    ]);
+    expect(doc.sections[1]!.text).toContain('· trang 2 · đọc từ bản scan');
+    expect(doc.metadata.ocr).toBe(true);
+  });
+
   it('file Word không có số trang; file không có chữ và không có trang scan → null', () => {
     const word = buildFileDoc({ ...base, sections: [{ page: null, text: 'Phụ lục giá Tết' }] })!;
-    expect(word.sections[0]!.metadata).toEqual({});
+    expect(word.sections[0]!.metadata).toEqual({ ocr: false });
     expect(buildFileDoc({ ...base, sections: [{ page: 1, text: '  ' }] })).toBeNull();
   });
 });

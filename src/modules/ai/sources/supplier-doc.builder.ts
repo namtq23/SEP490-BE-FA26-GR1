@@ -30,6 +30,8 @@ export interface SupplierRef {
 export interface DocumentSection {
   page: number | null;
   text: string;
+  /** Chữ do model đọc ảnh trang scan chép lại (BE-AQA-02). */
+  ocr?: boolean;
 }
 
 export interface FileDocInput {
@@ -47,13 +49,19 @@ export interface FileDocInput {
   today: string;
 }
 
-/** HĐ / phụ lục / bảng giá NCC gửi: mỗi trang một phần, giữ số trang trong metadata của phần. */
+/**
+ * HĐ / phụ lục / bảng giá NCC gửi: mỗi trang một phần, giữ số trang và cờ `ocr` (trang đọc từ bản scan) trong
+ * metadata của phần — metadata phần đè metadata chung khi chia đoạn.
+ */
 export function buildFileDoc(input: FileDocInput): SourceDoc | null {
   const sections = input.sections
     .filter((s) => clean(s.text))
     .map((s) => ({
-      text: [`${input.title}${s.page ? ` · trang ${s.page}` : ''}`, s.text.trim()].join('\n'),
-      metadata: s.page ? { page: s.page } : {},
+      text: [
+        `${input.title}${s.page ? ` · trang ${s.page}` : ''}${s.ocr ? ' · đọc từ bản scan' : ''}`,
+        s.text.trim(),
+      ].join('\n'),
+      metadata: { ...(s.page ? { page: s.page } : {}), ocr: s.ocr === true },
     }));
   if (!sections.length && !input.imagePages.length) return null;
   return {
@@ -67,7 +75,7 @@ export function buildFileDoc(input: FileDocInput): SourceDoc | null {
       validTo: iso(input.validTo),
       expired: isExpired(input.validTo, input.today),
       url: input.url,
-      ocr: false,
+      ocr: sections.some((s) => s.metadata.ocr),
       ...(input.imagePages.length ? { pendingOcrPages: input.imagePages } : {}),
     },
     sections,
