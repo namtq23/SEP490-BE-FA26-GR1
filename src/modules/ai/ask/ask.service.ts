@@ -148,17 +148,26 @@ export function createAskService(deps: AskDeps) {
         : [];
     const sources = Src.numberSources(hits, tools);
     const searched = { chunks: hits.length, sources: Src.countBySource(sources) };
-    const notFound = async () => ({
-      intent: rw.intent,
-      answer: P.notFoundAnswer(rw.question),
-      notFound: true,
-      confidence: null,
-      citations: [],
-      warnings: [],
-      followUps: [],
-      searched,
-      suggestContact: await suggestContact(db, supplierIds),
-    });
+    const notFound = async () => {
+      const [contact, suppliers] = await Promise.all([
+        suggestContact(db, supplierIds),
+        askScopeRepository.suppliers(db, supplierIds.slice(0, 3)),
+      ]);
+      return {
+        intent: rw.intent,
+        answer: P.notFoundAnswer(
+          suppliers.map((s) => s.name),
+          contact?.departmentName ?? null,
+        ),
+        notFound: true,
+        confidence: null,
+        citations: [],
+        warnings: [],
+        followUps: [],
+        searched,
+        suggestContact: contact,
+      };
+    };
     if (!sources.length) return notFound();
 
     const out = await deps.core.callModel({
