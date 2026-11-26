@@ -1,6 +1,7 @@
-import { sql, type Insertable, type Updateable } from 'kysely';
+import type { Insertable, Updateable } from 'kysely';
 import type { DB, Executor } from '../../db/database.js';
 import { offsetOf } from '../../shared/http/pagination.js';
+import { countTourGroupServices } from '../../shared/db/usage.repository.js';
 import { compact, hasKeys } from '../../shared/object.js';
 import type { VehicleRouteListQuery } from './transport.schemas.js';
 
@@ -103,19 +104,15 @@ export const transportRepository = {
         .select((eb) => eb.fn.countAll<number>().as('n'))
         .where('vehicleRouteId', '=', routeId)
         .executeTakeFirstOrThrow();
-    const [prices, items, group] = await Promise.all([
+    const [prices, items, tourGroupServiceCount] = await Promise.all([
       count('servicePrice'),
       count('tourItem'),
-      sql<{ n: string | null }>`
-        SELECT CASE WHEN to_regclass('bbk_travel.tour_group_service') IS NULL THEN 0
-          ELSE (SELECT count(*) FROM bbk_travel.tour_group_service WHERE vehicle_route_id = ${routeId}) END AS n`.execute(
-        db,
-      ),
+      countTourGroupServices(db, 'vehicle_route_id', routeId),
     ]);
     return {
       servicePriceCount: n(prices.n),
       tourItemCount: n(items.n),
-      tourGroupServiceCount: n(group.rows[0]?.n),
+      tourGroupServiceCount,
     };
   },
 
