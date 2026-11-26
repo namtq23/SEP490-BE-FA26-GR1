@@ -24,7 +24,7 @@ vi.mock('./ask-scope.repository.js', () => ({
     ),
     suppliersByName: vi.fn(async () => []),
     rules: vi.fn(async () => []),
-    departmentByCode: vi.fn(async () => ({ code: 'LUU_TRU', name: 'Bộ phận Lưu trú' })),
+    departmentByCode: vi.fn(async () => ({ code: 'LUU_TRU', name: 'Lưu trú' })),
   },
 }));
 
@@ -187,8 +187,10 @@ describe('POST /ai/ask (BE-AQA-04)', () => {
     const { service, callModel } = setup({ rewrite: { intent: 'POLICY', question: 'Sea Pearl huỷ phòng?' } });
     const res = await service.ask(user, { question: 'Sea Pearl huỷ phòng?', scope: { supplierId: 3 } });
     expect(res.notFound).toBe(true);
-    expect(res.answer).toMatch(/^Không có trong tài liệu đã lưu/);
-    expect(res.suggestContact).toEqual({ departmentCode: 'LUU_TRU', departmentName: 'Bộ phận Lưu trú' });
+    expect(res.answer).toBe(
+      'Tài liệu đã lưu của NCC 3 chưa có thông tin này. Hãy hỏi nhân viên giá bộ phận Lưu trú.',
+    );
+    expect(res.suggestContact).toEqual({ departmentCode: 'LUU_TRU', departmentName: 'Lưu trú' });
     expect(callModel).toHaveBeenCalledTimes(1);
   });
 
@@ -315,5 +317,15 @@ describe('POST /ai/ask (BE-AQA-04)', () => {
       const res = await service.ask(user, { question: 'Gala 24/12?', scope: { supplierId: 3 } });
       expect(res.warnings).toEqual([]);
     });
+  });
+
+  it('câu "không tìm thấy" không lặp lại câu hỏi; nhiều NCC thì gọn, không biết NCC/bộ phận thì câu chung', async () => {
+    const { notFoundAnswer } = await import('./ask-prompts.js');
+    expect(notFoundAnswer(['A', 'B', 'C'], null)).toBe(
+      'Tài liệu đã lưu của A, B và NCC khác chưa có thông tin này. Hãy hỏi nhân viên giá của bộ phận phụ trách.',
+    );
+    expect(notFoundAnswer([], null)).toBe(
+      'Tài liệu đã lưu chưa có thông tin này. Hãy hỏi nhân viên giá của bộ phận phụ trách.',
+    );
   });
 });
