@@ -43,6 +43,32 @@ export interface AdministrativeArea {
   parentId: number | null;
 }
 
+export interface AiCallLog {
+  createdAt: Generated<Timestamp>;
+  error: string | null;
+  feature: string;
+  id: Generated<number>;
+  inputTokens: number | null;
+  latencyMs: number | null;
+  model: string;
+  outputTokens: number | null;
+  requestRef: string | null;
+  status: string;
+  userId: number | null;
+}
+
+export interface AiIndexJob {
+  action: string;
+  attempts: Generated<number>;
+  createdAt: Generated<Timestamp>;
+  doneAt: Timestamp | null;
+  id: Generated<number>;
+  lastError: string | null;
+  sourceId: number;
+  sourceType: string;
+  status: Generated<string>;
+}
+
 export interface AppUser {
   addressId: number | null;
   createdAt: Generated<Timestamp>;
@@ -272,6 +298,20 @@ export interface InternalVisaRateEvent {
   rateId: number;
 }
 
+export interface KnowledgeChunk {
+  chunkNo: number;
+  content: string;
+  contentHash: string;
+  embedding: string;
+  id: Generated<number>;
+  indexedAt: Generated<Timestamp>;
+  metadata: Generated<Json>;
+  sourceId: number;
+  sourceType: string;
+  title: string;
+  tsv: Generated<string | null>;
+}
+
 export interface MarketSegment {
   code: string;
   countries: Generated<string[]>;
@@ -286,6 +326,7 @@ export interface MarketSegment {
 
 export interface MenuPackage {
   id: Generated<number>;
+  isActive: Generated<boolean>;
   mealType: string | null;
   menuContent: string | null;
   /**
@@ -772,6 +813,7 @@ export interface RoomType {
   bedType: string | null;
   hotelId: number;
   id: Generated<number>;
+  isActive: Generated<boolean>;
   isRoh: Generated<boolean>;
   maxOccupancy: number;
   name: string;
@@ -907,6 +949,7 @@ export interface TicketType {
   attractionId: number;
   eligibilityConditions: string | null;
   id: Generated<number>;
+  isActive: Generated<boolean>;
   name: string;
   nameEn: string | null;
   nameZh: string | null;
@@ -962,13 +1005,45 @@ export interface TourItem {
 
 export interface TourRequest {
   adultCount: number | null;
+  budgetCurrency: string | null;
+  budgetPerPerson: Numeric | null;
   childCount: number | null;
   createdAt: Generated<Timestamp>;
+  endDate: string | null;
+  extraction: Json | null;
+  guideCount: number | null;
   id: Generated<number>;
+  marketSegmentId: number | null;
+  nights: number | null;
   partnerAgentId: number;
   requestCode: string;
   requirements: string | null;
+  sourceText: string | null;
   startDate: string | null;
+  starTierId: number | null;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface TourRequestArea {
+  administrativeAreaId: number;
+  id: Generated<number>;
+  tourRequestId: number;
+}
+
+export interface TourRequestSuggestion {
+  acceptedAt: Timestamp | null;
+  createdAt: Generated<Timestamp>;
+  differences: Json | null;
+  estimatedPricePerPerson: Numeric | null;
+  id: Generated<number>;
+  missingPriceCount: Generated<number>;
+  rank: number;
+  reason: string | null;
+  requestVersion: Timestamp;
+  score: Numeric;
+  scoreParts: Json;
+  tourId: number;
+  tourRequestId: number;
 }
 
 export interface TravelGroup {
@@ -1068,6 +1143,7 @@ export interface VehicleRoute {
   destination: string;
   distanceKm: Numeric | null;
   id: Generated<number>;
+  isActive: Generated<boolean>;
   name: string;
   nameEn: string | null;
   nameZh: string | null;
@@ -1110,6 +1186,7 @@ export interface VisaService {
   country: string | null;
   countryId: number | null;
   id: Generated<number>;
+  isActive: Generated<boolean>;
   name: string;
   nameEn: string | null;
   nameZh: string | null;
@@ -1184,6 +1261,8 @@ export interface VQuotationOptionTotals {
 export interface DB {
   address: Address;
   administrativeArea: AdministrativeArea;
+  aiCallLog: AiCallLog;
+  aiIndexJob: AiIndexJob;
   appUser: AppUser;
   attraction: Attraction;
   auditLog: AuditLog;
@@ -1205,6 +1284,7 @@ export interface DB {
   hotel: Hotel;
   internalVisaRate: InternalVisaRate;
   internalVisaRateEvent: InternalVisaRateEvent;
+  knowledgeChunk: KnowledgeChunk;
   marketSegment: MarketSegment;
   menuPackage: MenuPackage;
   notification: Notification;
@@ -1255,6 +1335,8 @@ export interface DB {
   tourDayArea: TourDayArea;
   tourItem: TourItem;
   tourRequest: TourRequest;
+  tourRequestArea: TourRequestArea;
+  tourRequestSuggestion: TourRequestSuggestion;
   travelGroup: TravelGroup;
   userDepartment: UserDepartment;
   userPermission: UserPermission;

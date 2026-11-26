@@ -92,7 +92,7 @@ ALTER TABLE bbk_travel.cost_estimate_line
 ALTER TABLE bbk_travel.cost_estimate_line
   ADD CONSTRAINT cost_estimate_line_estimate_item_kind_key UNIQUE (cost_estimate_id, quotation_item_id, line_kind);
 COMMENT ON COLUMN bbk_travel.cost_estimate_line.line_kind IS
-  'SERVICE: vốn dịch vụ của dòng báo giá; SINGLE_SUPPLEMENT: vốn phụ thu phòng đơn của dòng lưu trú (0045).';
+  'SERVICE: vốn dịch vụ của dòng báo giá; SINGLE_SUPPLEMENT: vốn phụ thu phòng đơn của dòng lưu trú (0048).';
 
 CREATE OR REPLACE FUNCTION bbk_travel.check_estimate_source() RETURNS TRIGGER LANGUAGE plpgsql AS $$
 DECLARE e bbk_travel.cost_estimate%ROWTYPE; qi bbk_travel.quotation_item%ROWTYPE;
@@ -134,7 +134,7 @@ BEGIN
  LEFT JOIN bbk_travel.tour_item ti ON ti.id = qi.tour_item_id
  JOIN bbk_travel.estimate_category ec ON ec.code = COALESCE(ti.service_category, 'OTHER') AND ec.entry_type = 'COST'
  WHERE qi.quotation_id = p_quote;
- -- 0045: vốn phụ thu phòng đơn của dòng lưu trú, cùng nhóm chi phí với khách sạn.
+ -- 0048: vốn phụ thu phòng đơn của dòng lưu trú, cùng nhóm chi phí với khách sạn.
  INSERT INTO bbk_travel.cost_estimate_line(cost_estimate_id, quotation_item_id, estimate_category_id,
   description, quantity, occurrence_count, unit, unit_price, currency_code, line_kind)
  SELECT eid, qi.id, ec.id, qi.name || ' · Phụ thu phòng đơn', qi.single_room_count, qi.occurrence_count,
@@ -208,7 +208,7 @@ DO $$
 BEGIN
  IF EXISTS (SELECT 1 FROM bbk_travel.quotation_item WHERE single_room_count > 0)
     OR EXISTS (SELECT 1 FROM bbk_travel.cost_estimate_line WHERE line_kind = 'SINGLE_SUPPLEMENT') THEN
-  RAISE EXCEPTION 'Không lùi được 0045: đã có dòng báo giá có phòng đơn hoặc dự toán có dòng phụ thu phòng đơn';
+  RAISE EXCEPTION 'Không lùi được 0048: đã có dòng báo giá có phòng đơn hoặc dự toán có dòng phụ thu phòng đơn';
  END IF;
 END $$;
 

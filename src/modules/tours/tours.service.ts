@@ -21,6 +21,7 @@ import type {
 } from './tours.schemas.js';
 import { insertionOrder, isDayPermutation, removalOrder } from './tour-day-order.js';
 import { copyName, nextCopyNumber, rootCode } from './tour-code.js';
+import { tripDocJobs } from '../ai/trips/trip-doc-jobs.js';
 
 export function createToursService({
   db,
@@ -52,6 +53,10 @@ export function createToursService({
     if (tour.createdBy === actorId) return editable(actorId, id, executor);
     if (tour.status !== 'ACTIVE') throw new BusinessRuleError('Chỉ gỡ được tour đang dùng chung.');
     return tour;
+  }
+  /** BE-AIR-05: tour đang dùng chung đổi nội dung → nhúng lại tài liệu chuyến (cùng transaction). */
+  async function reindex(executor: Executor, tour: { id: number; status: string }) {
+    if (tour.status === 'ACTIVE') await tripDocJobs.tour(executor, tour.id);
   }
   return {
     get: (actorId: number, id: number) => get(actorId, id),
@@ -90,6 +95,7 @@ export function createToursService({
             quotations,
           });
         await repo.remove(trx, id);
+        await tripDocJobs.tour(trx, id, 'DELETE');
       }),
     update: (actorId: number, id: number, input: UpdateTour) =>
       runInTx(actorId, async (trx) => {
@@ -107,6 +113,7 @@ export function createToursService({
         await repo.update(trx, id, input);
         if (input.durationDays > tour.durationDays)
           await repo.resize(trx, id, tour.durationDays, input.durationDays);
+        await reindex(trx, tour);
         return get(actorId, id, trx);
       }),
     /**
@@ -131,6 +138,8 @@ export function createToursService({
             );
         }
         await repo.setStatus(trx, id, status);
+        // Chia sẻ → nhúng; gỡ chia sẻ → worker thấy không còn ACTIVE và xoá đoạn.
+        await tripDocJobs.tour(trx, id);
         // Quản trị gỡ chia sẻ tour người khác: sau đó tour là Nháp riêng của chủ, đọc lại theo người xem sẽ 404.
         if (tour.createdBy !== actorId) return { ...tour, status };
         return get(actorId, id, trx);
@@ -144,6 +153,7 @@ export function createToursService({
             `Thứ tự ngày phải gồm đủ ngày 1–${tour.durationDays}, mỗi ngày một lần.`,
           );
         await dayRepo.reorder(trx, id, order);
+        await reindex(trx, tour);
         return get(actorId, id, trx);
       }),
     /** Chèn một ngày trống vào giữa tour; các ngày từ vị trí đó lùi xuống một, nội dung giữ nguyên. */
@@ -156,6 +166,7 @@ export function createToursService({
         await repo.update(trx, id, { name: tour.name, durationDays: days + 1 });
         await repo.resize(trx, id, days, days + 1);
         await dayRepo.reorder(trx, id, insertionOrder(days, at));
+        await reindex(trx, tour);
         return get(actorId, id, trx);
       }),
     /** Xoá một ngày bất kỳ (kể cả dịch vụ của ngày đó); các ngày sau dồn lên một. */
@@ -169,6 +180,7 @@ export function createToursService({
         await dayRepo.clear(trx, id, days);
         await repo.resize(trx, id, days, days - 1);
         await repo.update(trx, id, { name: tour.name, durationDays: days - 1 });
+        await reindex(trx, tour);
         return get(actorId, id, trx);
       }),
     saveDay: (actorId: number, id: number, dayNumber: number, input: DayInput) =>
@@ -176,6 +188,7 @@ export function createToursService({
         const tour = await editable(actorId, id, trx);
         if (dayNumber > tour.durationDays) throw new BusinessRuleError('Ngày nằm ngoài thời lượng tour.');
         await dayRepo.save(trx, id, dayNumber, input);
+        await reindex(trx, tour);
         return get(actorId, id, trx);
       }),
   };

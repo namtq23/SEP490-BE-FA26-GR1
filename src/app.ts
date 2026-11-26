@@ -38,6 +38,8 @@ export function createApp(ctx: AppContext, modules: AppModule[] = defaultModules
   );
   app.use('/api/v1/group-operations/:id/guests/import', express.json({ limit: '20mb' }));
   app.use('/api/v1/group-operations/:id/documents', express.json({ limit: '8mb' }));
+  // BE-AIR-10: file đối tác (PDF/Word) ≤ 10 MB gửi base64 (~13,4 MB).
+  app.use('/api/v1/ai/documents/to-markdown', express.json({ limit: '15mb' }));
   app.use(express.json({ limit: '1mb' }));
 
   const registry = createRegistry();

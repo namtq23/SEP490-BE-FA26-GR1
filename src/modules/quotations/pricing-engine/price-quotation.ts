@@ -12,7 +12,7 @@ export function totalsOf(items: ItemResult[], payingGuests: number): PricingTota
       items.reduce((s, i) => s + f(i), 0),
       2,
     );
-  // Tổng = tiền dịch vụ + phụ thu phòng đơn của dòng lưu trú (E1-06), khớp recalculate_quotation (0045).
+  // Tổng = tiền dịch vụ + phụ thu phòng đơn của dòng lưu trú (E1-06), khớp recalculate_quotation (0048).
   const totalCostAmount = sum((i) => i.costTotalAmount + i.singleSupplementCostTotal);
   const totalAmount = sum((i) => i.totalAmount + i.singleSupplementTotal);
   const adjustmentAmount = sum((i) =>

@@ -1,0 +1,92 @@
+import { API_PREFIX, type AppModule } from '../module.js';
+import { IdParamSchema } from '../../docs/common.schemas.js';
+import { defineRoute, type AnyRoute } from '../../shared/http/route.js';
+import { Permission } from '../../shared/permissions.js';
+import { requireAiEnabled } from './ai-guard.js';
+import { createAiController } from './ai.controller.js';
+import * as S from './ai.schemas.js';
+
+/**
+ * UC-AI-01 / UC-AI-02 — trợ lý AI cho saler (spec BE-AIR, BE-AQA).
+ * Mọi route đi qua requireAiEnabled: AI_ENABLED=false → 503.
+ */
+export const aiModule: AppModule = {
+  tag: { name: 'AI', description: 'Trợ lý AI: tách yêu cầu tour, gợi ý chuyến, hỏi đáp tài liệu' },
+  basePath: API_PREFIX,
+  routes: (ctx) => {
+    const c = createAiController(ctx);
+    const guard = [requireAiEnabled(ctx.env)];
+    const routes: AnyRoute[] = [
+      defineRoute({
+        method: 'post',
+        path: '/ai/admin/reindex',
+        summary: 'Nhúng lại toàn bộ các loại nguồn (worker xử lý dần)',
+        permissions: [Permission.UserAdmin],
+        middlewares: guard,
+        request: { body: S.ReindexBodySchema },
+        response: { status: 200, schema: S.ReindexResultSchema },
+        handler: c.reindex,
+      }),
+      defineRoute({
+        method: 'post',
+        path: '/ai/tour-requests/parse',
+        summary: 'Tách yêu cầu tour từ văn bản đối tác (không ghi DB)',
+        description:
+          'Che dữ liệu cá nhân → model (Structured Outputs) → map đối tác/tỉnh/phân khúc/hạng sao bằng SQL. ' +
+          '422 văn bản < 20 hoặc > 8000 ký tự; 502 model lỗi/sai schema; 429 hết hạn mức; 503 AI tắt.',
+        permissions: [Permission.QuotationManage],
+        middlewares: guard,
+        request: { body: S.ParseBodySchema },
+        response: { status: 200, schema: S.ParseResultSchema },
+        handler: c.parse,
+      }),
+      defineRoute({
+        method: 'post',
+        path: '/ai/documents/to-markdown',
+        summary: 'Đọc file đối tác (PDF, Word .doc/.docx) thành Markdown — bước 1 của tải file, không ghi DB',
+        description:
+          'File ≤ 10 MB gửi base64, nhận loại theo nội dung. PDF (≤ 40 trang): trang có chữ dựng lại từ vị trí chữ, trang ảnh ' +
+          'nhờ model đọc ảnh (OPENAI_VISION_MODEL) chép lại, tối đa AI_PDF_OCR_MAX_PAGES trang. Word: lấy chữ và bảng trực ' +
+          'tiếp, không gọi AI. Kết quả nhớ theo mã băm file. Saler xem/sửa rồi gửi /ai/tour-requests/parse.',
+        permissions: [Permission.QuotationManage],
+        middlewares: guard,
+        request: { body: S.DocumentMarkdownBodySchema },
+        response: { status: 200, schema: S.DocumentMarkdownResultSchema },
+        handler: c.documentToMarkdown,
+      }),
+      defineRoute({
+        method: 'post',
+        path: '/tour-requests/:id/ai/suggestions',
+        summary: 'Gợi ý 3 tour giống nhất kèm giá/khách ước tính (engine giá)',
+        description:
+          'Điểm 5 phần do BE tính (khu vực 35%, số ngày 15%, hạng KS 10%, thị trường đã chốt 15%, ngữ nghĩa 25%); ' +
+          'giá/khách do engine giá; model chỉ viết lý do và khác biệt. refresh=false dùng kết quả lưu (7 ngày, ' +
+          'yêu cầu chưa sửa).',
+        permissions: [Permission.QuotationManage],
+        middlewares: guard,
+        request: { params: IdParamSchema, body: S.SuggestionsBodySchema },
+        response: { status: 200, schema: S.SuggestionsResultSchema },
+        handler: c.suggest,
+      }),
+      defineRoute({
+        method: 'get',
+        path: '/tour-requests/:id/ai/suggestions',
+        summary: 'Gợi ý chuyến đã lưu của yêu cầu (không gọi model)',
+        permissions: [Permission.QuotationView, Permission.QuotationManage],
+        request: { params: IdParamSchema },
+        response: { status: 200, schema: S.SuggestionsResultSchema },
+        handler: c.saved,
+      }),
+      defineRoute({
+        method: 'post',
+        path: '/tour-requests/:id/ai/suggestions/:tourId/accept',
+        summary: 'Saler chọn tour gợi ý để tạo báo giá (đo chất lượng)',
+        permissions: [Permission.QuotationManage],
+        request: { params: S.SuggestionAcceptParamsSchema },
+        response: { status: 204 },
+        handler: c.accept,
+      }),
+    ];
+    return routes;
+  },
+};

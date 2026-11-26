@@ -4,7 +4,7 @@ import { withTransaction } from '../../src/db/transaction.js';
 import { addDays, createE2EContext, login, uniqueSuffix, type E2EContext } from './setup.js';
 
 /**
- * E1-06 / Q05 (quyết định 26/11/2026): phụ thu phòng đơn theo TỪNG DÒNG LƯU TRÚ (migration 0045).
+ * E1-06 / Q05 (quyết định 26/11/2026): phụ thu phòng đơn theo TỪNG DÒNG LƯU TRÚ (migration 0048, nhập tay 0049).
  * Sale nhập số phòng đơn trên dòng khách sạn; phụ thu dòng = số phòng đơn × số đêm × NET/đêm × (1 + markup
  * chung). Phụ thu cộng vào tổng báo giá; giá/khách = tổng ÷ khách trả tiền (không chia FOC).
  */

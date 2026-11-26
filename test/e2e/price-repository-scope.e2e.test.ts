@@ -53,8 +53,9 @@ describe('Kho giá department isolation', () => {
     try {
       for (const id of priceIds)
         await call('NV-LT', 'post', '/prices/service-prices/' + id + '/deactivate').expect(200);
-      for (const id of supplierIds)
-        await call('NV-LT', 'post', '/suppliers/' + id + '/deactivate').expect(200);
+      // Ngừng dùng NCC bị giới hạn theo bộ phận: NCC lưu trú dùng NV-LT, NCC ăn uống dùng NV-NH.
+      await call('NV-LT', 'post', '/suppliers/' + supplierIds[0] + '/deactivate').expect(200);
+      await call('NV-NH', 'post', '/suppliers/' + supplierIds[1] + '/deactivate').expect(200);
     } finally {
       await ctx?.database.close();
     }

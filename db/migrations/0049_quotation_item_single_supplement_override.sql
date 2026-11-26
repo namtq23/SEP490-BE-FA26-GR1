@@ -1,6 +1,6 @@
 -- Up Migration
 -- E1-06 (bổ sung 26/11/2026): Sale có thể nhập tay TỔNG phụ thu phòng đơn của một dòng lưu trú.
---   single_supplement_override NULL = tự tính như 0045 (phòng × đêm × NET × (1 + markup chung));
+--   single_supplement_override NULL = tự tính như 0048 (phòng × đêm × NET × (1 + markup chung));
 --   có số = phụ thu bán của dòng đúng bằng số đó (không nhân phòng/đêm, không cộng markup).
 --   Vốn phụ thu (single_supplement_cost_total) và dòng dự toán vẫn tự tính.
 -- Đổi công thức cột sinh single_supplement_total: PG16 không có SET EXPRESSION nên bỏ rồi tạo lại cột;
@@ -113,7 +113,7 @@ LOCK TABLE bbk_travel.v_quotation_option_totals, bbk_travel.v_quotation_daily_to
 DO $$
 BEGIN
  IF EXISTS (SELECT 1 FROM bbk_travel.quotation_item WHERE single_supplement_override IS NOT NULL) THEN
-  RAISE EXCEPTION 'Không lùi được 0046: đã có dòng báo giá có phụ thu phòng đơn nhập tay';
+  RAISE EXCEPTION 'Không lùi được 0049: đã có dòng báo giá có phụ thu phòng đơn nhập tay';
  END IF;
 END $$;
 
@@ -154,7 +154,7 @@ LEFT JOIN bbk_travel.tour_item ti ON ti.id = qi.tour_item_id
 LEFT JOIN bbk_travel.tour_day td ON td.id = ti.tour_day_id
 GROUP BY qi.quotation_id, td.day_number, td.title;
 
--- Khôi phục snapshot_quotation của 0045.
+-- Khôi phục snapshot_quotation của 0048.
 CREATE OR REPLACE FUNCTION bbk_travel.snapshot_quotation(p_id BIGINT) RETURNS JSONB LANGUAGE sql STABLE AS $$
  SELECT jsonb_build_object(
   'quotation_number', q.quotation_number, 'version', q.version_number, 'partner', pa.name,

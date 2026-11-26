@@ -1,6 +1,7 @@
-import { sql, type Insertable, type Updateable } from 'kysely';
+import type { Insertable, Updateable } from 'kysely';
 import type { DB, Executor } from '../../db/database.js';
 import { offsetOf } from '../../shared/http/pagination.js';
+import { countTourGroupServices } from '../../shared/db/usage.repository.js';
 import { compact, hasKeys } from '../../shared/object.js';
 import type { HotelListQuery } from './accommodation.schemas.js';
 
@@ -93,7 +94,7 @@ export const accommodationRepository = {
    * khi bảng tồn tại — chạy được cả trên DB của 00_init.sql.
    */
   async countRoomTypeUsage(db: Executor, id: number) {
-    const [servicePriceCount, tourItemCount, groupService] = await Promise.all([
+    const [servicePriceCount, tourItemCount, tourGroupServiceCount] = await Promise.all([
       countOf(
         db
           .selectFrom('servicePrice')
@@ -108,13 +109,9 @@ export const accommodationRepository = {
           .where('roomTypeId', '=', id)
           .executeTakeFirst(),
       ),
-      sql<{ n: string | null }>`
-        SELECT CASE WHEN to_regclass('bbk_travel.tour_group_service') IS NULL THEN 0
-          ELSE (SELECT count(*) FROM bbk_travel.tour_group_service WHERE room_type_id = ${id}) END AS n`.execute(
-        db,
-      ),
+      countTourGroupServices(db, 'room_type_id', id),
     ]);
-    return { servicePriceCount, tourItemCount, tourGroupServiceCount: Number(groupService.rows[0]?.n ?? 0) };
+    return { servicePriceCount, tourItemCount, tourGroupServiceCount };
   },
 
   async deleteHotel(db: Executor, id: number): Promise<boolean> {

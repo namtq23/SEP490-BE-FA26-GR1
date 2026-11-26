@@ -69,6 +69,9 @@ const RENAMED = [
   ['0014_visa_exemption_any_nationality', '0015_visa_exemption_any_nationality'],
   ['0013_visa_airport_tier_exemption', '0014_visa_airport_tier_exemption'],
   ['0023_multilingual_service_names', '0024_multilingual_service_names'],
+  // E1-06: phụ thu phòng đơn trùng số 0045/0046 với migration trên main (dịch vụ, AI) → 0048/0049.
+  ['0046_quotation_item_single_supplement_override', '0049_quotation_item_single_supplement_override'],
+  ['0045_quotation_item_single_supplement', '0048_quotation_item_single_supplement'],
 ];
 
 /**
@@ -113,6 +116,9 @@ async function validateCompletedPrefix(url) {
       '0033_group_operations',
       '0034_internal_visa_rate_approval',
       '0035_group_visa_intake',
+      // DB đã chạy phụ thu phòng đơn (E1-06) từ nhánh riêng trước 0045–0047 của main; không đụng chung đối tượng.
+      '0048_quotation_item_single_supplement',
+      '0049_quotation_item_single_supplement_override',
     ]);
   } finally {
     await client.end();

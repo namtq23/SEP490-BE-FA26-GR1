@@ -17,6 +17,7 @@ import { quotationHistoryRepository as history, versionSummary } from './quotati
 import { quotationPricingContextRepository } from './quotation-pricing-context.repository.js';
 import { repriceQuotation } from './quotation-repricing.js';
 import { sendQuotationInTx } from './quotation-send.js';
+import { tripDocJobs } from '../ai/trips/trip-doc-jobs.js';
 
 /** Trường header làm đổi kết quả quy tắc giá → tính lại cả báo giá (SPEC §6.6). */
 const PRICING_HEADER_FIELDS = [
@@ -145,6 +146,8 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
         await history.lock(trx, q.quotationNumber);
         await deps.quotations.confirm(trx, id);
         await history.select(trx, q.quotationNumber, q.versionNumber, actorId);
+        // BE-AIR-05: chương trình đã chốt vào kho tìm chuyến giống (cùng transaction).
+        await tripDocJobs.quotation(trx, id);
       }),
     /**
      * Xoá báo giá nháp (xoá mềm qua deleted_at — guard_quotation chỉ cho bản DRAFT/READY chưa gửi,
@@ -158,7 +161,10 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
       }),
 
     cancel: (actorId: number, id: number, reason: string) =>
-      lifecycle(actorId, id, (trx) => deps.quotations.cancel(trx, id, reason)),
+      lifecycle(actorId, id, async (trx) => {
+        await deps.quotations.cancel(trx, id, reason);
+        await tripDocJobs.quotation(trx, id);
+      }),
 
     /** UC-Q07: đối tác đang xem xét bản đã gửi — chỉ đọc, chờ khách chốt/phản hồi. */
     markUnderReview: (actorId: number, id: number, reason: string) =>
