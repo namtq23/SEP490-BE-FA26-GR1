@@ -35,16 +35,16 @@ describe('renderQuotationEmail (UC-Q09)', () => {
       sellerEmail: 'sale01@bbk.local',
     });
     expect(mail.subject).toBe('[BBK Travel] Báo giá Đà Nẵng – Hội An 3N2Đ · BG-20261115-53E7 v2');
-    expect(mail.html).toContain('Kính gửi Anh Lâm,');
-    expect(mail.html).toContain('19 khách + 1 FOC');
+    expect(mail.html).toContain('Kính gửi Anh Lâm — Happy Travel,');
+    expect(mail.html).toContain('19 khách trả tiền + 1 FOC');
     expect(mail.html).toContain('254,40 USD');
     expect(mail.html).toContain('4.833,60 USD');
-    expect(mail.html).toContain('19/11/2026 → 21/11/2026');
+    expect(mail.html).toContain('19/11/2026 → 21/11/2026 · 3 ngày 2 đêm');
     expect(mail.html).toContain('Giá chưa gồm VAT');
     expect(mail.html).not.toContain('Excludes VAT');
-    // Ngày không có tiêu đề/mô tả thì bỏ qua.
-    expect(mail.text).toContain('- Ngày 1 · 19/11/2026 — Đà Nẵng – Bà Nà: Đón sân bay.');
-    expect(mail.text).not.toContain('Ngày 2');
+    // Ngày không có tiêu đề/mô tả/dịch vụ thì bỏ qua.
+    expect(mail.text).toContain('- NGÀY 1 · Thứ Năm, 19/11/2026 · Đà Nẵng – Bà Nà: Đón sân bay.');
+    expect(mail.text).not.toContain('NGÀY 2');
     expect(mail.text).toContain('sale01@bbk.local');
   });
 
@@ -61,5 +61,53 @@ describe('renderQuotationEmail (UC-Q09)', () => {
     expect(mail.html).not.toContain('Valid until');
     expect(mail.html).not.toContain('Price / pax');
     expect(mail.html).toContain('Excludes VAT');
+  });
+
+  it('#104: groups services per day, shows price tiers, inclusions/exclusions and a reply button', () => {
+    const mail = renderQuotationEmail({
+      snapshot: {
+        ...snapshot,
+        noShopping: true,
+        singleRoomSupplement: 46,
+        items: [
+          { id: 1, day: 1, name: 'Khách sạn 4★ Đà Nẵng', quantity: 10, occurrences: 2, unit: 'ROOM' },
+          { id: 2, day: 1, name: 'Ăn tối hải sản', quantity: 20, occurrences: 1, unit: 'MEAL' },
+          { id: 3, day: 2, name: 'Xe 29 chỗ', quantity: 1, occurrences: 1, unit: 'TRIP' },
+        ],
+        terms: [
+          { type: 'INCLUSION', content: 'Xe theo lịch trình\n- Vé tham quan', language: 'vi' },
+          { type: 'EXCLUSION', content: 'Vé máy bay', language: 'vi' },
+          { type: 'GENERAL', content: 'Giá chưa gồm VAT', language: 'vi' },
+        ],
+        paxTierPrices: {
+          currency: 'USD',
+          options: [{ code: 'A', name: '' }],
+          rows: [
+            { min: 10, max: 14, foc: 0, cells: [{ code: 'A', price_per_person: 300 }] },
+            { min: 15, max: 19, foc: 1, cells: [{ code: 'A', price_per_person: 254.4 }] },
+          ],
+        },
+      },
+      language: 'vi',
+      sellerEmail: 'sale01@bbk.local',
+      itemCategories: new Map([
+        [1, 'ACCOMMODATION'],
+        [2, 'DINING'],
+        [3, 'TRANSPORT'],
+      ]),
+    });
+    expect(mail.html).toContain('Khách sạn 4★ Đà Nẵng · 10 phòng · 2 đêm');
+    expect(mail.html).toContain('Bữa ăn');
+    expect(mail.html).toContain('Vận chuyển');
+    // Ngày 2 chỉ có dịch vụ (không tiêu đề) vẫn hiện.
+    expect(mail.html).toContain('NGÀY 2');
+    expect(mail.html).toContain('15 – 19 khách (đoàn này)');
+    expect(mail.html).toContain('+ 46,00');
+    expect(mail.html).toContain('Không có điểm mua sắm');
+    expect(mail.html).toContain('• Xe theo lịch trình');
+    expect(mail.html).toContain('• Vé tham quan');
+    expect(mail.html).toContain('✕ Giá không bao gồm');
+    expect(mail.html).toContain('mailto:sale01@bbk.local?subject=');
+    expect(mail.text).toContain('Lưu trú: Khách sạn 4★ Đà Nẵng · 10 phòng · 2 đêm');
   });
 });
