@@ -40,7 +40,12 @@ export function toResponse(
                 paying: meta.paying,
                 foc: meta.foc,
                 missingPriceCount: r.missingPriceCount,
-                ...budgetFit(price, budget.amount, budget.currency === (meta.currency ?? 'USD')),
+                ...budgetFit(
+                  price,
+                  budget.amount,
+                  budget.currency === (meta.currency ?? 'USD'),
+                  r.missingPriceCount,
+                ),
               },
         ...(price === null && { estimateError: meta.estimateError }),
         reason: r.reason,

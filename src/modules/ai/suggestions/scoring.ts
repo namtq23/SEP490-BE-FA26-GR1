@@ -81,10 +81,17 @@ export function scoreCandidate(req: RequestProfile, c: CandidateProfile, today?:
 
 /** Giá ước tính so với ngân sách khách (±5% vẫn tính là vừa). Chỉ so khi cùng tiền tệ. */
 export const BUDGET_TOLERANCE = 0.05;
-export function budgetFit(price: number | null, budget: number | null, sameCurrency: boolean) {
+export function budgetFit(
+  price: number | null,
+  budget: number | null,
+  sameCurrency: boolean,
+  missingPriceCount = 0,
+) {
   if (price === null || budget === null || !sameCurrency) return { withinBudget: null, budgetGap: null };
+  const within = price <= budget * (1 + BUDGET_TOLERANCE);
   return {
-    withinBudget: price <= budget * (1 + BUDGET_TOLERANCE),
+    // Còn dòng thiếu giá thì giá tính được chỉ là mức sàn: chỉ khẳng định được "vượt", không khẳng định "vừa".
+    withinBudget: within && missingPriceCount > 0 ? null : within,
     budgetGap: round(price - budget, 2),
   };
 }

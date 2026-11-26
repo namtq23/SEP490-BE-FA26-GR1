@@ -244,7 +244,8 @@ describe('BE-AIR-07: trip suggestions', () => {
       paying: 20,
       foc: 1,
       missingPriceCount: 2,
-      withinBudget: true,
+      // Còn dòng thiếu giá → giá là mức sàn, chưa kết luận được "vừa ngân sách".
+      withinBudget: null,
     });
     expect(c[0].estimate.pricePerPerson).toBeGreaterThan(0);
     expect(c[0].estimate.budgetGap).toBeCloseTo(c[0].estimate.pricePerPerson - 500, 2);

@@ -65,5 +65,8 @@ describe('suggestion scoring', () => {
     expect(budgetFit(194.9, 180, true)).toEqual({ withinBudget: false, budgetGap: 14.9 });
     expect(budgetFit(176, 5000, false)).toEqual({ withinBudget: null, budgetGap: null });
     expect(budgetFit(null, 180, true)).toEqual({ withinBudget: null, budgetGap: null });
+    // Thiếu giá: giá là mức sàn — chưa vượt thì không kết luận, đã vượt thì chắc chắn vượt.
+    expect(budgetFit(0, 180, true, 7)).toEqual({ withinBudget: null, budgetGap: -180 });
+    expect(budgetFit(200, 180, true, 2)).toEqual({ withinBudget: false, budgetGap: 20 });
   });
 });
