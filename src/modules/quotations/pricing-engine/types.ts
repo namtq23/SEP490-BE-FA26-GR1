@@ -31,6 +31,8 @@ export interface EngineQuotation {
   exchangeRateBaseCurrency: string;
   exchangeRate: number;
   markupPercent: number | null;
+  /** true = FOC NCC trừ cả vào SL tính bán (lợi ích chuyển cho khách). Bỏ trống = false. */
+  supplierFocToCustomer?: boolean;
 }
 
 export interface EngineSeason {
@@ -149,6 +151,8 @@ export interface ItemResult {
   serviceDates: string[];
   supplierFocQuantity: number;
   costQuantity: number;
+  /** SL tính bán sau khi áp tuỳ chọn FOC NCC của báo giá. */
+  saleQuantity: number;
   focSource: 'PRICE' | 'RULE' | 'MANUAL' | 'NONE';
   adjustments: AdjustmentResult[];
   baseCostUnitPrice: number;

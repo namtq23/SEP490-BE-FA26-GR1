@@ -1,6 +1,15 @@
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
-import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
+import {
+  BusinessRuleError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from '../../shared/errors/index.js';
+import { pricesRepository } from '../prices/prices.repository.js';
+import { canManageQuotation } from '../quotations/quotation-access.js';
+import { isVisa } from '../tours/visa-policy.js';
+import { repositoryCategories } from '../prices/repository-scope.js';
 import type {
   CatalogAttribute,
   ConditionInsert,
@@ -16,12 +25,23 @@ import type {
   RuleListQuery,
   RuleStatusBody,
 } from './pricing-rules.schemas.js';
+import { classifyUsages } from './rule-quotations.js';
 
 export interface PricingRulesServiceDeps {
   db: Executor;
   runInTx: TxRunner;
   repo: PricingRulesRepository;
+  /** Người tạo / người cùng sửa báo giá (mặc định quotation-access). */
+  canManage?: typeof canManageQuotation;
+  /** Vai trò + bộ phận của người thao tác (mặc định đọc DB qua pricesRepository). */
+  access?: (db: Executor, actorId: number) => Promise<{ roles: string[]; departments: string[] }>;
 }
+
+export const VISA_RULE_MESSAGE =
+  'Visa không còn trong báo giá (xử lý ở bước đoàn khách) nên không tạo quy tắc giá cho visa.';
+
+export const OUT_OF_DEPARTMENT =
+  'Quy tắc thuộc dịch vụ ngoài bộ phận của bạn — chỉ Tổng quản sửa được quy tắc của mọi bộ phận.';
 
 /** `general` = /rules (quy tắc chung), `supplier` = /rule-exceptions (quy tắc riêng NCC/KS). */
 export type RuleScope = RuleFilter['scope'];
@@ -108,6 +128,18 @@ const conditionRows = (body: RuleBody): ConditionInsert[] =>
 
 export function createPricingRulesService(deps: PricingRulesServiceDeps) {
   const { db, runInTx, repo } = deps;
+  const canManage = deps.canManage ?? canManageQuotation;
+  const accessOf =
+    deps.access ?? ((executor, actorId) => pricesRepository.repositoryAccess(executor, actorId));
+
+  /**
+   * Quản lý chỉ ghi quy tắc thuộc loại dịch vụ của bộ phận mình (Lưu trú · Nhà hàng–Cảnh điểm · Xe–Visa);
+   * Tổng quản / Quản trị không giới hạn. Xét cả loại dịch vụ cũ (khi sửa) lẫn mới.
+   */
+  async function assertDepartment(executor: Executor, actorId: number, categories: readonly string[]) {
+    const allowed = repositoryCategories(await accessOf(executor, actorId));
+    if (allowed && categories.some((c) => !allowed.includes(c))) throw new ForbiddenError(OUT_OF_DEPARTMENT);
+  }
 
   const load = async (executor: Executor, scope: RuleScope, id: number) => {
     const rule = await repo.findRule(executor, id);
@@ -119,6 +151,11 @@ export function createPricingRulesService(deps: PricingRulesServiceDeps) {
 
   /** NCC phải thuộc một trong các loại dịch vụ của quy tắc; id trong điều kiện danh mục phải có thật. */
   async function assertReferences(executor: Executor, body: RuleBody | ExceptionBody) {
+    // UC-D09: visa không còn trong báo giá → không tạo/sửa quy tắc visa (quy tắc cũ chỉ bật/tắt hoặc xoá).
+    if (body.serviceCategories.some(isVisa))
+      throw new BusinessRuleError(VISA_RULE_MESSAGE, [
+        { location: 'body', path: 'serviceCategories', message: VISA_RULE_MESSAGE },
+      ]);
     if ('supplierId' in body) {
       const supplier = await repo.supplierCategory(executor, body.supplierId);
       if (!supplier) throw new BusinessRuleError(`Không tìm thấy nhà cung cấp #${body.supplierId}`);
@@ -186,8 +223,18 @@ export function createPricingRulesService(deps: PricingRulesServiceDeps) {
 
     get: (scope: RuleScope, id: number) => load(db, scope, id),
 
+    /**
+     * Báo giá hiện hành có dòng điều chỉnh từ quy tắc (bản đã xác nhận, chưa có thì bản đã gửi mới nhất).
+     * Chỉ đếm: nháp của người khác (issue #110), báo giá đã huỷ / lưu trữ và phiên bản cũ đã bị thay.
+     */
+    quotations: async (actorId: number, scope: RuleScope, id: number) => {
+      await load(db, scope, id);
+      return classifyUsages(await repo.listQuotationUsages(db, id), (q) => canManage(db, q, actorId));
+    },
+
     create: (actorId: number, body: RuleBody | ExceptionBody) =>
       runInTx(actorId, async (trx) => {
+        await assertDepartment(trx, actorId, body.serviceCategories);
         await assertReferences(trx, body);
         const rule = await repo.insertRule(trx, {
           ...ruleColumns(body),
@@ -200,7 +247,8 @@ export function createPricingRulesService(deps: PricingRulesServiceDeps) {
 
     update: (actorId: number, scope: RuleScope, id: number, body: RuleBody | ExceptionBody) =>
       runInTx(actorId, async (trx) => {
-        await load(trx, scope, id);
+        const current = await load(trx, scope, id);
+        await assertDepartment(trx, actorId, [...current.serviceCategories, ...body.serviceCategories]);
         await assertReferences(trx, body);
         await repo.updateRule(trx, id, ruleColumns(body));
         await repo.replaceConditions(trx, id, conditionRows(body));
@@ -209,9 +257,24 @@ export function createPricingRulesService(deps: PricingRulesServiceDeps) {
 
     setStatus: (actorId: number, scope: RuleScope, id: number, body: RuleStatusBody) =>
       runInTx(actorId, async (trx) => {
-        await load(trx, scope, id);
+        const current = await load(trx, scope, id);
+        await assertDepartment(trx, actorId, current.serviceCategories);
         await repo.updateRule(trx, id, { status: body.status });
         return load(trx, scope, id);
+      }),
+
+    /** Xoá hẳn quy tắc chưa dùng trong báo giá; đã dùng thì giữ để báo giá cũ còn truy được nguồn — chỉ Tạm tắt. */
+    remove: (actorId: number, scope: RuleScope, id: number) =>
+      runInTx(actorId, async (trx) => {
+        const current = await load(trx, scope, id);
+        await assertDepartment(trx, actorId, current.serviceCategories);
+        const quotationItems = await repo.countAdjustments(trx, id);
+        if (quotationItems > 0)
+          throw new ConflictError(
+            `Quy tắc đã được áp vào ${quotationItems} dòng báo giá — không xoá được, hãy Tạm tắt`,
+            { quotationItems },
+          );
+        await repo.deleteRule(trx, id);
       }),
   };
 }

@@ -1,26 +1,22 @@
 import { randomBytes } from 'node:crypto';
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
-import { BusinessRuleError, ConflictError, ForbiddenError, NotFoundError } from '../../shared/errors/index.js';
+import { BusinessRuleError, ForbiddenError, NotFoundError } from '../../shared/errors/index.js';
 import { toPage } from '../../shared/http/pagination.js';
+import { assertQuotationManager, assertQuotationOwner } from './quotation-access.js';
 import {
   loadQuotationDetail,
-  assertProgramOwner,
   requireEditableQuotation,
   requireQuotation,
   type QuotationRepos,
 } from './quotation-detail.js';
 import type { QuotationVersioningRepository } from './quotation-versioning.repository.js';
 import { cloneQuotation, duplicateValidUntil } from './quotation-clone.js';
-import type {
-  CreateQuotationBody,
-  FulfilmentStage,
-  QuotationListQuery,
-  UpdateQuotationBody,
-} from './quotations.schemas.js';
+import type { CreateQuotationBody, QuotationListQuery, UpdateQuotationBody } from './quotations.schemas.js';
 import { quotationHistoryRepository as history, versionSummary } from './quotation-history.repository.js';
 import { repriceQuotation } from './quotation-repricing.js';
 import { sendQuotationInTx, type Sender } from './quotation-send.js';
+import { tripDocJobs } from '../ai/trips/trip-doc-jobs.js';
 
 /** Trường header làm đổi kết quả quy tắc giá → tính lại cả báo giá (SPEC §6.6). */
 const PRICING_HEADER_FIELDS = [
@@ -33,6 +29,7 @@ const PRICING_HEADER_FIELDS = [
   'currencyCode',
   'exchangeRate',
   'exchangeRateBaseCurrency',
+  'supplierFocToCustomer',
 ] as const;
 
 export interface QuotationsServiceDeps extends QuotationRepos {
@@ -48,14 +45,6 @@ export function generateQuotationNumber(now: Date): string {
   return `BG-${ymd}-${randomBytes(2).toString('hex').toUpperCase()}`;
 }
 
-/** UC-D01: thứ tự bước vận hành sau xác nhận. */
-const NEXT_STAGE: Record<string, FulfilmentStage> = {
-  CONFIRMED: 'PREPARING',
-  PREPARING: 'RUNNING',
-  RUNNING: 'AWAITING_FEEDBACK',
-  AWAITING_FEEDBACK: 'DONE',
-};
-
 export function createQuotationsService(deps: QuotationsServiceDeps) {
   const { db, runInTx } = deps;
   const repos: QuotationRepos = { quotations: deps.quotations, items: deps.items };
@@ -66,7 +55,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
   const lifecycle = (actorId: number, id: number, action: (trx: Executor) => Promise<void>) =>
     runInTx(actorId, async (trx) => {
       const q = await requireQuotation(trx, repos, id);
-      assertProgramOwner(q, actorId);
+      await assertQuotationManager(trx, q, actorId);
       await action(trx);
       return detail(id, trx);
     });
@@ -82,21 +71,33 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
       );
     },
 
+    async statusHistory(id: number) {
+      await requireQuotation(db, repos, id);
+      return deps.quotations.listStatusHistory(db, id);
+    },
+
     applyVersion: (actorId: number, id: number) =>
       runInTx(actorId, async (trx) => {
         const q = await requireQuotation(trx, repos, id);
-        if (q.createdBy !== actorId)
-          throw new ForbiddenError('Chỉ người tạo được chọn phiên bản áp dụng của báo giá này.');
+        await assertQuotationManager(trx, q, actorId);
         await history.lock(trx, q.quotationNumber);
         if (q.status !== 'CONFIRMED' || q.archivedAt)
           throw new BusinessRuleError('Chỉ áp dụng được phiên bản đã xác nhận và chưa lưu trữ/xoá.');
+        await deps.quotations.attachGroup(trx, id);
         await history.select(trx, q.quotationNumber, q.versionNumber, actorId);
         return detail(id, trx);
       }),
 
-    async list(actorId: number, query: QuotationListQuery) {
+    async list(actorId: number, query: QuotationListQuery, reviewer = false) {
       const createdById = query.createdBy === 'me' ? actorId : query.createdBy;
-      const { rows, total } = await deps.quotations.list(db, { ...query, createdById });
+      const managedById = query.access === 'mine' ? actorId : undefined;
+      const { rows, total } = await deps.quotations.list(db, {
+        ...query,
+        createdById,
+        viewerId: actorId,
+        reviewer,
+        managedById,
+      });
       return toPage(rows, total, query);
     },
 
@@ -113,7 +114,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
     update: (actorId: number, id: number, input: UpdateQuotationBody) =>
       runInTx(actorId, async (trx) => {
         const q = await requireEditableQuotation(trx, repos, id);
-        assertProgramOwner(q, actorId);
+        await assertQuotationManager(trx, q, actorId);
         if (q.tourCode?.startsWith('QG-')) {
           if (input.tourId !== undefined && input.tourId !== q.tourId)
             throw new BusinessRuleError(
@@ -131,6 +132,9 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
           input = { ...input, endDate };
         }
         await deps.quotations.update(trx, id, input);
+        // Vừa tắt "FOC NCC giảm giá bán": trả SL tính bán về bằng SL trước khi tính lại.
+        if (input.supplierFocToCustomer === false && q.supplierFocToCustomer)
+          await deps.items.resetServiceSaleQuantities(trx, id);
         if (PRICING_HEADER_FIELDS.some((k) => input[k] !== undefined)) await repriceQuotation(trx, id);
         return detail(id, trx);
       }),
@@ -143,6 +147,8 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
         await history.lock(trx, q.quotationNumber);
         await deps.quotations.confirm(trx, id);
         await history.select(trx, q.quotationNumber, q.versionNumber, actorId);
+        // BE-AIR-05: chương trình đã chốt vào kho tìm chuyến giống (cùng transaction).
+        await tripDocJobs.quotation(trx, id);
       }),
     /**
      * Xoá báo giá nháp (xoá mềm qua deleted_at — guard_quotation chỉ cho bản DRAFT/READY chưa gửi,
@@ -151,46 +157,35 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
     remove: (actorId: number, id: number) =>
       runInTx(actorId, async (trx) => {
         const q = await requireEditableQuotation(trx, repos, id);
-        if (q.createdBy !== actorId) throw new ForbiddenError('Chỉ người tạo được xoá báo giá nháp này.');
+        assertQuotationOwner(q, actorId, 'Chỉ người tạo được xoá báo giá nháp này.');
         await deps.quotations.update(trx, id, { deletedAt: now() });
       }),
 
     cancel: (actorId: number, id: number, reason: string) =>
-      lifecycle(actorId, id, (trx) => deps.quotations.cancel(trx, id, reason)),
-
-    /** UC-D01: đổi bước vận hành (Chuẩn bị đoàn/Đang chạy/Chờ feedback/Hoàn tất), hoặc mở lại bản Hoàn tất. */
-    advanceStage: (actorId: number, id: number, to: FulfilmentStage, reason?: string) =>
-      runInTx(actorId, async (trx) => {
-        const q = await requireQuotation(trx, repos, id);
-        if (q.createdBy !== actorId)
-          throw new ForbiddenError('Chỉ người tạo được đổi bước vận hành của báo giá này.');
-        if (q.status !== 'CONFIRMED' || !q.fulfilmentStage)
-          throw new BusinessRuleError('Chỉ đổi bước vận hành khi báo giá đã được khách xác nhận.');
-
-        const isReopen = q.fulfilmentStage === 'DONE' && to === 'AWAITING_FEEDBACK';
-        const isForward = NEXT_STAGE[q.fulfilmentStage] === to;
-        if (!isForward && !isReopen)
-          throw new ConflictError(`Không thể chuyển bước vận hành từ ${q.fulfilmentStage} sang ${to}`, {
-            unmet: [`Phải đi theo đúng thứ tự: hiện đang ở ${q.fulfilmentStage}`],
-          });
-        if ((to === 'DONE' || isReopen) && !reason?.trim())
-          throw new ConflictError(
-            isReopen ? 'Phải ghi lý do khi mở lại báo giá đã hoàn tất.' : 'Phải ghi lý do khi hoàn tất báo giá.',
-            { unmet: ['Thiếu lý do'] },
-          );
-
-        await deps.quotations.setFulfilmentStage(trx, id, to, reason?.trim() ?? null, actorId);
-        return detail(id, trx);
+      lifecycle(actorId, id, async (trx) => {
+        await deps.quotations.cancel(trx, id, reason);
+        await tripDocJobs.quotation(trx, id);
       }),
+
+    /** UC-Q07: đối tác đang xem xét bản đã gửi — chỉ đọc, chờ khách chốt/phản hồi. */
+    markUnderReview: (actorId: number, id: number, reason: string) =>
+      lifecycle(actorId, id, (trx) => deps.quotations.markUnderReview(trx, id, reason)),
 
     /** Sao chép header (version+1, DRAFT) + dòng + phương án + nối dòng + điều khoản + bậc khách trong 1 transaction. */
     createVersion: (actorId: number, id: number, input: { validUntil?: string; reason?: string }) =>
       runInTx(actorId, async (trx) => {
         const source = await requireQuotation(trx, repos, id);
-        if (source.createdBy !== actorId)
-          throw new ForbiddenError('Chỉ người tạo được tạo phiên bản của báo giá này.');
+        await assertQuotationManager(trx, source, actorId);
         await history.lock(trx, source.quotationNumber);
+        const group = await deps.quotations.activeGroupInFamily(trx, source.quotationNumber);
+        if (group && group.status !== 'PREPARING')
+          throw new BusinessRuleError(
+            'Đoàn của báo giá đã chạy nên báo giá bị khoá, không lập phiên bản mới.',
+          );
         const newId = await cloneQuotation(trx, deps, actorId, id, {
+          // Người tạo của cả mã báo giá không đổi khi người được cấp lập phiên bản mới: đoàn
+          // (seller_id = created_by) và quyền xoá/cấp quyền vẫn thuộc người tạo. audit_log ghi người thao tác.
+          createdBy: source.createdBy,
           quotationNumber: source.quotationNumber,
           versionNumber: await deps.quotations.nextVersionNumber(trx, source.quotationNumber),
           versionReason: input.reason?.trim() ?? null,
@@ -227,6 +222,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
     ) =>
       runInTx(actorId, async (trx) => {
         const q = await requireQuotation(trx, repos, id);
+        await assertQuotationManager(trx, q, actorId);
         // UC-Q06: dự toán lập sau khi khách xác nhận (DB cho phép cả bản nháp — chặn ở đây cho rõ nghiệp vụ).
         if (q.status !== 'CONFIRMED')
           throw new BusinessRuleError('Chỉ lập dự toán cho báo giá đã được khách xác nhận.');

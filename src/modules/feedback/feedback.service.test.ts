@@ -21,6 +21,10 @@ const criterion = (id: number, code: string, nameVi: string, isActive = true) =>
 });
 const CRITERIA = [criterion(1, 'GUIDE', 'Hướng dẫn viên'), criterion(2, 'HOTEL', 'Khách sạn', false)];
 
+vi.mock('../group-operations/group-status.repository.js', () => ({
+  groupStatusRepository: { sync: vi.fn() },
+}));
+
 vi.mock('./feedback.repository.js', () => ({
   feedbackRepository: {
     findQuotation: vi.fn(),
@@ -45,8 +49,9 @@ const confirmed = {
   id: 10,
   quotationNumber: 'BG-0001',
   status: 'CONFIRMED',
-  fulfilmentStage: 'AWAITING_FEEDBACK',
   createdBy: 7,
+  groupId: 30,
+  groupStatus: 'AWAITING_FEEDBACK',
 };
 
 const setup = () => {
@@ -82,7 +87,9 @@ describe('feedback.service (UC-D04, UC-D06)', () => {
 
   it('flags rows already imported earlier as duplicates', async () => {
     // Giả lập DB đã có đúng dòng đầu tiên của file (băm đầu tiên được hỏi tới).
-    vi.mocked(repo.existingHashes).mockImplementationOnce(async (_db, _q, hashes) => new Set(hashes.slice(0, 1)));
+    vi.mocked(repo.existingHashes).mockImplementationOnce(
+      async (_db, _q, hashes) => new Set(hashes.slice(0, 1)),
+    );
     const p = await setup().s.preview(7, 10, { source: 'GOOGLE_FORM', csvText: CSV });
     expect(p.rows[0]!.status).toBe('duplicate');
     expect(p.rows[1]!.status).toBe('no_tour_code');
@@ -95,7 +102,13 @@ describe('feedback.service (UC-D04, UC-D06)', () => {
     expect(repo.insertFeedback).toHaveBeenCalledTimes(2);
     expect(repo.insertFeedback).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ quotationId: 10, source: 'GOOGLE_FORM', importedBy: 7, respondentName: 'A' }),
+      expect.objectContaining({
+        quotationId: 10,
+        groupId: 30,
+        source: 'GOOGLE_FORM',
+        importedBy: 7,
+        respondentName: 'A',
+      }),
     );
     expect(repo.insertScores).toHaveBeenCalledWith(expect.anything(), [
       { feedbackId: 100, criterionCode: 'GUIDE', rating: 5 },
@@ -118,10 +131,11 @@ describe('feedback.service (UC-D04, UC-D06)', () => {
   });
 
   it.each([
-    ['not confirmed', { status: 'SENT', fulfilmentStage: null }],
-    ['still running the tour', { status: 'CONFIRMED', fulfilmentStage: 'RUNNING' }],
-    ['already done', { status: 'CONFIRMED', fulfilmentStage: 'DONE' }],
-  ])('rejects import when the quotation is %s (UC-D01 stage)', async (_label, state) => {
+    ['not confirmed (no group)', { status: 'SENT', groupId: null, groupStatus: null }],
+    ['still running the tour', { groupStatus: 'RUNNING' }],
+    ['already done', { groupStatus: 'DONE' }],
+    ['cancelled', { groupStatus: 'CANCELLED' }],
+  ])('rejects import when the group is %s', async (_label, state) => {
     vi.mocked(repo.findQuotation).mockResolvedValueOnce({ ...confirmed, ...state });
     await expect(setup().s.preview(7, 10, { source: 'GOOGLE_FORM', csvText: CSV })).rejects.toBeInstanceOf(
       BusinessRuleError,

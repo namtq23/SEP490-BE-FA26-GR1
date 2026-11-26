@@ -61,6 +61,8 @@ function setup(status: string, delivered: boolean | Error = true) {
     items: {},
     mailer: { send },
     smtpConfigured: true,
+    itemCategories: async () => new Map(),
+    previewPaxTiers: async () => null,
     emails: {
       recipient: async () => ({ name: 'Happy Travel', contactName: 'Anh Lâm', email: 'agent@example.com' }),
       senderEmail: async () => 'sale01@bbk.local',
@@ -123,6 +125,6 @@ describe('quotation email service (UC-Q09)', () => {
   it('preview pre-fills the partner email', async () => {
     const p = await setup('SENT').service.preview(5, 'en');
     expect(p).toMatchObject({ to: 'agent@example.com', contactName: 'Anh Lâm', smtpConfigured: true });
-    expect(p.html).toContain('Dear Anh Lâm,');
+    expect(p.html).toContain('Dear Anh Lâm — Happy Travel,');
   });
 });

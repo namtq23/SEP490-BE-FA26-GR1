@@ -5,6 +5,9 @@ import type { QuotationPricingService } from '../quotations/quotation-pricing.se
 import { notificationsRepository as repo } from './notifications.repository.js';
 import { createNotificationsService } from './notifications.service.js';
 
+vi.mock('../group-operations/group-status.repository.js', () => ({
+  groupStatusRepository: { sync: vi.fn() },
+}));
 vi.mock('./notifications.repository.js', () => ({
   notificationsRepository: {
     insertScanned: vi.fn().mockResolvedValue(undefined),
@@ -17,6 +20,8 @@ vi.mock('./notifications.repository.js', () => ({
     draftQuotations: vi.fn().mockResolvedValue([]),
     draftItemsWithExpiringSupplierPrice: vi.fn().mockResolvedValue([]),
     confirmedOrCancelled: vi.fn().mockResolvedValue([]),
+    endedWithoutFeedback: vi.fn().mockResolvedValue([]),
+    groupsWithPendingVisa: vi.fn().mockResolvedValue([]),
   },
 }));
 
@@ -47,7 +52,9 @@ describe('notifications.service (UC-Q07)', () => {
   });
 
   it('flags a draft quotation with rule drift surfaced by the pricing service', async () => {
-    vi.mocked(repo.draftQuotations).mockResolvedValueOnce([{ id: 2, quotationNumber: 'BG-2', versionNumber: 1 }]);
+    vi.mocked(repo.draftQuotations).mockResolvedValueOnce([
+      { id: 2, quotationNumber: 'BG-2', versionNumber: 1 },
+    ]);
     vi.mocked(fakePricing.get).mockResolvedValueOnce({ drift: [{ itemId: 5 }] } as never);
     const { s } = setup();
     await s.list(7, { page: 1, pageSize: 20 });
@@ -60,14 +67,16 @@ describe('notifications.service (UC-Q07)', () => {
   });
 
   it('does not flag a draft quotation with no drift', async () => {
-    vi.mocked(repo.draftQuotations).mockResolvedValueOnce([{ id: 3, quotationNumber: 'BG-3', versionNumber: 1 }]);
+    vi.mocked(repo.draftQuotations).mockResolvedValueOnce([
+      { id: 3, quotationNumber: 'BG-3', versionNumber: 1 },
+    ]);
     vi.mocked(fakePricing.get).mockResolvedValueOnce({ drift: [] } as never);
     const { s } = setup();
     await s.list(7, { page: 1, pageSize: 20 });
     expect(repo.insertScanned).toHaveBeenCalledWith(fakeDb, []);
   });
 
-  it('is 404 when marking read a notification that is not the caller\'s own', async () => {
+  it("is 404 when marking read a notification that is not the caller's own", async () => {
     vi.mocked(repo.find).mockResolvedValueOnce({ id: 9, recipientId: 99, readAt: null });
     const { s } = setup();
     await expect(s.markRead(7, 7, 9)).rejects.toBeInstanceOf(NotFoundError);
@@ -79,5 +88,51 @@ describe('notifications.service (UC-Q07)', () => {
     const { s } = setup();
     await s.markRead(7, 7, 9);
     expect(repo.markRead).toHaveBeenCalledWith(expect.anything(), 9);
+  });
+
+  it('UC-D08: reminds the Sale when an ended tour still has no feedback', async () => {
+    vi.mocked(repo.endedWithoutFeedback).mockResolvedValueOnce([
+      {
+        groupId: 3,
+        groupName: 'Đoàn A',
+        id: 5,
+        quotationNumber: 'BG-5',
+        versionNumber: 2,
+        endDate: '2026-11-20',
+      },
+    ]);
+    const { s } = setup();
+    await s.list(7, { page: 1, pageSize: 20 });
+    expect(repo.insertScanned).toHaveBeenCalledWith(
+      fakeDb,
+      expect.arrayContaining([
+        expect.objectContaining({
+          recipientId: 7,
+          kind: 'feedback_missing',
+          link: '/customer-groups?group=3&tab=feedback',
+          dedupeKey: 'feedback_missing:5:2026-11-20',
+        }),
+      ]),
+    );
+  });
+
+  it('UC-D08: reminds visa staff about a group departing soon with guests still pending visa', async () => {
+    vi.mocked(repo.groupsWithPendingVisa).mockResolvedValueOnce([
+      { groupId: 3, groupName: 'Đoàn Seoul', startDate: '2026-11-28', requestId: 9, pending: '2' },
+    ]);
+    const { s } = setup();
+    await s.list(8, { page: 1, pageSize: 20 });
+    expect(repo.insertScanned).toHaveBeenCalledWith(
+      fakeDb,
+      expect.arrayContaining([
+        expect.objectContaining({
+          recipientId: 8,
+          kind: 'group_visa_pending',
+          title: 'Đoàn Seoul (đi 2026-11-28): còn 2 khách chưa xong visa',
+          link: '/visa-transport?group=3&request=9',
+          dedupeKey: 'group_visa_pending:3:2026-11-28',
+        }),
+      ]),
+    );
   });
 });

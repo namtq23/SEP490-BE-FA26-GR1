@@ -37,6 +37,7 @@ export const toAdjustmentRow = (
 const itemPatch = (r: ItemResult) => ({
   supplierFocQuantity: r.supplierFocQuantity,
   costQuantity: r.costQuantity,
+  saleQuantity: r.saleQuantity,
   costUnitPrice: r.costUnitPrice,
   markupPercent: r.markupPercent,
   unitPrice: r.unitPrice,

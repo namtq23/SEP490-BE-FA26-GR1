@@ -12,6 +12,7 @@ export const VehicleRouteSchema = z
     destination: z.string(),
     distanceKm: z.number().nullable(),
     standardHours: z.number().nullable(),
+    isActive: z.boolean().optional(),
   })
   .openapi('VehicleRoute');
 

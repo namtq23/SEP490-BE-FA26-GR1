@@ -10,7 +10,7 @@ const complete = {
   sex: 'M',
   birthPlace: 'Beijing',
   passportType: 'Ordinary',
-  passportNumber: 'DEMO-P001',
+  passportNumber: 'DEMOP001',
   passportIssuedOn: '2022-01-01',
   passportExpiresOn: '2032-01-01',
   passportIssuingAuthority: 'Demo authority',
@@ -32,12 +32,30 @@ const complete = {
 };
 afterEach(() => vi.restoreAllMocks());
 describe('Evisa preparation profile', () => {
+  it('preserves optional tour needs and defaults old profiles without requiring tour fields for visa readiness', () => {
+    const p = EvisaProfile.parse({
+      ...complete,
+      foodAllergies: 'Đậu phộng',
+      mealPreference: 'Ăn chay',
+      roomPreference: 'Twin',
+      arrivalFlight: 'DEMO123',
+      mobilityNeeds: 'Hỗ trợ cầu thang',
+    });
+    expect(p).toMatchObject({
+      foodAllergies: 'Đậu phộng',
+      mealPreference: 'Ăn chay',
+      roomPreference: 'Twin',
+      arrivalFlight: 'DEMO123',
+    });
+    expect(EvisaProfile.parse({}).tourNotes).toBe('');
+    expect(evisaMissingFields({ fullName: 'LI WEI', nationality: 'CN', profile: complete })).toEqual([]);
+  });
   it('allows incomplete saved records and reports missing preparation fields', () => {
     expect(EvisaProfile.parse({})).toMatchObject({ portraitDocumentId: null, registrationEmail: '' });
-    expect(evisaMissingFields({ fullName: 'LI WEI', nationality: 'CHN', profile: {} })).toContain(
+    expect(evisaMissingFields({ fullName: 'LI WEI', nationality: 'CN', profile: {} })).toContain(
       'Ảnh chân dung',
     );
-    expect(evisaMissingFields({ fullName: 'LI WEI', nationality: 'CHN', profile: complete })).toEqual([]);
+    expect(evisaMissingFields({ fullName: 'LI WEI', nationality: 'CN', profile: complete })).toEqual([]);
   });
   it('rejects inconsistent dates, invalid email and the same photo for both slots', () => {
     for (const change of [

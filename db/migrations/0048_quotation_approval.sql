@@ -81,11 +81,12 @@ BEGIN
  IF TG_OP = 'DELETE' THEN RETURN OLD; ELSE RETURN NEW; END IF;
 END $$;
 
--- Header: như baseline + trạng thái duyệt. Bước "gửi" (quotation-send.ts) đặt
+-- Header: như bản hiện hành (0039: xem xét, lý do trạng thái, khoá theo đoàn) + trạng thái duyệt. Bước "gửi" (quotation-send.ts) đặt
 -- bbk_travel.sending = 'on' trong transaction: chốt phụ thu/bảng giá bậc lúc gửi không phải là sửa.
 CREATE OR REPLACE FUNCTION bbk_travel.guard_quotation() RETURNS TRIGGER LANGUAGE plpgsql AS $$
 DECLARE retained BOOLEAN;
- lifecycle TEXT[] := ARRAY['status','sent_at','export_snapshot','confirmed_at','cancelled_at','cancel_reason','archived_at'];
+ lifecycle TEXT[] := ARRAY['status','sent_at','export_snapshot','confirmed_at','cancelled_at','cancel_reason',
+   'archived_at','status_reason'];
  edited BOOLEAN;
 BEGIN
  IF TG_OP = 'INSERT' THEN
@@ -106,13 +107,23 @@ BEGIN
   IF NEW.approval_status IS DISTINCT FROM OLD.approval_status THEN
    RAISE EXCEPTION 'Báo giá đã gửi: không đổi trạng thái duyệt'; END IF;
   IF NEW.status IS DISTINCT FROM OLD.status AND NOT (
-     (OLD.status = 'SENT' AND NEW.status IN ('CONFIRMED','CANCELLED','ARCHIVED'))
-     OR (OLD.status IN ('CONFIRMED','CANCELLED') AND NEW.status = 'ARCHIVED')) THEN
+     (OLD.status = 'SENT' AND NEW.status IN ('UNDER_REVIEW','CONFIRMED','CANCELLED','ARCHIVED'))
+     OR (OLD.status = 'UNDER_REVIEW' AND NEW.status IN ('CONFIRMED','CANCELLED','ARCHIVED'))
+     OR (OLD.status = 'CANCELLED' AND NEW.status = 'ARCHIVED')
+     -- Bản đã xác nhận mà không còn gắn đoàn (đã thay bằng bản khác) thì vẫn huỷ được.
+     OR (OLD.status = 'CONFIRMED' AND NEW.status = 'CANCELLED' AND NOT EXISTS (
+          SELECT 1 FROM bbk_travel.travel_group g WHERE g.quotation_id = OLD.id))
+     OR (OLD.status = 'CONFIRMED' AND NEW.status = 'ARCHIVED' AND NOT EXISTS (
+          SELECT 1 FROM bbk_travel.travel_group g
+          WHERE g.quotation_id = OLD.id AND g.status NOT IN ('DONE','CANCELLED')))) THEN
+   IF OLD.status = 'CONFIRMED' AND NEW.status = 'CANCELLED' THEN
+    RAISE EXCEPTION 'Báo giá đã xác nhận và đang gắn đoàn không huỷ được: huỷ đoàn của báo giá này'; END IF;
+   IF OLD.status = 'CONFIRMED' AND NEW.status = 'ARCHIVED' THEN
+    RAISE EXCEPTION 'Báo giá đang gắn đoàn chưa hoàn tất: chỉ lưu trữ khi đoàn đã Hoàn tất hoặc Huỷ'; END IF;
    RAISE EXCEPTION 'Chuyển trạng thái không hợp lệ: % → %', OLD.status, NEW.status; END IF;
- ELSIF NEW.status IN ('CONFIRMED','CANCELLED','ARCHIVED') THEN
-  RAISE EXCEPTION 'Báo giá chưa gửi: dùng send_quotation trước khi xác nhận/huỷ/lưu trữ';
+ ELSIF NEW.status IN ('UNDER_REVIEW','CONFIRMED','CANCELLED','ARCHIVED') THEN
+  RAISE EXCEPTION 'Báo giá chưa gửi: dùng send_quotation trước khi xem xét/xác nhận/huỷ/lưu trữ';
  END IF;
-
  -- Duyệt: sửa nội dung bản chưa gửi (kể cả xoá mềm).
  IF OLD.sent_at IS NULL AND COALESCE(current_setting('bbk_travel.sending', true), '') <> 'on' THEN
   edited := (to_jsonb(NEW) - lifecycle - 'approval_status') IS DISTINCT FROM (to_jsonb(OLD) - lifecycle - 'approval_status');
@@ -130,7 +141,6 @@ BEGIN
   RAISE EXCEPTION 'Chỉ xoá mềm được bản nháp chưa gửi, chưa có dự toán'; END IF;
  IF NEW.tour_id IS DISTINCT FROM OLD.tour_id AND EXISTS (SELECT 1 FROM bbk_travel.quotation_item WHERE quotation_id = OLD.id) THEN
   RAISE EXCEPTION 'Không đổi tour khi báo giá đã có dòng'; END IF;
- -- Đổi số khách trả tiền → tự tính lại giá/khách.
  IF NEW.paying_guest_count IS DISTINCT FROM OLD.paying_guest_count THEN
   NEW.price_per_person := ROUND(NEW.total_amount / NEW.paying_guest_count, 2); END IF;
  IF NEW.status = 'SENT' AND OLD.sent_at IS NULL THEN
@@ -143,7 +153,8 @@ END $$;
 -- Down Migration
 CREATE OR REPLACE FUNCTION bbk_travel.guard_quotation() RETURNS TRIGGER LANGUAGE plpgsql AS $$
 DECLARE retained BOOLEAN;
- lifecycle TEXT[] := ARRAY['status','sent_at','export_snapshot','confirmed_at','cancelled_at','cancel_reason','archived_at'];
+ lifecycle TEXT[] := ARRAY['status','sent_at','export_snapshot','confirmed_at','cancelled_at','cancel_reason',
+   'archived_at','status_reason'];
 BEGIN
  IF TG_OP = 'INSERT' THEN
   IF NEW.valid_until < NEW.created_at::date THEN
@@ -160,11 +171,22 @@ BEGIN
   IF NEW.sent_at IS DISTINCT FROM OLD.sent_at OR NEW.export_snapshot IS DISTINCT FROM OLD.export_snapshot THEN
    RAISE EXCEPTION 'Thời điểm gửi và bản gửi khách không được sửa'; END IF;
   IF NEW.status IS DISTINCT FROM OLD.status AND NOT (
-     (OLD.status = 'SENT' AND NEW.status IN ('CONFIRMED','CANCELLED','ARCHIVED'))
-     OR (OLD.status IN ('CONFIRMED','CANCELLED') AND NEW.status = 'ARCHIVED')) THEN
+     (OLD.status = 'SENT' AND NEW.status IN ('UNDER_REVIEW','CONFIRMED','CANCELLED','ARCHIVED'))
+     OR (OLD.status = 'UNDER_REVIEW' AND NEW.status IN ('CONFIRMED','CANCELLED','ARCHIVED'))
+     OR (OLD.status = 'CANCELLED' AND NEW.status = 'ARCHIVED')
+     -- Bản đã xác nhận mà không còn gắn đoàn (đã thay bằng bản khác) thì vẫn huỷ được.
+     OR (OLD.status = 'CONFIRMED' AND NEW.status = 'CANCELLED' AND NOT EXISTS (
+          SELECT 1 FROM bbk_travel.travel_group g WHERE g.quotation_id = OLD.id))
+     OR (OLD.status = 'CONFIRMED' AND NEW.status = 'ARCHIVED' AND NOT EXISTS (
+          SELECT 1 FROM bbk_travel.travel_group g
+          WHERE g.quotation_id = OLD.id AND g.status NOT IN ('DONE','CANCELLED')))) THEN
+   IF OLD.status = 'CONFIRMED' AND NEW.status = 'CANCELLED' THEN
+    RAISE EXCEPTION 'Báo giá đã xác nhận và đang gắn đoàn không huỷ được: huỷ đoàn của báo giá này'; END IF;
+   IF OLD.status = 'CONFIRMED' AND NEW.status = 'ARCHIVED' THEN
+    RAISE EXCEPTION 'Báo giá đang gắn đoàn chưa hoàn tất: chỉ lưu trữ khi đoàn đã Hoàn tất hoặc Huỷ'; END IF;
    RAISE EXCEPTION 'Chuyển trạng thái không hợp lệ: % → %', OLD.status, NEW.status; END IF;
- ELSIF NEW.status IN ('CONFIRMED','CANCELLED','ARCHIVED') THEN
-  RAISE EXCEPTION 'Báo giá chưa gửi: dùng send_quotation trước khi xác nhận/huỷ/lưu trữ';
+ ELSIF NEW.status IN ('UNDER_REVIEW','CONFIRMED','CANCELLED','ARCHIVED') THEN
+  RAISE EXCEPTION 'Báo giá chưa gửi: dùng send_quotation trước khi xem xét/xác nhận/huỷ/lưu trữ';
  END IF;
  IF NEW.deleted_at IS NOT NULL AND (OLD.status NOT IN ('DRAFT','READY') OR retained) THEN
   RAISE EXCEPTION 'Chỉ xoá mềm được bản nháp chưa gửi, chưa có dự toán'; END IF;

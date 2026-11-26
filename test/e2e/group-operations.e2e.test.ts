@@ -96,6 +96,52 @@ describe('Group operations persisted workflow', () => {
     await addLine('Ăn trưa', 'DINING', 1);
     await sale.post(`/quotations/${transportQuote.id}/send`, {}).expect(200);
     transportQuote = (await sale.post(`/quotations/${transportQuote.id}/confirm`, {}).expect(200)).body;
+    /** Đoàn chỉ sinh ra khi khách xác nhận báo giá (migration 0037): tìm đoàn theo báo giá. */
+    const groupOf = async (quotationId: number) =>
+      (await sale.get('/group-operations').expect(200)).body.find(
+        (g: { quotationId: number }) => g.quotationId === quotationId,
+      );
+    const confirmedQuote = async (quotationNumber: string) => {
+      const ownTour = await sale
+        .post('/tours', { name: '[MẪU TEST] ' + quotationNumber, durationDays: 2, dayTitles: ['N1', 'N2'] })
+        .expect(201);
+      const q = (
+        await sale
+          .post('/quotations', {
+            quotationNumber,
+            tourId: ownTour.body.id,
+            partnerAgentId: p.body.id,
+            marketSegmentId: transportSegment.id,
+            startDate: '2026-12-10',
+            endDate: '2026-12-11',
+            payingGuestCount: 1,
+            currencyCode: 'USD',
+            exchangeRateBaseCurrency: 'VND',
+            exchangeRate: 26000,
+            markupPercent: 20,
+            validUntil: '2026-12-01',
+          })
+          .expect(201)
+      ).body;
+      await sale
+        .post(`/quotations/${q.id}/items`, {
+          name: '[MẪU TEST] Ăn trưa',
+          dayNumber: 1,
+          serviceCategory: 'DINING',
+          priceSource: 'ESTIMATE',
+          quantity: 1,
+          unit: 'MEAL',
+          sourceUnitPrice: 100,
+          sourceCurrencyCode: 'USD',
+          conversionRate: 1,
+          baseCostUnitPrice: 100,
+          unitPrice: 120,
+        })
+        .expect(201);
+      await sale.post(`/quotations/${q.id}/send`, {}).expect(200);
+      await sale.post(`/quotations/${q.id}/confirm`, {}).expect(200);
+      return q;
+    };
     const rate = await nv
       .post('/group-operations/visa-rates', {
         name: '[MẪU TEST] Visa',
@@ -128,24 +174,19 @@ describe('Group operations persisted workflow', () => {
         validFrom: '2026-01-01',
       })
       .expect(403);
-    let group = (
-      await sale
-        .post('/group-operations', {
-          name: 'Kiểm thử',
-          tourId: tour.body.id,
-          quotationId: transportQuote.id,
-          partnerAgentId: p.body.id,
-          startDate: '2026-12-10',
-          endDate: '2026-12-11',
-          isDemo: true,
-        })
-        .expect(200)
-    ).body;
-    expect(group.name).toContain('[MẪU DEMO]');
-    const gid = group.id;
+    const autoGroup = await groupOf(transportQuote.id);
+    expect(autoGroup).toMatchObject({
+      status: 'PREPARING',
+      sellerId: expect.any(Number),
+      guestCount: 0,
+      hasFeedback: false,
+    });
+    const gid = autoGroup.id;
+    let group = (await sale.get(`/group-operations/${gid}`).expect(200)).body;
+    expect(group.statusHistory[0]).toMatchObject({ fromStatus: null, toStatus: 'PREPARING' });
 
     await sale
-      .post(`/group-operations/${gid}/guests`, { fullName: 'Seller không nhập hồ sơ', nationality: 'TW' })
+      .post(`/group-operations/${gid}/guests`, { fullName: 'SELLER KHONG NHAP HO SO', nationality: 'TW' })
       .expect(403);
     const fileBody = {
       name: 'partner.txt',
@@ -171,7 +212,8 @@ describe('Group operations persisted workflow', () => {
     };
     group = (
       await sale
-        .post(`/group-operations/${gid}/requests`, { kind: 'VISA', assignedTo: staffId, details })
+        // Không chọn người: phiếu mở cho cả bộ phận Xe–Visa.
+        .post(`/group-operations/${gid}/requests`, { kind: 'VISA', details })
         .expect(200)
     ).body;
     const visaId = group.requests[0].id;
@@ -188,7 +230,7 @@ describe('Group operations persisted workflow', () => {
     await xe.get(`/group-operations/${gid}`).expect(403);
     await sale.get('/visa-transport/requests').expect(403);
     await outside.get('/visa-transport/requests').expect(403);
-    await nv.post('/customer-groups', { name: 'Không phải seller', quotationId: 1 }).expect(403);
+    await nv.post(`/group-operations/${gid}/status`, { to: 'RUNNING' }).expect(403);
     expect(
       (await xe.get('/visa-transport/requests').expect(200)).body.some(
         (r: { groupId: number }) => r.groupId === gid,
@@ -207,9 +249,25 @@ describe('Group operations persisted workflow', () => {
       if (expected === 200) group = (await sale.get(`/group-operations/${gid}`).expect(200)).body;
       return res;
     };
+    expect(group.requests[0].assignedTo).toBeNull();
     await act(seller, { action: 'STATUS', status: 'SUBMITTED' });
+    // Phiếu mở đã gửi: mọi nhân viên Xe–Visa thấy trong hàng đợi và xem được đoàn, người ngoài thì không.
+    for (const token of [transport, staff])
+      expect(
+        (await api(token).get('/visa-transport/requests').expect(200)).body.some(
+          (r: { id: number; assignedTo: number | null }) => r.id === visaId && r.assignedTo === null,
+        ),
+      ).toBe(true);
+    await xe.get(`/group-operations/${gid}`).expect(200);
+    await outside.get(`/group-operations/${gid}`).expect(403);
+    // Chưa nhận việc thì chưa được thao tác khác ngoài trao đổi.
+    await act(transport, { action: 'STATUS', status: 'NEEDS_INFO' }, 403);
     await act(seller, { action: 'STATUS', status: 'ACCEPTED' }, 403);
     await act(staff, { action: 'STATUS', status: 'ACCEPTED' });
+    expect(group.requests.find((r: { id: number }) => r.id === visaId).assignedTo).toBe(staffId);
+    // Người nhận sau báo đã có người nhận; phiếu không còn hiện với họ.
+    await act(transport, { action: 'STATUS', status: 'ACCEPTED' }, 409);
+    await xe.get(`/group-operations/${gid}`).expect(403);
     await xe.get(`/group-operations/${gid}/documents`).expect(403);
     const downloaded = await nv.get(`/group-operations/${gid}/documents/${uploaded.body.id}`).expect(200);
     expect(downloaded.body.contentBase64).toBe(fileBody.contentBase64);
@@ -217,7 +275,7 @@ describe('Group operations persisted workflow', () => {
     group = (
       await nv
         .post(`/group-operations/${gid}/guests`, {
-          fullName: 'KHÁCH GIẢ A',
+          fullName: 'KHACH GIA A',
           nationality: 'TW',
           needsVisa: true,
           documentNote: 'Chỉ dữ liệu giả',
@@ -239,7 +297,7 @@ describe('Group operations persisted workflow', () => {
       photoIds.push(photo.body.id);
     }
     const edit = {
-      fullName: 'KHÁCH GIẢ A đã sửa',
+      fullName: 'KHACH GIA A DA SUA',
       nationality: 'CN',
       needsVisa: true,
       documentNote: 'Ghi chú giả đã sửa',
@@ -248,7 +306,7 @@ describe('Group operations persisted workflow', () => {
         dateOfBirth: '1990-01-01',
         sex: 'F',
         birthPlace: 'Fixture city',
-        passportNumber: `FIXTURE-${suffix}`,
+        passportNumber: `P${suffix.slice(-10)}`,
         passportType: 'Ordinary',
         passportIssuedOn: '2025-01-01',
         passportExpiresOn: '2035-01-01',
@@ -278,18 +336,7 @@ describe('Group operations persisted workflow', () => {
       documentNote: edit.documentNote,
       profile: edit.profile,
     });
-    const separateGroup = (
-      await sale
-        .post('/group-operations', {
-          name: '[MẪU TEST] Tài liệu đoàn khác',
-          tourId: tour.body.id,
-          partnerAgentId: p.body.id,
-          startDate: '2026-12-10',
-          endDate: '2026-12-11',
-          isDemo: true,
-        })
-        .expect(200)
-    ).body;
+    const separateGroup = await groupOf((await confirmedQuote('GOP2_' + suffix)).id);
     const separatePhoto = (
       await sale
         .post(`/group-operations/${separateGroup.id}/documents`, {
@@ -321,7 +368,7 @@ describe('Group operations persisted workflow', () => {
     group = (
       await nv
         .post(`/group-operations/${gid}/guests`, {
-          fullName: 'Khách nhập nhầm',
+          fullName: 'KHACH NHAP NHAM',
           nationality: 'TW',
           needsVisa: false,
         })
@@ -337,7 +384,41 @@ describe('Group operations persisted workflow', () => {
     const rev = group.requests.find((r: { id: number }) => r.id === visaId).revision;
     const importBody = {
       revision: rev,
-      guests: [{ fullName: 'Import giả', nationality: 'TW', profile: { passportNumber: 'DEMO-IMPORT-01' } }],
+      guests: [
+        {
+          fullName: 'IMPORT GIA',
+          nationality: 'TW',
+          profile: {
+            passportNumber: 'DEMOIMPORT01',
+            surname: 'LI',
+            givenNames: 'WEI',
+            registrationEmail: 'demo@example.invalid',
+            preferredLanguage: 'Tiếng Trung',
+            arrivalFlight: 'DEMO-VN123',
+            arrivalTime: '2026-12-10 09:00',
+            roomPreference: 'Twin',
+            roomingWith: 'DEMO guest',
+            mealPreference: 'Ăn chay',
+            foodAllergies: 'Đậu phộng',
+            mobilityNeeds: 'Hỗ trợ cầu thang',
+            careNotes: 'Thông tin do khách cung cấp',
+            emergencyPhone: '+86000000000',
+            tourNotes: 'DEMO tour',
+          },
+          images: {
+            passport: {
+              name: 'passport.jpg',
+              contentBase64: Buffer.concat([Buffer.from([255, 216, 255]), Buffer.alloc(800000)]).toString(
+                'base64',
+              ),
+            },
+            portrait: {
+              name: 'portrait.jpg',
+              contentBase64: Buffer.from([255, 216, 255, 224, 255, 219]).toString('base64'),
+            },
+          },
+        },
+      ],
     };
     await sale.post(`/group-operations/${gid}/guests/import`, importBody).expect(403);
     await xe.post(`/group-operations/${gid}/guests/import`, importBody).expect(403);
@@ -348,7 +429,33 @@ describe('Group operations persisted workflow', () => {
       })
       .expect(422);
     expect((await nv.get(`/group-operations/${gid}`).expect(200)).body.guests).toHaveLength(1);
+    const beforeDocs = (await nv.get(`/group-operations/${gid}/documents`).expect(200)).body.length;
+    await nv
+      .post(`/group-operations/${gid}/guests/import`, {
+        ...importBody,
+        guests: [
+          ...importBody.guests,
+          {
+            fullName: 'ROLLBACK IMAGE',
+            nationality: 'TW',
+            profile: { portraitDocumentId: separatePhoto.id },
+          },
+        ],
+      })
+      .expect(422);
+    expect((await nv.get(`/group-operations/${gid}/documents`).expect(200)).body).toHaveLength(beforeDocs);
+    expect((await nv.get(`/group-operations/${gid}`).expect(200)).body.guests).toHaveLength(1);
     await nv.post(`/group-operations/${gid}/guests/import`, importBody).expect(200);
+    const imported = (await nv.get(`/group-operations/${gid}`).expect(200)).body.guests.find(
+      (g: { fullName: string }) => g.fullName === 'IMPORT GIA',
+    );
+    expect(imported.profile.passportDocumentId).toBeGreaterThan(0);
+    expect(imported.profile).toMatchObject(importBody.guests[0]!.profile);
+    expect(imported.profile.portraitDocumentId).not.toBe(imported.profile.passportDocumentId);
+    expect(
+      (await nv.get(`/group-operations/${gid}/documents/${imported.profile.passportDocumentId}`).expect(200))
+        .body.contentBase64,
+    ).toBe(importBody.guests[0]!.images.passport.contentBase64);
     await nv.post(`/group-operations/${gid}/guests/import`, importBody).expect(409);
     group = (await sale.get(`/group-operations/${gid}`).expect(200)).body;
     await act(seller, { action: 'CONFIRM' }, 422);
@@ -439,66 +546,79 @@ describe('Group operations persisted workflow', () => {
         (r: { id: number }) => r.id === visaId,
       ).details.totalAmount,
     ).toBe(30);
-    const catalog = (await sale.get('/catalog/market-segments').expect(200)).body;
-    const segment = (catalog.data ?? catalog)[0];
-    const secondTour = await sale
-      .post('/tours', {
-        name: '[MẪU TEST] Chương trình kiểm tra tạo đoàn',
-        durationDays: 2,
-        dayTitles: ['Ngày 1', 'Ngày 2'],
-      })
-      .expect(201);
-    const quote = (
-      await sale
-        .post('/quotations', {
-          quotationNumber: 'GOP_' + suffix,
-          tourId: secondTour.body.id,
-          partnerAgentId: p.body.id,
-          marketSegmentId: segment.id,
-          startDate: '2026-12-10',
-          endDate: '2026-12-11',
-          payingGuestCount: 1,
-          currencyCode: 'USD',
-          exchangeRateBaseCurrency: 'VND',
-          exchangeRate: 26000,
-          markupPercent: 20,
-          validUntil: '2026-12-01',
-        })
-        .expect(201)
-    ).body;
-    await sale
-      .post('/customer-groups', { name: 'Chưa chốt', quotationId: quote.id, isDemo: true })
-      .expect(422);
-    await sale
-      .post(`/quotations/${quote.id}/items`, {
-        name: '[MẪU TEST] Gói tour không visa',
-        dayNumber: 1,
-        serviceCategory: 'DINING',
-        priceSource: 'ESTIMATE',
-        quantity: 1,
-        unit: 'MEAL',
-        sourceUnitPrice: 100,
-        sourceCurrencyCode: 'USD',
-        conversionRate: 1,
-        baseCostUnitPrice: 100,
-        unitPrice: 120,
-      })
-      .expect(201);
-    await sale.post(`/quotations/${quote.id}/send`, {}).expect(200);
-    await sale.post(`/quotations/${quote.id}/confirm`, {}).expect(200);
-    const linked = await sale
-      .post('/customer-groups', { name: 'Đoàn gắn báo giá', quotationId: quote.id, isDemo: true })
-      .expect(200);
-    expect(linked.body).toMatchObject({
+    const quote = await confirmedQuote('GOP_' + suffix);
+    const lifecycle = await groupOf(quote.id);
+    expect(lifecycle).toMatchObject({
       quotationId: quote.id,
       partnerAgentId: p.body.id,
       startDate: '2026-12-10',
       endDate: '2026-12-11',
+      status: 'PREPARING',
+      quotationNumber: 'GOP_' + suffix,
     });
-    expect(linked.body.quotationNumber).toBe('GOP_' + suffix);
+    const lid = lifecycle.id;
+    const quoteList = (await sale.get(`/quotations?search=GOP_${suffix}`).expect(200)).body.data;
+    expect(quoteList[0]).toMatchObject({ groupId: lid, groupStatus: 'PREPARING' });
+
+    // Báo giá đã xác nhận + gắn đoàn: không huỷ ở báo giá (huỷ ở đoàn).
+    expect(
+      (await sale.post(`/quotations/${quote.id}/cancel`, { reason: 'Thử huỷ' }).expect(422)).body.message,
+    ).toMatch(/huỷ đoàn/);
+    // Đoàn còn Chuẩn bị: vẫn lập phiên bản mới; khách xác nhận v2 thì đoàn chuyển sang gắn v2.
+    const v2 = (await sale.post(`/quotations/${quote.id}/versions`, {}).expect(201)).body;
+    await sale.post(`/quotations/${v2.id}/send`, {}).expect(200);
+    await sale.post(`/quotations/${v2.id}/confirm`, {}).expect(200);
+    expect(await groupOf(v2.id)).toMatchObject({ id: lifecycle.id, status: 'PREPARING' });
+    expect(await groupOf(quote.id)).toBeUndefined();
+    // Chọn lại v1 làm bản áp dụng → đoàn quay về v1; v2 không còn gắn đoàn nên được huỷ.
+    await sale.post(`/quotations/${quote.id}/apply`, {}).expect(200);
+    expect(await groupOf(quote.id)).toMatchObject({ id: lifecycle.id });
+    await sale.post(`/quotations/${v2.id}/cancel`, { reason: 'Dùng lại v1' }).expect(200);
+    const history = (await sale.get(`/group-operations/${lifecycle.id}`).expect(200)).body.statusHistory;
+    expect(history.map((h: { reason: string }) => h.reason)).toEqual(
+      expect.arrayContaining(['Đổi sang phiên bản áp dụng v2', 'Đổi sang phiên bản áp dụng v1']),
+    );
+
     const otherSeller = api(await login(ctx.app, 'SALE-02'));
-    await otherSeller
-      .post('/customer-groups', { name: 'Không phải chủ báo giá', quotationId: quote.id })
+    await otherSeller.get(`/group-operations/${lid}`).expect(403);
+    await otherSeller.post(`/group-operations/${lid}/status`, { to: 'RUNNING' }).expect(403);
+
+    const move = (body: object, code = 200) =>
+      sale.post(`/group-operations/${lid}/status`, body).expect(code);
+    await move({ to: 'AWAITING_FEEDBACK' }, 422); // không nhảy bước
+    expect((await move({ to: 'RUNNING' })).body.status).toBe('RUNNING');
+    // Đoàn đã chạy → báo giá bị khoá: không lập phiên bản mới.
+    await sale.post(`/quotations/${quote.id}/versions`, {}).expect(422);
+    expect((await move({ to: 'AWAITING_FEEDBACK' })).body.status).toBe('AWAITING_FEEDBACK');
+    await move({ to: 'DONE' }, 422); // chưa có feedback → phải ghi lý do
+    const done = (await move({ to: 'DONE', reason: 'Khách không gửi phản hồi' })).body;
+    expect(done).toMatchObject({ status: 'DONE', hasFeedback: false });
+    expect(done.completedAt).toBeTruthy();
+    expect(done.statusHistory[0]).toMatchObject({
+      fromStatus: 'AWAITING_FEEDBACK',
+      toStatus: 'DONE',
+      reason: 'Khách không gửi phản hồi',
+    });
+    await move({ to: 'CANCELLED', reason: 'Huỷ sau hoàn tất' }, 422);
+    await move({ to: 'AWAITING_FEEDBACK' }, 422); // mở lại phải có lý do
+    expect((await move({ to: 'AWAITING_FEEDBACK', reason: 'Khách gửi phản hồi muộn' })).body.status).toBe(
+      'AWAITING_FEEDBACK',
+    );
+    await move({ to: 'CANCELLED' }, 422); // huỷ phải có lý do
+    const cancelled = (await move({ to: 'CANCELLED', reason: 'Đối tác huỷ đoàn' })).body;
+    expect(cancelled).toMatchObject({ status: 'CANCELLED', cancelReason: 'Đối tác huỷ đoàn' });
+    // Đoàn đã huỷ chỉ còn xem; báo giá vẫn giữ Đã xác nhận làm hồ sơ và được lập phiên bản mới.
+    await sale
+      .post(`/group-operations/${lid}/requests`, {
+        kind: 'VISA',
+        assignedTo: staffList[0].id,
+        details: { title: 'Sau huỷ', deadline: '2026-12-01' },
+      })
       .expect(422);
+    expect((await sale.get(`/quotations/${quote.id}`).expect(200)).body).toMatchObject({
+      status: 'CONFIRMED',
+      groupStatus: 'CANCELLED',
+    });
+    await sale.post(`/quotations/${quote.id}/versions`, {}).expect(201);
   });
 });

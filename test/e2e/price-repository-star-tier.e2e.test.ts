@@ -17,27 +17,27 @@ describe('Kho giá: lọc theo hạng sao KS', () => {
 
   beforeAll(async () => {
     ctx = createE2EContext();
-    token = await login(ctx.app, 'SALE-01');
+    token = await login(ctx.app, 'NV-LT');
     const countries = await call('get', '/catalog/countries').query({ search: 'VN' }).expect(200);
     const countryId = countries.body.data.find((row: { code: string }) => row.code === 'VN').id;
     const tiers = await call('get', '/catalog/star-tiers').expect(200);
-    tier4Id = tiers.body.data.find(
+    tier4Id = tiers.body.find(
       (t: { stars: number; equivalentTier: string }) => t.stars === 4 && t.equivalentTier === 'STANDARD',
     ).id;
-    tier5Id = tiers.body.data.find(
-      (t: { stars: number; equivalentTier: string }) => t.stars === 5 && t.equivalentTier === 'STANDARD',
+    tier5Id = tiers.body.find(
+      (t: { stars: number; equivalentTier: string }) => t.stars === 5 && t.equivalentTier === 'INTERNATIONAL',
     ).id;
 
-    for (const [suffix, starRating] of [
-      ['4S', 4],
-      ['5S', 5],
+    for (const [suffix, starRating, equivalentTier] of [
+      ['4S', 4, 'STANDARD'],
+      ['5S', 5, 'INTERNATIONAL'],
     ] as const) {
       const supplier = await call('post', '/suppliers')
         .send({ code: prefix + '-' + suffix, name: prefix + ' ' + suffix, serviceCategory: 'ACCOMMODATION', countryId })
         .expect(201);
       supplierIds.push(supplier.body.id);
       const hotel = await call('post', '/suppliers/' + supplier.body.id + '/hotels')
-        .send({ name: prefix + ' ' + suffix, starRating, equivalentTier: 'STANDARD' })
+        .send({ name: prefix + ' ' + suffix, starRating, equivalentTier })
         .expect(201);
       const room = await call('post', '/hotels/' + hotel.body.id + '/room-types')
         .send({ name: 'Deluxe', maxOccupancy: 2 })

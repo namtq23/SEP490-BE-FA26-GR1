@@ -1,0 +1,178 @@
+import { sql, type Kysely } from 'kysely';
+import type { DB } from '../../db/database.js';
+import type { TxRunner } from '../../db/transaction.js';
+import { AppError, isPgError, mapPgError } from '../../shared/errors/index.js';
+import { toursRepository as tours } from './tours.repository.js';
+import { tourQuotationRepository as quoteRepo } from './tour-quotation.repository.js';
+import {
+  tourPriceEstimateRepository,
+  type TourPriceEstimateRepository,
+} from './tour-price-estimate.repository.js';
+import { addTourDays, createTourQuotationService } from './tour-quotation.service.js';
+import { suggestServiceQuantity } from './tour-quotation-suggestion.js';
+import type { QuoteFromTour } from './tour-quotation.schemas.js';
+import { isVisa } from './visa-policy.js';
+
+/** FOC đoàn khi ước tính: 1 khách miễn phí cho mỗi 15 khách trả tiền (spec BE-AIR §6.3). */
+export const FOC_EVERY = 15;
+export const focFor = (paying: number) => Math.floor(paying / FOC_EVERY);
+
+/** Đơn vị mặc định khi tour mẫu để trống — giống FE (UNIT_OPTIONS, phần tử đầu theo loại). */
+const DEFAULT_UNIT: Record<string, string> = {
+  ACCOMMODATION: 'ROOM',
+  DINING: 'PAX',
+  ATTRACTION: 'PAX',
+  TRANSPORT: 'TRIP',
+  VISA: 'PAX',
+};
+
+export interface TourEstimateInput {
+  tourId: number;
+  partnerAgentId: number;
+  marketSegmentId: number;
+  startDate: string;
+  adultCount: number;
+  childCount: number;
+  /** VND/USD; bỏ trống → tỷ giá của báo giá USD gần nhất. */
+  exchangeRate?: number;
+}
+
+export interface TourPriceEstimate {
+  pricePerPerson: number;
+  totalAmount: number;
+  currency: 'USD';
+  paying: number;
+  foc: number;
+  markupPercent: number;
+  exchangeRate: number;
+  /** Dòng chưa khớp được giá (tính 0, không đoán) — giá/khách khi đó thấp hơn thực tế. */
+  missingPriceCount: number;
+}
+
+export type EstimateOutcome =
+  { estimate: TourPriceEstimate; error: null } | { estimate: null; error: string };
+
+/** Dấu hiệu để huỷ transaction tính thử sau khi đã lấy kết quả. */
+class Rollback<T> {
+  constructor(readonly value: T) {}
+}
+
+/**
+ * TxRunner tính thử: chạy đúng luồng ghi trong một transaction rồi ROLLBACK — kết quả giống hệt báo giá
+ * thật, không để lại dữ liệu (id/sequence đã cấp có thể nhảy số, không ảnh hưởng nghiệp vụ).
+ */
+export function dryRunTx(db: Kysely<DB>): TxRunner {
+  return async (userId, fn) => {
+    try {
+      await db.transaction().execute(async (trx) => {
+        await sql`select set_config('app.user_id', ${String(userId)}, true)`.execute(trx);
+        throw new Rollback(await fn(trx));
+      });
+    } catch (err) {
+      if (err instanceof Rollback) return err.value;
+      throw err;
+    }
+    throw new Error('unreachable');
+  };
+}
+
+/**
+ * BE-AIR-06 — giá/khách ước tính của một tour mẫu cho một yêu cầu, do engine giá tính (không do model):
+ * số lượng theo T01 (cỡ đoàn), giá theo khớp giá của price-preview, FOC 1/15, markup = markup_min của
+ * phân khúc (quy tắc MARKUP đang bật vẫn thắng). Chạy chính `POST /tours/:id/quotations` trong transaction
+ * rồi huỷ → bằng đúng giá/khách khi tạo báo giá thật cùng dữ liệu. Không ghi DB.
+ */
+export function createTourPriceEstimateService(deps: { db: Kysely<DB>; repo?: TourPriceEstimateRepository }) {
+  const repo = deps.repo ?? tourPriceEstimateRepository;
+  const fail = (error: string): EstimateOutcome => ({ estimate: null, error });
+
+  /** Dữ liệu tạo báo giá mà form FE sẽ gửi cho cùng yêu cầu (không chọn tay giá nào). */
+  async function quoteInput(input: TourEstimateInput, markup: number, rate: number) {
+    const paying = input.adultCount + input.childCount;
+    const foc = focFor(paying);
+    const persons = paying + foc;
+    const days = await tours.days(deps.db, input.tourId);
+    const items: QuoteFromTour['items'] = [];
+    for (const day of days)
+      for (const item of day.items) {
+        if (isVisa(item.serviceCategory)) continue;
+        const unit = item.unit || DEFAULT_UNIT[item.serviceCategory ?? ''] || 'PAX';
+        const date = addTourDays(input.startDate, day.dayNumber - 1);
+        const vehicles =
+          item.serviceCategory === 'TRANSPORT' && item.vehicleRouteId !== null
+            ? await quoteRepo.vehicleChoices(deps.db, item.vehicleRouteId, date, input.marketSegmentId)
+            : [];
+        const suggested = suggestServiceQuantity(
+          { serviceCategory: item.serviceCategory, unit },
+          persons,
+          vehicles,
+        );
+        items.push({
+          tourItemId: item.id,
+          quantity: suggested.quantity ?? 1,
+          unit,
+          occurrenceCount: 1,
+          supplierFocQuantity: 0,
+          servicePriceId: null,
+        });
+      }
+    const today = new Date().toISOString().slice(0, 10);
+    const body: QuoteFromTour = {
+      partnerAgentId: input.partnerAgentId,
+      marketSegmentId: input.marketSegmentId,
+      startDate: input.startDate,
+      validUntil: input.startDate > today ? input.startDate : today,
+      payingGuestCount: paying,
+      focGuestCount: foc,
+      currencyCode: 'USD',
+      exchangeRate: rate,
+      markupPercent: markup,
+      singleRoomSupplement: null,
+      isNoShopping: false,
+      flightInfo: '',
+      items,
+    };
+    return body;
+  }
+
+  return {
+    quoteInput,
+    async estimate(actorId: number, input: TourEstimateInput): Promise<EstimateOutcome> {
+      const paying = input.adultCount + input.childCount;
+      if (paying < 1) return fail('Thiếu số khách');
+      const segment = await repo.segment(deps.db, input.marketSegmentId);
+      if (!segment) return fail('Thiếu phân khúc thị trường');
+      const rate = input.exchangeRate ?? (await repo.latestUsdRate(deps.db));
+      if (!rate) return fail('Thiếu tỷ giá USD');
+      const markup = Number(segment.markupMin ?? 0);
+      const body = await quoteInput(input, markup, rate);
+      try {
+        const detail = await createTourQuotationService(deps.db, dryRunTx(deps.db)).create(
+          actorId,
+          input.tourId,
+          body,
+        );
+        return {
+          error: null,
+          estimate: {
+            pricePerPerson: Number(detail.pricePerPerson ?? 0),
+            totalAmount: Number(detail.totalAmount ?? 0),
+            currency: 'USD',
+            paying: body.payingGuestCount,
+            foc: body.focGuestCount,
+            markupPercent: markup,
+            exchangeRate: rate,
+            missingPriceCount: detail.unpricedItemIds.length,
+          },
+        };
+      } catch (err) {
+        // Lỗi nghiệp vụ (tour thiếu ngày, chưa phân loại dịch vụ…) → báo cho ứng viên, không chặn gợi ý.
+        const mapped = err instanceof AppError ? err : isPgError(err) ? mapPgError(err) : undefined;
+        if (mapped && mapped.statusCode < 500) return fail(mapped.message);
+        throw err;
+      }
+    },
+  };
+}
+
+export type TourPriceEstimateService = ReturnType<typeof createTourPriceEstimateService>;

@@ -1,33 +1,28 @@
 import { z } from '../../docs/zod.js';
-import { EvisaProfile, emptyEvisaProfile } from './evisa-profile.schemas.js';
+import { EvisaProfile, EvisaProfileRecord, emptyEvisaProfile } from './evisa-profile.schemas.js';
+import { LATIN_NAME, isCountryCode } from './evisa-rules.js';
 const text = z.string().trim().min(1).max(2000);
 const id = z.number().int().positive();
-export const GroupFromQuoteInput = z.object({
-  name: text,
-  quotationId: id,
-  isDemo: z.boolean().default(false),
-});
-export const LinkQuoteInput = z.object({ quotationId: id });
-export const GroupInput = z
-  .object({
-    name: text,
-    tourId: id,
-    quotationId: id.nullable().default(null),
-    partnerAgentId: id,
-    startDate: z.iso.date(),
-    endDate: z.iso.date(),
-    isDemo: z.boolean().default(false),
-  })
-  .refine((v) => v.endDate >= v.startDate, 'Ngày kết thúc phải sau ngày bắt đầu');
 export const GuestProfile = EvisaProfile;
-export const GuestInput = z.object({
+/** Khách đã lưu (luật cũ): đọc lại để so trùng / so bản trước không vỡ vì dữ liệu cũ chưa đạt luật mới. */
+export const GuestRecord = z.object({
   fullName: text,
   nationality: z.string().trim().max(200),
-  profile: GuestProfile.default(emptyEvisaProfile),
+  profile: EvisaProfileRecord.default(emptyEvisaProfile),
   needsVisa: z.boolean().default(true),
   documentNote: z.string().max(2000).default(''),
 });
-export const GuestEditInput = GuestInput.extend({ previous: GuestInput });
+/** Khách ghi mới: họ tên Latin in hoa như hộ chiếu, quốc tịch là mã ISO-2 trong danh sách quốc gia. */
+export const GuestInput = GuestRecord.extend({
+  fullName: text.regex(LATIN_NAME, 'Họ tên chỉ gồm chữ Latin in hoa không dấu (A–Z), vd ZHANG WEI'),
+  nationality: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .refine((v) => !v || isCountryCode(v), 'Quốc tịch phải là mã quốc gia ISO 2 chữ, vd CN'),
+  profile: GuestProfile.default(emptyEvisaProfile),
+});
+export const GuestEditInput = GuestInput.extend({ previous: GuestRecord });
 export const GuestParams = z.object({
   id: z.coerce.number().int().positive(),
   guestId: z.coerce.number().int().positive(),
@@ -62,7 +57,8 @@ export const RequestDetails = z.object({
 });
 export const RequestInput = z.object({
   kind: z.enum(['VISA', 'TRANSPORT']),
-  assignedTo: id,
+  /** null = phiếu mở cho cả bộ phận Xe–Visa, ai nhận việc trước thì phụ trách. */
+  assignedTo: id.nullable().default(null),
   details: RequestDetails,
 });
 export const ActionInput = z.discriminatedUnion('action', [

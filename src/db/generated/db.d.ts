@@ -43,6 +43,32 @@ export interface AdministrativeArea {
   parentId: number | null;
 }
 
+export interface AiCallLog {
+  createdAt: Generated<Timestamp>;
+  error: string | null;
+  feature: string;
+  id: Generated<number>;
+  inputTokens: number | null;
+  latencyMs: number | null;
+  model: string;
+  outputTokens: number | null;
+  requestRef: string | null;
+  status: string;
+  userId: number | null;
+}
+
+export interface AiIndexJob {
+  action: string;
+  attempts: Generated<number>;
+  createdAt: Generated<Timestamp>;
+  doneAt: Timestamp | null;
+  id: Generated<number>;
+  lastError: string | null;
+  sourceId: number;
+  sourceType: string;
+  status: Generated<string>;
+}
+
 export interface AppUser {
   addressId: number | null;
   createdAt: Generated<Timestamp>;
@@ -206,7 +232,7 @@ export interface GroupRequestMessage {
 }
 
 export interface GroupServiceRequest {
-  assignedTo: number;
+  assignedTo: number | null;
   customerConfirmed: Generated<boolean>;
   details: Generated<Json>;
   groupId: number;
@@ -215,6 +241,19 @@ export interface GroupServiceRequest {
   revision: Generated<number>;
   status: Generated<string>;
   updatedAt: Generated<Timestamp>;
+}
+
+export interface GroupStatusHistory {
+  /**
+   * NULL = hệ thống tự chuyển theo ngày
+   */
+  actorId: number | null;
+  createdAt: Generated<Timestamp>;
+  fromStatus: string | null;
+  groupId: number;
+  id: Generated<number>;
+  reason: string | null;
+  toStatus: string;
 }
 
 export interface Hotel {
@@ -255,6 +294,20 @@ export interface InternalVisaRateEvent {
   rateId: number;
 }
 
+export interface KnowledgeChunk {
+  chunkNo: number;
+  content: string;
+  contentHash: string;
+  embedding: string;
+  id: Generated<number>;
+  indexedAt: Generated<Timestamp>;
+  metadata: Generated<Json>;
+  sourceId: number;
+  sourceType: string;
+  title: string;
+  tsv: Generated<string | null>;
+}
+
 export interface MarketSegment {
   code: string;
   countries: Generated<string[]>;
@@ -269,6 +322,7 @@ export interface MarketSegment {
 
 export interface MenuPackage {
   id: Generated<number>;
+  isActive: Generated<boolean>;
   mealType: string | null;
   menuContent: string | null;
   /**
@@ -467,7 +521,6 @@ export interface Quotation {
   archivedAt: Timestamp | null;
   cancelledAt: Timestamp | null;
   cancelReason: string | null;
-  completedAt: Timestamp | null;
   confirmedAt: Timestamp | null;
   createdAt: Generated<Timestamp>;
   createdBy: number;
@@ -481,10 +534,6 @@ export interface Quotation {
   exchangeRateBaseCurrency: string;
   exportSnapshot: Json | null;
   focGuestCount: Generated<number>;
-  /**
-   * UC-D01: bước vận hành sau xác nhận. NULL khi status khác CONFIRMED hoặc chưa xác nhận.
-   */
-  fulfilmentStage: string | null;
   id: Generated<number>;
   isNoShopping: Generated<boolean>;
   marketSegmentId: number;
@@ -501,6 +550,14 @@ export interface Quotation {
   singleRoomSupplement: Numeric | null;
   startDate: string;
   status: Generated<string>;
+  /**
+   * Lý do khi chuyển sang Đang xem xét (mark_quotation_under_review); chỉ đọc, không phải giá.
+   */
+  statusReason: string | null;
+  /**
+   * TRUE: FOC NCC trừ cả vào số lượng tính bán (lợi ích chuyển cho khách); FALSE: chỉ giảm vốn.
+   */
+  supplierFocToCustomer: Generated<boolean>;
   totalAmount: Generated<Numeric>;
   totalCostAmount: Generated<Numeric>;
   tourId: number;
@@ -524,6 +581,13 @@ export interface QuotationApproval {
   createdAt: Generated<Timestamp>;
   id: Generated<number>;
   quotationId: number;
+}
+
+export interface QuotationCollaborator {
+  grantedAt: Generated<Timestamp>;
+  grantedBy: number;
+  quotationNumber: string;
+  userId: number;
 }
 
 export interface QuotationDraft {
@@ -551,6 +615,10 @@ export interface QuotationEmailLog {
 export interface QuotationFeedback {
   bestComment: string | null;
   contactConsent: boolean | null;
+  /**
+   * Đoàn nhận feedback; quotation_id giữ lại để truy vết báo giá của đoàn.
+   */
+  groupId: number;
   id: Generated<number>;
   importedAt: Generated<Timestamp>;
   importedBy: number;
@@ -667,14 +735,14 @@ export interface QuotationPaxTier {
   quotationId: number;
 }
 
-export interface QuotationStageHistory {
-  actorId: number;
-  createdAt: Generated<Timestamp>;
-  fromStage: string | null;
+export interface QuotationStatusHistory {
+  changedAt: Generated<Timestamp>;
+  changedBy: number | null;
+  fromStatus: string | null;
   id: Generated<number>;
   quotationId: number;
   reason: string | null;
-  toStage: string;
+  toStatus: string;
 }
 
 export interface QuotationTerm {
@@ -736,6 +804,7 @@ export interface RoomType {
   bedType: string | null;
   hotelId: number;
   id: Generated<number>;
+  isActive: Generated<boolean>;
   isRoh: Generated<boolean>;
   maxOccupancy: number;
   name: string;
@@ -871,6 +940,7 @@ export interface TicketType {
   attractionId: number;
   eligibilityConditions: string | null;
   id: Generated<number>;
+  isActive: Generated<boolean>;
   name: string;
   nameEn: string | null;
   nameZh: string | null;
@@ -898,6 +968,11 @@ export interface TourDay {
   tourId: number;
 }
 
+export interface TourDayArea {
+  administrativeAreaId: number;
+  tourDayId: number;
+}
+
 export interface TourItem {
   description: string;
   id: Generated<number>;
@@ -921,16 +996,51 @@ export interface TourItem {
 
 export interface TourRequest {
   adultCount: number | null;
+  budgetCurrency: string | null;
+  budgetPerPerson: Numeric | null;
   childCount: number | null;
   createdAt: Generated<Timestamp>;
+  endDate: string | null;
+  extraction: Json | null;
+  guideCount: number | null;
   id: Generated<number>;
+  marketSegmentId: number | null;
+  nights: number | null;
   partnerAgentId: number;
   requestCode: string;
   requirements: string | null;
+  sourceText: string | null;
   startDate: string | null;
+  starTierId: number | null;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface TourRequestArea {
+  administrativeAreaId: number;
+  id: Generated<number>;
+  tourRequestId: number;
+}
+
+export interface TourRequestSuggestion {
+  acceptedAt: Timestamp | null;
+  createdAt: Generated<Timestamp>;
+  differences: Json | null;
+  estimatedPricePerPerson: Numeric | null;
+  id: Generated<number>;
+  missingPriceCount: Generated<number>;
+  rank: number;
+  reason: string | null;
+  requestVersion: Timestamp;
+  score: Numeric;
+  scoreParts: Json;
+  tourId: number;
+  tourRequestId: number;
 }
 
 export interface TravelGroup {
+  cancelledAt: Timestamp | null;
+  cancelReason: string | null;
+  completedAt: Timestamp | null;
   createdAt: Generated<Timestamp>;
   endDate: string;
   id: Generated<number>;
@@ -940,6 +1050,10 @@ export interface TravelGroup {
   quotationId: number | null;
   sellerId: number;
   startDate: string;
+  /**
+   * Vòng đời vận hành đoàn. Chỉ đổi qua set_travel_group_status() / sync_travel_group_status().
+   */
+  status: Generated<string>;
   tourId: number;
 }
 
@@ -1010,6 +1124,7 @@ export interface VehicleRoute {
   destination: string;
   distanceKm: Numeric | null;
   id: Generated<number>;
+  isActive: Generated<boolean>;
   name: string;
   nameEn: string | null;
   nameZh: string | null;
@@ -1052,6 +1167,7 @@ export interface VisaService {
   country: string | null;
   countryId: number | null;
   id: Generated<number>;
+  isActive: Generated<boolean>;
   name: string;
   nameEn: string | null;
   nameZh: string | null;
@@ -1126,6 +1242,8 @@ export interface VQuotationOptionTotals {
 export interface DB {
   address: Address;
   administrativeArea: AdministrativeArea;
+  aiCallLog: AiCallLog;
+  aiIndexJob: AiIndexJob;
   appUser: AppUser;
   attraction: Attraction;
   auditLog: AuditLog;
@@ -1143,9 +1261,11 @@ export interface DB {
   groupIntakeDocument: GroupIntakeDocument;
   groupRequestMessage: GroupRequestMessage;
   groupServiceRequest: GroupServiceRequest;
+  groupStatusHistory: GroupStatusHistory;
   hotel: Hotel;
   internalVisaRate: InternalVisaRate;
   internalVisaRateEvent: InternalVisaRateEvent;
+  knowledgeChunk: KnowledgeChunk;
   marketSegment: MarketSegment;
   menuPackage: MenuPackage;
   notification: Notification;
@@ -1164,6 +1284,7 @@ export interface DB {
   quotation: Quotation;
   quotationApplication: QuotationApplication;
   quotationApproval: QuotationApproval;
+  quotationCollaborator: QuotationCollaborator;
   quotationDraft: QuotationDraft;
   quotationEmailLog: QuotationEmailLog;
   quotationFeedback: QuotationFeedback;
@@ -1173,7 +1294,7 @@ export interface DB {
   quotationOption: QuotationOption;
   quotationOptionItem: QuotationOptionItem;
   quotationPaxTier: QuotationPaxTier;
-  quotationStageHistory: QuotationStageHistory;
+  quotationStatusHistory: QuotationStatusHistory;
   quotationTerm: QuotationTerm;
   reference: Reference;
   referenceHistory: ReferenceHistory;
@@ -1193,8 +1314,11 @@ export interface DB {
   ticketType: TicketType;
   tour: Tour;
   tourDay: TourDay;
+  tourDayArea: TourDayArea;
   tourItem: TourItem;
   tourRequest: TourRequest;
+  tourRequestArea: TourRequestArea;
+  tourRequestSuggestion: TourRequestSuggestion;
   travelGroup: TravelGroup;
   userDepartment: UserDepartment;
   userPermission: UserPermission;

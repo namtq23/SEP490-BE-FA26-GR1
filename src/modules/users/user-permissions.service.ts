@@ -45,7 +45,8 @@ export function createUserPermissionsService(deps: UserPermissionsServiceDeps) {
     const overrides = rows.map(toOverride);
     return {
       userId,
-      rolePermissions,
+      // Sắp như effectivePermissions (JS); thứ tự của Postgres phụ thuộc collation ('.' vs '_').
+      rolePermissions: [...rolePermissions].sort(),
       overrides,
       effectivePermissions: effectivePermissions(rolePermissions, overrides),
     };

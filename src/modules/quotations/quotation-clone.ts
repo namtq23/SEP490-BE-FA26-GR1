@@ -9,6 +9,8 @@ type Overrides = Pick<
   QuotationInsert,
   'quotationNumber' | 'versionNumber' | 'versionReason' | 'validUntil'
 > & {
+  /** Người tạo bản mới; bỏ trống = người thao tác (nhân bản). Phiên bản mới giữ người tạo của mã báo giá. */
+  createdBy?: number;
   /** Bỏ trống = DB đặt ngày hôm nay (báo giá mới); phiên bản mới giữ mốc của bản gốc. */
   pricingDate?: string;
 };
@@ -42,6 +44,7 @@ export async function cloneQuotation(
     exchangeRate: src.exchangeRate,
     markupPercent: src.markupPercent,
     isNoShopping: src.isNoShopping,
+    supplierFocToCustomer: src.supplierFocToCustomer,
     singleRoomSupplement: src.singleRoomSupplement,
     status: 'DRAFT',
     ...overrides,

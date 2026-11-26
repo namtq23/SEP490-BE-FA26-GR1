@@ -1,7 +1,7 @@
 /**
  * Mã quyền — phải khớp bảng bbk_travel.permission
  * (db/migrations/0002_reference_data.sql, 0006_price_sheet_permissions.sql, 0012_pricing_rules.sql,
- * 0021_supplier_delete_permission.sql, 0037_quotation_approval.sql).
+ * 0021_supplier_delete_permission.sql, 0048_quotation_approval.sql).
  */
 export const Permission = {
   QuotationManage: 'quotation.manage',

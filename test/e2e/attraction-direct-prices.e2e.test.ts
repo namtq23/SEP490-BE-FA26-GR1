@@ -25,7 +25,7 @@ describe('Attraction direct prices without contracts or markets', () => {
   });
   beforeAll(async () => {
     ctx = createE2EContext();
-    for (const role of ['NV-NH', 'NV-LT', 'SALE-01', 'QT-ADMIN', 'QL-NH'])
+    for (const role of ['NV-NH', 'NV-LT', 'SALE-01', 'QT-ADMIN', 'QL-NH', 'QL-LT'])
       tokens[role] = await login(ctx.app, role);
     const countries = await call('get', '/catalog/countries').expect(200);
     const countryId = countries.body.data.find((r: { code: string }) => r.code === 'VN').id;
@@ -259,8 +259,8 @@ describe('Attraction direct prices without contracts or markets', () => {
       validTo: addDays(120),
       status: 'ACTIVE',
     };
-    const create = async (body: object, path = '/rules') => {
-      const res = await call('post', path, 'QL-NH')
+    const create = async (body: object, path = '/rules', role = 'QL-NH') => {
+      const res = await call('post', path, role)
         .send({ ...base, ...body })
         .expect(201);
       ruleIds.push(res.body.id);
@@ -279,7 +279,8 @@ describe('Attraction direct prices without contracts or markets', () => {
     });
     const paused = await create({ status: 'PAUSED' });
     const foreign = await create({ supplierId: suppliers[1] }, '/rule-exceptions');
-    const hotel = await create({ serviceCategories: ['ACCOMMODATION'] });
+    // Quản lý chỉ tạo quy tắc cho dịch vụ của bộ phận mình: quy tắc khách sạn do QL-LT tạo.
+    const hotel = await create({ serviceCategories: ['ACCOMMODATION'] }, '/rules', 'QL-LT');
     const wrongDates = await create({ validFrom: addDays(80), validTo: addDays(90) });
     const query = {
       supplierId: suppliers[0],

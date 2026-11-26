@@ -1,20 +1,16 @@
 import { currencyCode, isoDate, money } from '../../docs/common.schemas.js';
 import { z } from '../../docs/zod.js';
 import { PaginationQuerySchema, paginatedSchema } from '../../shared/http/pagination.js';
+import { GroupStatusSchema } from '../group-operations/group-status.schemas.js';
 import { PaxTierSchema, QuotationItemSchema, QuotationTermSchema } from './quotation-items.schemas.js';
 
 const date = () => z.string().openapi({ format: 'date' });
 const dateTime = () => z.string().nullable().openapi({ format: 'date-time' });
 
 export const QuotationStatusSchema = z
-  .enum(['DRAFT', 'READY', 'SENT', 'CONFIRMED', 'CANCELLED', 'ARCHIVED'])
+  .enum(['DRAFT', 'READY', 'SENT', 'UNDER_REVIEW', 'CONFIRMED', 'CANCELLED', 'ARCHIVED'])
   .openapi('QuotationStatus');
 
-/** UC-D01: bước vận hành sau xác nhận. Chỉ có giá trị khi status = CONFIRMED. */
-export const FulfilmentStageSchema = z
-  .enum(['CONFIRMED', 'PREPARING', 'RUNNING', 'AWAITING_FEEDBACK', 'DONE'])
-  .openapi('FulfilmentStage');
-export type FulfilmentStage = z.output<typeof FulfilmentStageSchema>;
 /** Duyệt trước khi gửi — chỉ với Sale không có quyền `quotation.send_direct`. */
 export const QuotationApprovalStatusSchema = z
   .enum(['NONE', 'PENDING', 'APPROVED', 'REJECTED'])
@@ -29,8 +25,8 @@ export const QuotationSchema = z
     appliedVersionId: z.number().int().nullable(),
     appliedVersionNumber: z.number().int().nullable(),
     status: QuotationStatusSchema,
-    fulfilmentStage: FulfilmentStageSchema.nullable(),
-    completedAt: dateTime(),
+    groupId: z.number().int().nullable().openapi({ description: 'Đoàn tạo khi khách xác nhận báo giá' }),
+    groupStatus: GroupStatusSchema.nullable(),
     approvalStatus: QuotationApprovalStatusSchema,
     tourId: z.number().int(),
     tourName: z.string(),
@@ -47,6 +43,10 @@ export const QuotationSchema = z
     exchangeRate: z.number(),
     markupPercent: z.number().nullable(),
     isNoShopping: z.boolean(),
+    supplierFocToCustomer: z.boolean().openapi({
+      description:
+        'true = FOC NCC trừ cả vào số lượng tính bán (lợi ích chuyển cho khách); false = chỉ giảm vốn',
+    }),
     totalCostAmount: z.number(),
     totalAmount: z.number(),
     pricePerPerson: z.number(),
@@ -58,6 +58,7 @@ export const QuotationSchema = z
     confirmedAt: dateTime(),
     cancelledAt: dateTime(),
     cancelReason: z.string().nullable(),
+    statusReason: z.string().nullable(),
     archivedAt: dateTime(),
     deletedAt: dateTime(),
   })
@@ -86,6 +87,19 @@ export const QuotationHistorySchema = z
     ),
   })
   .openapi('QuotationHistory');
+
+/** Một lần đổi trạng thái (từ bbk_travel.quotation_status_history, mới nhất trước). */
+export const QuotationStatusEventSchema = z
+  .object({
+    id: z.number().int(),
+    fromStatus: z.string().nullable(),
+    toStatus: z.string(),
+    reason: z.string().nullable(),
+    changedBy: z.number().int().nullable(),
+    changedByName: z.string().nullable(),
+    changedAt: z.string().openapi({ format: 'date-time' }),
+  })
+  .openapi('QuotationStatusEvent');
 
 export const OptionWithTotalsSchema = z
   .object({
@@ -142,6 +156,10 @@ export const QuotationListQuerySchema = PaginationQuerySchema.extend({
     .union([z.literal('me'), z.coerce.number().int().positive()])
     .optional()
     .openapi({ description: 'Id người tạo hoặc "me"', example: 'me' }),
+  access: z
+    .literal('mine')
+    .optional()
+    .openapi({ description: '"mine" = báo giá tôi tạo hoặc được cấp quyền cùng sửa' }),
   search: z.string().trim().min(1).optional().openapi({ description: 'Tìm theo số báo giá' }),
 });
 export type QuotationListQuery = z.output<typeof QuotationListQuerySchema>;
@@ -162,6 +180,10 @@ const headerFields = z.object({
     .openapi({ description: 'Số đơn vị tiền cơ sở / 1 đơn vị tiền báo giá', example: 26000 }),
   markupPercent: z.number().min(0).nullish().openapi({ example: 15 }),
   isNoShopping: z.boolean().default(false),
+  supplierFocToCustomer: z
+    .boolean()
+    .default(false)
+    .openapi({ description: 'FOC NCC chuyển thành giảm giá bán: SL tính bán = SL − FOC NCC' }),
   singleRoomSupplement: money().nullish(),
   validUntil: isoDate().openapi({ example: '2026-11-30' }),
 });
@@ -185,7 +207,11 @@ export type CreateQuotationBody = z.output<typeof CreateQuotationBodySchema>;
 
 export const UpdateQuotationBodySchema = headerFields
   .partial()
-  .extend({ focGuestCount: z.number().int().min(0).optional(), isNoShopping: z.boolean().optional() })
+  .extend({
+    focGuestCount: z.number().int().min(0).optional(),
+    isNoShopping: z.boolean().optional(),
+    supplierFocToCustomer: z.boolean().optional(),
+  })
   .refine(endAfterStart, endMessage)
   .openapi('UpdateQuotationBody');
 export type UpdateQuotationBody = z.output<typeof UpdateQuotationBodySchema>;
@@ -194,18 +220,11 @@ export const CancelQuotationBodySchema = z
   .object({ reason: z.string().trim().min(1).max(2000).openapi({ example: 'Đối tác huỷ đoàn' }) })
   .openapi('CancelQuotationBody');
 
-export const AdvanceStageBodySchema = z
+export const ReviewQuotationBodySchema = z
   .object({
-    to: FulfilmentStageSchema,
-    reason: z
-      .string()
-      .trim()
-      .min(1)
-      .max(2000)
-      .optional()
-      .openapi({ description: 'Bắt buộc khi hoàn tất hoặc mở lại bản đã hoàn tất' }),
+    reason: z.string().trim().min(1).max(2000).openapi({ example: 'Đối tác muốn thương lượng lại giá' }),
   })
-  .openapi('AdvanceQuotationStageBody');
+  .openapi('ReviewQuotationBody');
 
 export const CreateVersionBodySchema = z
   .object({

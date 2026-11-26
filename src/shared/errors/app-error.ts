@@ -10,6 +10,8 @@ export type ErrorCode =
   | 'BUSINESS_RULE'
   | 'CONSTRAINT_VIOLATION'
   | 'TOO_MANY_REQUESTS'
+  | 'UPSTREAM_ERROR'
+  | 'SERVICE_UNAVAILABLE'
   | 'INTERNAL_ERROR';
 
 /** Lỗi có chủ đích: errorHandler trả về đúng statusCode/code/message. */
@@ -63,5 +65,26 @@ export class ConflictError extends AppError {
 export class BusinessRuleError extends AppError {
   constructor(message: string, details?: unknown) {
     super(422, 'BUSINESS_RULE', message, details);
+  }
+}
+
+/** Dịch vụ ngoài (vd OpenAI) trả lỗi hoặc dữ liệu sai sau khi đã thử lại. */
+export class UpstreamError extends AppError {
+  constructor(message: string, details?: unknown) {
+    super(502, 'UPSTREAM_ERROR', message, details);
+  }
+}
+
+/** Chức năng đang tắt bằng cấu hình (vd AI_ENABLED=false). */
+export class ServiceUnavailableError extends AppError {
+  constructor(message: string) {
+    super(503, 'SERVICE_UNAVAILABLE', message);
+  }
+}
+
+/** Vượt hạn mức (vd ngân sách token AI trong ngày). */
+export class TooManyRequestsError extends AppError {
+  constructor(message: string) {
+    super(429, 'TOO_MANY_REQUESTS', message);
   }
 }

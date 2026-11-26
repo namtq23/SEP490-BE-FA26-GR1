@@ -1,3 +1,4 @@
+import { sql } from 'kysely';
 import type { Executor } from '../../db/database.js';
 import { BusinessRuleError } from '../../shared/errors/index.js';
 import type { DayInput } from './tours.schemas.js';
@@ -7,17 +8,21 @@ import { normalizeMeals } from './tour-meals.js';
 
 export const tourDaysRepository = {
   async save(db: Executor, tourId: number, dayNumber: number, input: DayInput) {
-    if (input.administrativeAreaId) {
-      const area = await db
-        .selectFrom('administrativeArea')
-        .select('id')
-        .where('id', '=', input.administrativeAreaId)
-        .executeTakeFirst();
-      if (!area) throw new BusinessRuleError('Khu vực không tồn tại.');
+    const areaIds =
+      input.administrativeAreaIds !== undefined
+        ? Array.from(new Set(input.administrativeAreaIds))
+        : input.administrativeAreaId !== undefined
+          ? input.administrativeAreaId
+            ? [input.administrativeAreaId]
+            : []
+          : undefined;
+    if (areaIds && areaIds.length > 0) {
+      const found = await db.selectFrom('administrativeArea').select('id').where('id', 'in', areaIds).execute();
+      if (found.length !== areaIds.length) throw new BusinessRuleError('Khu vực không tồn tại.');
     }
     // Khu vực / số đêm: không gửi = giữ nguyên giá trị đang có.
     const optional = {
-      ...(input.administrativeAreaId !== undefined && { administrativeAreaId: input.administrativeAreaId }),
+      ...(areaIds !== undefined && { administrativeAreaId: areaIds[0] ?? null }),
       ...(input.nights !== undefined && { nights: input.nights }),
     };
     const day = await db
@@ -38,6 +43,15 @@ export const tourDaysRepository = {
       )
       .returning('id')
       .executeTakeFirstOrThrow();
+    if (areaIds !== undefined) {
+      await sql`DELETE FROM tour_day_area WHERE tour_day_id = ${day.id}`.execute(db);
+      if (areaIds.length > 0) {
+        const values = sql.join(areaIds.map((aid) => sql`(${day.id}, ${aid})`));
+        await sql`INSERT INTO tour_day_area (tour_day_id, administrative_area_id) VALUES ${values} ON CONFLICT DO NOTHING`.execute(
+          db,
+        );
+      }
+    }
     const existing = await db.selectFrom('tourItem').selectAll().where('tourDayId', '=', day.id).execute();
     const ids = new Set(existing.map((i) => i.id));
     if (input.items.some((i) => i.id !== undefined && !ids.has(i.id)))

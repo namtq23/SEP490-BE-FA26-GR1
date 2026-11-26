@@ -13,6 +13,8 @@ import {
 } from './feedback.schemas.js';
 import { feedbackSettingsRoutes } from './feedback-settings.routes.js';
 import { createFeedbackService } from './feedback.service.js';
+import { FeedbackReportQuerySchema, FeedbackReportSchema } from './feedback-report.schemas.js';
+import { createFeedbackReportService } from './feedback-report.service.js';
 
 const canRead = [Permission.QuotationView, Permission.QuotationManage];
 const canWrite = [Permission.QuotationManage];
@@ -26,6 +28,7 @@ export const feedbackModule: AppModule = {
   basePath: API_PREFIX,
   routes: (ctx) => {
     const s = createFeedbackService({ db: ctx.db, runInTx: ctx.runInTx });
+    const report = createFeedbackReportService({ db: ctx.db });
 
     return [
       defineRoute({
@@ -64,6 +67,16 @@ export const feedbackModule: AppModule = {
         response: { status: 200, schema: FeedbackImportResultSchema },
         handler: ({ params, body, user }: HandlerInput<typeof IdParamSchema, undefined, typeof FeedbackImportBodySchema>) =>
           s.import(user.id, params.id, body),
+      }),
+      defineRoute({
+        method: 'get',
+        path: '/feedback-report',
+        summary: 'Báo cáo feedback (UC-D08): điểm TB theo tour, đối tác, tháng kết thúc tour và tiêu chí',
+        permissions: [Permission.QuotationView],
+        request: { query: FeedbackReportQuerySchema },
+        response: { status: 200, schema: FeedbackReportSchema },
+        handler: ({ query }: HandlerInput<undefined, typeof FeedbackReportQuerySchema, undefined>) =>
+          report.report(query),
       }),
       ...feedbackSettingsRoutes(ctx),
     ];

@@ -5,6 +5,7 @@ import { toPage, type PageRequest } from '../../shared/http/pagination.js';
 import type { QuotationPricingService } from '../quotations/quotation-pricing.service.js';
 import type { NotificationDto, NotificationKind } from './notifications.schemas.js';
 import { notificationsRepository, type NewNotification } from './notifications.repository.js';
+import { groupStatusRepository } from '../group-operations/group-status.repository.js';
 
 export interface NotificationsServiceDeps {
   db: Executor;
@@ -71,6 +72,38 @@ async function scanFor(db: Executor, pricing: QuotationPricingService, recipient
       dedupeKey: `${kind}:${q.id}:${at?.toISOString() ?? q.versionNumber}`,
     });
   }
+
+  rows.push(...(await scanReminders(db, recipientId)));
+  return rows;
+}
+
+/**
+ * UC-D08: nhắc việc sau chốt báo giá. Mỗi mốc chỉ nhắc một lần nhờ dedupe key
+ * (đổi ngày kết thúc / ngày đi thì nhắc lại).
+ */
+async function scanReminders(db: Executor, recipientId: number) {
+  const rows: NewNotification[] = [];
+
+  await groupStatusRepository.sync(db);
+  const ended = await notificationsRepository.endedWithoutFeedback(db, recipientId);
+  for (const q of ended)
+    rows.push({
+      recipientId,
+      kind: 'feedback_missing',
+      title: `Đoàn ${q.groupName} (${q.quotationNumber} v${q.versionNumber}): tour kết thúc ${q.endDate}, chưa có feedback của khách`,
+      link: `/customer-groups?group=${q.groupId}&tab=feedback`,
+      dedupeKey: `feedback_missing:${q.id}:${q.endDate}`,
+    });
+
+  const groups = await notificationsRepository.groupsWithPendingVisa(db, recipientId);
+  for (const g of groups)
+    rows.push({
+      recipientId,
+      kind: 'group_visa_pending',
+      title: `${g.groupName} (đi ${g.startDate}): còn ${Number(g.pending)} khách chưa xong visa`,
+      link: `/visa-transport?group=${g.groupId}&request=${g.requestId}`,
+      dedupeKey: `group_visa_pending:${g.groupId}:${g.startDate}`,
+    });
 
   return rows;
 }

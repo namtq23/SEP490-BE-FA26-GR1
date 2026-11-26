@@ -2,6 +2,7 @@ import type { Executor } from '../../db/database.js';
 
 export interface NewFeedback {
   quotationId: number;
+  groupId: number;
   source: string;
   submittedAtText: string | null;
   respondentName: string | null;
@@ -15,32 +16,41 @@ export interface NewFeedback {
 }
 
 export const feedbackRepository = {
+  /** Báo giá kèm đoàn của nó (feedback gắn với đoàn; groupId null khi báo giá chưa xác nhận). */
   findQuotation: (db: Executor, id: number) =>
     db
-      .selectFrom('quotation')
-      .select(['id', 'quotationNumber', 'status', 'fulfilmentStage', 'createdBy'])
-      .where('id', '=', id)
-      .where('deletedAt', 'is', null)
+      .selectFrom('quotation as q')
+      .leftJoin('travelGroup as g', 'g.quotationId', 'q.id')
+      .select([
+        'q.id',
+        'q.quotationNumber',
+        'q.status',
+        'q.createdBy',
+        'g.id as groupId',
+        'g.status as groupStatus',
+      ])
+      .where('q.id', '=', id)
+      .where('q.deletedAt', 'is', null)
       .executeTakeFirst(),
 
-  /** Mã băm đã có của báo giá, trong danh sách cần kiểm (để đánh dấu dòng trùng khi xem trước). */
-  async existingHashes(db: Executor, quotationId: number, hashes: string[]): Promise<Set<string>> {
+  /** Mã băm đã có của đoàn, trong danh sách cần kiểm (để đánh dấu dòng trùng khi xem trước). */
+  async existingHashes(db: Executor, groupId: number, hashes: string[]): Promise<Set<string>> {
     if (hashes.length === 0) return new Set();
     const rows = await db
       .selectFrom('quotationFeedback')
       .select('responseHash')
-      .where('quotationId', '=', quotationId)
+      .where('groupId', '=', groupId)
       .where('responseHash', 'in', hashes)
       .execute();
     return new Set(rows.map((r) => r.responseHash));
   },
 
-  /** Chèn một phản hồi; trùng (quotation_id, response_hash) thì bỏ qua và trả undefined. */
+  /** Chèn một phản hồi; trùng (group_id, response_hash) thì bỏ qua và trả undefined. */
   insertFeedback: (db: Executor, row: NewFeedback) =>
     db
       .insertInto('quotationFeedback')
       .values(row)
-      .onConflict((oc) => oc.columns(['quotationId', 'responseHash']).doNothing())
+      .onConflict((oc) => oc.columns(['groupId', 'responseHash']).doNothing())
       .returning('id')
       .executeTakeFirst(),
 
@@ -49,7 +59,7 @@ export const feedbackRepository = {
     await db.insertInto('quotationFeedbackScore').values(rows).execute();
   },
 
-  list: (db: Executor, quotationId: number) =>
+  list: (db: Executor, groupId: number) =>
     db
       .selectFrom('quotationFeedback')
       .select([
@@ -64,7 +74,7 @@ export const feedbackRepository = {
         'contactConsent',
         'importedAt',
       ])
-      .where('quotationId', '=', quotationId)
+      .where('groupId', '=', groupId)
       .orderBy('importedAt', 'desc')
       .orderBy('id', 'desc')
       .execute(),

@@ -53,6 +53,15 @@ function routesFor(service: PricingRulesService, scope: RuleScope) {
       handler: c.get,
     }),
     defineRoute({
+      method: 'get',
+      path: `${P}/:id/quotations`,
+      summary: `Báo giá đang có dòng điều chỉnh từ ${label} (nháp của Sale khác chỉ đếm)`,
+      permissions: canRead,
+      request: byId,
+      response: { status: 200, schema: S.RuleQuotationsSchema },
+      handler: c.quotations,
+    }),
+    defineRoute({
       method: 'post',
       path: P,
       summary: `Tạo ${label} (mã QT-NNNN sinh tự động)`,
@@ -78,6 +87,15 @@ function routesFor(service: PricingRulesService, scope: RuleScope) {
       request: { ...byId, body: S.RuleStatusBodySchema },
       response: { status: 200, schema: S.RuleSchema },
       handler: c.setStatus,
+    }),
+    defineRoute({
+      method: 'delete',
+      path: `${P}/:id`,
+      summary: `Xoá ${label} chưa dùng trong báo giá (409 kèm số dòng báo giá nếu đã dùng)`,
+      permissions: canWrite,
+      request: byId,
+      response: { status: 204 },
+      handler: c.remove,
     }),
   ];
 }

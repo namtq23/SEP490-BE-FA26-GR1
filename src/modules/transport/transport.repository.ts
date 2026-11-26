@@ -1,6 +1,7 @@
-import { sql, type Insertable, type Updateable } from 'kysely';
+import type { Insertable, Updateable } from 'kysely';
 import type { DB, Executor } from '../../db/database.js';
 import { offsetOf } from '../../shared/http/pagination.js';
+import { countTourGroupServices } from '../../shared/db/usage.repository.js';
 import { compact, hasKeys } from '../../shared/object.js';
 import type { VehicleRouteListQuery } from './transport.schemas.js';
 
@@ -12,6 +13,7 @@ const ROUTE_COLUMNS = [
   'destination',
   'distanceKm',
   'standardHours',
+  'isActive',
 ] as const;
 
 const n = (v: unknown) => Number(v ?? 0);
@@ -51,6 +53,7 @@ export const transportRepository = {
           'r.destination',
           'r.distanceKm',
           'r.standardHours',
+          'r.isActive',
           's.code as supplierCode',
           's.name as supplierName',
           's.status as supplierStatus',
@@ -101,19 +104,15 @@ export const transportRepository = {
         .select((eb) => eb.fn.countAll<number>().as('n'))
         .where('vehicleRouteId', '=', routeId)
         .executeTakeFirstOrThrow();
-    const [prices, items, group] = await Promise.all([
+    const [prices, items, tourGroupServiceCount] = await Promise.all([
       count('servicePrice'),
       count('tourItem'),
-      sql<{ n: string | null }>`
-        SELECT CASE WHEN to_regclass('bbk_travel.tour_group_service') IS NULL THEN 0
-          ELSE (SELECT count(*) FROM bbk_travel.tour_group_service WHERE vehicle_route_id = ${routeId}) END AS n`.execute(
-        db,
-      ),
+      countTourGroupServices(db, 'vehicle_route_id', routeId),
     ]);
     return {
       servicePriceCount: n(prices.n),
       tourItemCount: n(items.n),
-      tourGroupServiceCount: n(group.rows[0]?.n),
+      tourGroupServiceCount,
     };
   },
 
@@ -144,6 +143,7 @@ export const transportRepository = {
     db
       .selectFrom('vehicleType')
       .select(['id', 'name', 'seatCapacity'])
+      .where('name', 'not like', 'DEMO-%')
       .orderBy('seatCapacity')
       .orderBy('name')
       .execute(),

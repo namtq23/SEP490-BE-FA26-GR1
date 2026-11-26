@@ -1,5 +1,6 @@
 import type { IdParamSchema } from '../../docs/common.schemas.js';
 import type { HandlerInput } from '../../shared/http/route.js';
+import { Permission } from '../../shared/permissions.js';
 import { senderOf } from './quotation-send.js';
 import type * as I from './quotation-items.schemas.js';
 import type { QuotationItemsService } from './quotation-items.service.js';
@@ -14,9 +15,10 @@ type ByOption<B = undefined> = HandlerInput<typeof I.OptionParamsSchema, undefin
 export function createQuotationsController(s: QuotationsService, items: QuotationItemsService) {
   return {
     list: ({ user, query }: HandlerInput<undefined, typeof S.QuotationListQuerySchema, undefined>) =>
-      s.list(user.id, query),
+      s.list(user.id, query, user.permissions.has(Permission.QuotationApprove)),
     get: ({ params }: ById) => s.get(params.id),
     history: ({ params }: ById) => s.history(params.id),
+    statusHistory: ({ params }: ById) => s.statusHistory(params.id),
     create: ({ user, body }: HandlerInput<undefined, undefined, typeof S.CreateQuotationBodySchema>) =>
       s.create(user.id, body),
     update: ({ user, params, body }: ById<typeof S.UpdateQuotationBodySchema>) =>
@@ -28,8 +30,8 @@ export function createQuotationsController(s: QuotationsService, items: Quotatio
     remove: ({ user, params }: ById<undefined>) => s.remove(user.id, params.id),
     cancel: ({ user, params, body }: ById<typeof S.CancelQuotationBodySchema>) =>
       s.cancel(user.id, params.id, body.reason),
-    advanceStage: ({ user, params, body }: ById<typeof S.AdvanceStageBodySchema>) =>
-      s.advanceStage(user.id, params.id, body.to, body.reason),
+    review: ({ user, params, body }: ById<typeof S.ReviewQuotationBodySchema>) =>
+      s.markUnderReview(user.id, params.id, body.reason),
     duplicate: ({ user, params }: ById) => s.duplicate(user.id, params.id),
     createVersion: ({ user, params, body }: ById<typeof S.CreateVersionBodySchema>) =>
       s.createVersion(user.id, params.id, body),
