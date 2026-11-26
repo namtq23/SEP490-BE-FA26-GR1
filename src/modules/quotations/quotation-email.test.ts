@@ -48,6 +48,20 @@ describe('renderQuotationEmail (UC-Q09)', () => {
     expect(mail.text).toContain('sale01@bbk.local');
   });
 
+  it('E1-06: phụ thu phòng đơn đã chốt hiện thành dòng riêng (HTML + text), không đổi Tổng', () => {
+    const vi = renderQuotationEmail({ snapshot: { ...snapshot, singleRoomSupplement: 115 }, language: 'vi' });
+    expect(vi.html).toContain('Phụ thu phòng đơn (1 khách ở riêng, cả hành trình)');
+    expect(vi.html).toContain('115,00 USD');
+    expect(vi.text).toContain('Phụ thu phòng đơn (1 khách ở riêng, cả hành trình): 115,00 USD');
+    expect(vi.text).toContain('Tổng: 4.833,60 USD');
+    const en = renderQuotationEmail({ snapshot: { ...snapshot, singleRoomSupplement: 115 }, language: 'en' });
+    expect(en.text).toContain('Single supplement (per single traveller, whole trip): 115.00 USD');
+    for (const value of [null, 0, undefined])
+      expect(
+        renderQuotationEmail({ snapshot: { ...snapshot, singleRoomSupplement: value }, language: 'vi' }).text,
+      ).not.toContain('Phụ thu phòng đơn');
+  });
+
   it('greets the company when no contact name, switches to English and escapes HTML', () => {
     const mail = renderQuotationEmail({
       snapshot: { ...snapshot, tourName: '<b>Tour</b>', validUntil: null, pricePerPerson: null },
