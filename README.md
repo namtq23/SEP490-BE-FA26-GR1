@@ -92,7 +92,14 @@ npm run dev                 # http://localhost:3000/docs
 | `npm run test:e2e`       | E2E qua HTTP với DB riêng `<tên>_test` (tự tạo + migrate + seed; `docker compose up -d db` trước) |
 | `npm run db:types`       | Sinh lại `src/db/generated/db.d.ts` từ DB đang chạy (kysely-codegen)                              |
 | `npm run db:types:check` | Kiểm tra type đã khớp DB chưa                                                                     |
+| `npm run test:coverage`  | Unit test kèm báo cáo coverage (v8); xem `coverage/index.html` sau khi chạy                      |
 | `npm run check`          | lint + format:check + typecheck + unit test (chạy trước khi mở PR)                                |
+
+## Chạy test và đo coverage
+
+- `npm test` — unit test (Vitest, không cần DB).
+- `npm run test:e2e` — e2e qua HTTP với DB test riêng (`docker compose up -d db` trước).
+- `npm run test:coverage` — unit test kèm đo coverage (v8): in bảng tóm tắt statements/branches/functions/lines ra console, đồng thời ghi báo cáo chi tiết vào `coverage/` — mở `coverage/index.html` bằng trình duyệt để xem theo từng file.
 
 ## Cấu trúc thư mục
 
