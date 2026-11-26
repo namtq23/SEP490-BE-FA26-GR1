@@ -33,6 +33,7 @@ const TICKET_COLUMNS = [
   't.name',
   't.visitorCategory',
   't.eligibilityConditions',
+  't.isActive',
 ] as const;
 
 const withCounts = <T extends { ticketTypeCount?: unknown; activePriceCount?: unknown }>(r: T) => ({
