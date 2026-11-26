@@ -7,7 +7,13 @@ export interface OverrideWrite {
 }
 
 export const userPermissionsRepository = {
-  /** Mã quyền mặc định từ các vai trò của user (chưa tính quyền riêng). */
+  /**
+   * Mã quyền mặc định từ các vai trò của user (chưa tính quyền riêng). Sắp bằng JS `.sort()`
+   * (mã byte) để khớp `[...set].sort()` ở effectivePermissions — không dùng `ORDER BY` ở DB vì
+   * collation theo ngôn ngữ của hệ điều hành (vd đổi image DB Alpine → Debian) có thể xếp "." trước
+   * "_" khác với so sánh theo mã ký tự; thêm COLLATE vào ORDER BY cũng lỗi với SELECT DISTINCT vì
+   * biểu thức ORDER BY phải khớp nguyên văn cột trong danh sách DISTINCT (Postgres 42P10).
+   */
   async listRolePermissionCodes(db: Executor, userId: number): Promise<string[]> {
     const rows = await db
       .selectFrom('userRole as ur')
@@ -16,9 +22,8 @@ export const userPermissionsRepository = {
       .select('p.code')
       .distinct()
       .where('ur.userId', '=', userId)
-      .orderBy('p.code')
       .execute();
-    return rows.map((r) => r.code);
+    return rows.map((r) => r.code).sort();
   },
 
   listOverrides(db: Executor, userIds: number[]) {
