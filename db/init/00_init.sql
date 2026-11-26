@@ -1276,7 +1276,9 @@ CREATE FUNCTION bbk_travel.snapshot_quotation(p_id BIGINT) RETURNS JSONB LANGUAG
   'seller', concat_ws(' ', u.last_name, u.middle_name, u.first_name),
   'tour_name', t.name, 'start_date', q.start_date, 'end_date', q.end_date, 'currency', q.currency_code,
   'paying_guests', q.paying_guest_count, 'foc_guests', q.foc_guest_count, 'no_shopping', q.is_no_shopping,
-  'total', q.total_amount, 'price_per_person', q.price_per_person, 'single_room_supplement', q.single_room_supplement,
+  'total', q.total_amount, 'price_per_person', q.price_per_person,
+  'single_room_supplement', (SELECT COALESCE(sum(a.single_supplement_total), 0)
+                             FROM bbk_travel.v_active_quotation_items a WHERE a.quotation_id = q.id),
   'single_supplement_included', true,
   'valid_until', q.valid_until,
   'itinerary', (SELECT jsonb_agg(jsonb_build_object('day', td.day_number, 'date', q.start_date + td.day_number - 1,

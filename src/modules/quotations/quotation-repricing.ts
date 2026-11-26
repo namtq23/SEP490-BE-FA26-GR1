@@ -67,6 +67,16 @@ export async function repriceQuotation(db: Executor, quotationId: number, itemId
       ...(clearSingles && { singleRoomCount: 0 }),
     });
   }
+  // E1-06: dòng không phải dịch vụ (OTHER/ADJUSTMENT, kể cả vừa đổi loại) không đi qua engine; còn phòng đơn
+  // thì xoá hẳn để cột sinh phụ thu không còn cộng vào tổng.
+  for (const i of input.items.filter(
+    (x) => (!itemIds || itemIds.includes(x.id)) && x.itemType !== 'SERVICE' && (x.singleRoomCount ?? 0) > 0,
+  ))
+    await quotationItemsRepository.updateItem(db, i.id, {
+      singleRoomCount: 0,
+      singleSupplementCost: 0,
+      singleSupplementPrice: 0,
+    });
   await ctxRepo.replaceAdjustments(
     db,
     quotationId,

@@ -28,4 +28,18 @@ describe('repriceQuotation — phụ thu phòng đơn (E1-06)', () => {
     expect(patchOf(1)).not.toHaveProperty('singleRoomCount');
     expect(patchOf(2)).toMatchObject({ singleRoomCount: 0, singleSupplementCost: 0, singleSupplementPrice: 0 });
   });
+
+  it('dòng OTHER / ADJUSTMENT còn phòng đơn cũng bị xoá phụ thu (không qua engine)', async () => {
+    const other = hotelItem({ id: 3, itemType: 'OTHER', singleRoomCount: 2, singleSupplementPerNight: 20 });
+    vi.mocked(quotationItemsRepository.updateItem).mockClear();
+    vi.mocked(loadPricing).mockResolvedValue({
+      input: input({ rules: [] }, [other]),
+    } as Awaited<ReturnType<typeof loadPricing>>);
+    await repriceQuotation(fakeDb, 10);
+    expect(quotationItemsRepository.updateItem).toHaveBeenCalledWith(expect.anything(), 3, {
+      singleRoomCount: 0,
+      singleSupplementCost: 0,
+      singleSupplementPrice: 0,
+    });
+  });
 });
