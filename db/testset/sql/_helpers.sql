@@ -8,6 +8,9 @@ CREATE TEMP TABLE IF NOT EXISTS ts_item_base (
   service_type TEXT NOT NULL, item_id BIGINT NOT NULL, base NUMERIC NOT NULL,
   vehicle_type_id BIGINT, extra_km NUMERIC, PRIMARY KEY (service_type, item_id)
 );
+-- Điều kiện riêng của NCC (vd Gala Giáng sinh – Năm mới) ghi nối vào điều kiện từng ô giá khách sạn,
+-- để duyệt xong thành service_price.conditions — nguồn "Điều kiện giá" mà AI hỏi tài liệu đọc.
+CREATE TEMP TABLE IF NOT EXISTS ts_supplier_terms (supplier_id BIGINT PRIMARY KEY, terms TEXT NOT NULL);
 
 CREATE OR REPLACE FUNCTION pg_temp.ts_uid(p_code TEXT) RETURNS BIGINT LANGUAGE sql AS
 $$ SELECT id FROM bbk_travel.app_user WHERE employee_code = p_code $$;
@@ -101,7 +104,9 @@ BEGIN
                 offer_price, single_supplement, foc_paid_quantity, foc_free_quantity, note, updated_at)
     SELECT sh, ms.id, rt.id, c.common, pg_temp.ts_round(c.common * seg.k, 10000),
            CASE WHEN rt.max_occupancy <= 2 THEN pg_temp.ts_round(c.common * 0.5, 10000) END,
-           p_foc_paid, p_foc_free, 'Giá/phòng/đêm, đã gồm ăn sáng, phí phục vụ và VAT', p_at
+           p_foc_paid, p_foc_free,
+           concat_ws('. ', 'Giá/phòng/đêm, đã gồm ăn sáng, phí phục vụ và VAT',
+                     (SELECT t.terms FROM ts_supplier_terms t WHERE t.supplier_id = sup)), p_at
       FROM bbk_travel.room_type rt
       JOIN ts_item_base b ON b.service_type = 'hotel' AND b.item_id = rt.id
       CROSS JOIN LATERAL (SELECT pg_temp.ts_round(b.base * p_factor, 10000) AS common) c

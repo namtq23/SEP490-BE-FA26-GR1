@@ -33,6 +33,12 @@ BEGIN
   INSERT INTO ts_item_base (service_type, item_id, base) VALUES ('hotel', r, p_base);
 END $f$;
 
+-- Điều kiện dịp Giáng sinh – Năm mới của NCC (khách sạn h) → nối vào điều kiện mọi ô giá (ts_sheet).
+CREATE OR REPLACE FUNCTION pg_temp.ts_terms(p_hotel BIGINT, p_terms TEXT) RETURNS VOID LANGUAGE sql AS $f$
+  INSERT INTO ts_supplier_terms (supplier_id, terms) SELECT supplier_id, p_terms FROM bbk_travel.hotel WHERE id = p_hotel
+  ON CONFLICT (supplier_id) DO UPDATE SET terms = EXCLUDED.terms
+$f$;
+
 -- Viết tắt cho Lưu trú: nhân viên NV-LT, người duyệt QL-LT, PDF ở docs/accommodation.
 CREATE OR REPLACE FUNCTION pg_temp.d(p TEXT) RETURNS TEXT LANGUAGE sql AS $f$ SELECT pg_temp.ts_doc('accommodation', p) $f$;
 
@@ -60,6 +66,7 @@ BEGIN
   PERFORM pg_temp.ts_room(h, 'Deluxe hướng biển', 'Deluxe Ocean View', '豪华海景房', 2, 'Double/Twin', 1550000);
   PERFORM pg_temp.ts_room(h, 'Junior Suite', 'Junior Suite', '小套房', 2, 'King', 2450000);
   PERFORM pg_temp.ts_room(h, 'Phòng gia đình', 'Family Room', '家庭房', 4, '2 Queen', 2150000);
+  PERFORM pg_temp.ts_terms(h, 'Dịp Giáng sinh – Năm mới: đêm 24/12 và 31/12 bắt buộc Gala dinner, 1.200.000 VND/người lớn, trẻ em 6–11 tuổi 600.000 VND, dưới 6 tuổi miễn phí; thu kèm tiền phòng, không hoàn nếu khách không dự');
   c := pg_temp.ts_contract('TS-KS-01', 'HD-TS-KS-01-2027', 'ANNUAL', '2027-01-01', '2027-12-31',
        pg_temp.d('TS-KS-01/HD-TS-KS-01-2027.pdf'), FALSE, 'Hợp đồng năm 2027, FOC 15+1', 'NV-LT');
   s1 := pg_temp.ts_sheet(c, 'TS-THAP-27', 1, NULL, NULL, 1.00, 15, 1, pg_temp.d('TS-KS-01/BG-TS-KS-01-THAP27-v1.pdf'), '2026-10-05 09:00+07', 'NV-LT');
@@ -93,6 +100,7 @@ BEGIN
   PERFORM pg_temp.ts_room(h, 'Deluxe hướng vịnh', 'Deluxe Bay View', '豪华海湾景观房', 2, 'Double/Twin', 2730000);
   PERFORM pg_temp.ts_room(h, 'Executive', 'Executive Room', '行政房', 2, 'King', 3770000);
   PERFORM pg_temp.ts_room(h, 'Suite', 'Suite', '套房', 2, 'King', 5980000);
+  PERFORM pg_temp.ts_terms(h, 'Dịp Giáng sinh – Năm mới: bắt buộc Gala dinner đêm 24/12 giá 2.500.000 VND/người lớn và đêm 31/12 giá 3.000.000 VND/người lớn; trẻ em 6–11 tuổi tính 50%, dưới 6 tuổi miễn phí');
   c := pg_temp.ts_contract('TS-KS-03', 'HD-TS-KS-03-NT2027', 'PRINCIPLE', '2027-01-01', '2027-12-31',
        pg_temp.d('TS-KS-03/HD-TS-KS-03-NT2027.pdf'), FALSE, 'HĐ nguyên tắc: giá chốt theo từng phụ lục offer', 'NV-LT');
   a := pg_temp.ts_addendum(c, 'PL-TS-KS-03-OFFER-01', 'OFFER', '2027-01-01', '2027-04-30',
@@ -113,6 +121,7 @@ BEGIN
   PERFORM pg_temp.ts_room(h, 'Superior', 'Superior', '高级房', 2, 'Double/Twin', 880000);
   PERFORM pg_temp.ts_room(h, 'Deluxe', 'Deluxe', '豪华房', 2, 'Double/Twin', 1050000);
   PERFORM pg_temp.ts_room(h, 'Phòng ba', 'Triple Room', '三人房', 3, '1 Double + 1 Single', 1200000);
+  PERFORM pg_temp.ts_terms(h, 'Dịp Giáng sinh – Năm mới: không có Gala dinner hay phụ thu bắt buộc đêm 24/12 và 31/12; giá phòng giữ nguyên theo bảng giá');
   c := pg_temp.ts_contract('TS-KS-04', 'HD-TS-KS-04-2027', 'ANNUAL', '2027-01-01', '2027-12-31',
        pg_temp.d('TS-KS-04/HD-TS-KS-04-2027.pdf'), FALSE, 'Hợp đồng năm 2027, không có FOC', 'NV-LT');
   s1 := pg_temp.ts_sheet(c, 'TS-THAP-27', 1, NULL, NULL, 1.00, NULL, NULL, pg_temp.d('TS-KS-04/BG-TS-KS-04-THAP27-v1.pdf'), '2026-10-02 09:00+07', 'NV-LT');
@@ -133,6 +142,7 @@ BEGIN
   PERFORM pg_temp.ts_room(h, 'Premier', 'Premier Room', '尊贵房', 2, 'King', 2900000);
   PERFORM pg_temp.ts_room(h, 'Villa gia đình', 'Family Villa', '家庭别墅', 4, '2 King', 4800000);
   PERFORM pg_temp.ts_room(h, 'Bungalow vườn (ngừng bán)', 'Garden Bungalow', '花园平房', 2, 'King', 2100000, FALSE, FALSE);
+  PERFORM pg_temp.ts_terms(h, 'Dịp Giáng sinh – Năm mới: đêm 24/12 bắt buộc Gala dinner 1.800.000 VND/người lớn, đêm 31/12 bắt buộc Gala đón năm mới 2.200.000 VND/người lớn; trẻ em 6–11 tuổi tính 50%, dưới 6 tuổi miễn phí');
   c := pg_temp.ts_contract('TS-KS-05', 'HD-TS-KS-05-2627', 'ANNUAL', '2026-10-01', '2027-09-30',
        pg_temp.d('TS-KS-05/HD-TS-KS-05-2627.pdf'), FALSE, 'Hợp đồng năm 10/2026 – 09/2027, FOC 20+1', 'NV-LT');
   s1 := pg_temp.ts_sheet(c, 'TS-CUOI-26', 1, NULL, NULL, 1.05, 20, 1, pg_temp.d('TS-KS-05/BG-TS-KS-05-CUOI26-v1.pdf'), '2026-09-22 09:00+07', 'NV-LT');
