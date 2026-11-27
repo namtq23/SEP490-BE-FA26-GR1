@@ -54,6 +54,13 @@ Nạp `db/demo/02_seed_demo.sql` (NCC, giá, tour 3 ngày, báo giá `DEMO-RP3-Q
 
 Hoặc `npm run db:seed:demo` để nạp tất cả file trong `db/demo/` — gồm `06_seed_restaurant.sql`: NCC nhà hàng `NH-002` (có địa chỉ chi nhánh riêng với địa chỉ trên hợp đồng), 2 suất ăn `Set 10 USD` / `Set 15 USD` kèm danh sách món trong `menu_package.menu_items` (jsonb), HĐ năm và một bảng giá nhà hàng đã duyệt (giá/pax, không chia phân khúc thị trường). Mỗi file có bản `_down.sql` để xoá lại.
 
+`db/demo/07_seed_quote_features.sql` (dữ liệu **giả**, mã NCC `DEMO-QF-*`) **không** nằm trong `db:seed:demo` (e2e dùng profile đó) — chạy riêng khi cần thử lọc hạng sao, khách sạn tương đương và bữa ăn trong báo giá: Hà Nội và Quảng Ninh mỗi nơi 3 khách sạn 4★ + 1 khách sạn 5★ (giá NET gần nhau) và 2 nhà hàng có suất trưa / tối, giá mùa Đông 2026–2027, áp mọi thị trường.
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/demo/07_seed_quote_features.sql      # nạp (chạy lại an toàn)
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/demo/07_seed_quote_features_down.sql # gỡ
+```
+
 ### Migration (tự chạy khi `docker compose up`)
 
 Service `migrate` chạy trước `api`: áp các file mới trong `db/migrations/` (node-pg-migrate, bảng `public.pgmigrations`), rồi nạp tài khoản dev `db/seed/*.sql`. `api` chỉ khởi động khi bước này thành công. Có migration mới → chỉ cần `docker compose up -d --build`, dữ liệu cũ giữ nguyên.
@@ -109,7 +116,7 @@ bbk-travel-api/
 │  ├─ migrations/      0001_baseline.sql (= init/00_init.sql), 0002_reference_data.sql (quyền + 5 vai trò + bộ phận), 0003_…
 │  ├─ init/            00_init.sql — schema đầy đủ để đọc (đồng bộ ngược sau mỗi migration)
 │  ├─ seed/            tài khoản dev (npm run db:seed:dev, từ chối khi NODE_ENV=production)
-│  └─ demo/            02_seed_demo.sql, 05_seed_svd.sql, 06_seed_restaurant.sql (profile "demo", npm run db:seed:demo)
+│  └─ demo/            02_seed_demo.sql, 05_seed_svd.sql, 06_seed_restaurant.sql, 07_seed_quote_features.sql (07 chạy riêng; profile "demo", npm run db:seed:demo)
 ├─ src/
 │  ├─ server.ts        khởi động + graceful shutdown (đóng HTTP server rồi pool pg)
 │  ├─ app.ts           createApp(ctx): middleware, router các module, /docs, error handler (dùng cho supertest)
