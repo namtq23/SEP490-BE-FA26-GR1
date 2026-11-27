@@ -1,6 +1,6 @@
 # Bộ dữ liệu test chuẩn (testset) — đặc tả
 
-> Trạng thái: **Bộ 0 + Bộ 1 đã làm** (27/11/2026). Bộ 2–5 chưa làm. Cách dùng: [README.md](README.md).
+> Trạng thái: **Bộ 0–5 và quy tắc giá đã làm** (27/11/2026). Chi tiết dữ liệu và kịch bản test: [README.md](README.md). Cách dùng: [README.md](README.md).
 > Nhánh: `feat/test-dataset` (từ `origin/main`). Toàn bộ dữ liệu là **hư cấu**, không phải giá hay NCC thật của BBK.
 
 ## 1. Mục tiêu
@@ -17,10 +17,9 @@
 |---|---|---|
 | **0** | Xoá dữ liệu hiện có + danh mục nền (mùa, phân khúc, tỷ giá, người dùng test) | — |
 | **1** | Lưu trú ✅ | 7 khách sạn |
-| **2** | Nhà hàng, Cảnh điểm | 5 + 5 |
-| **3** | Xe | 5 nhà xe |
-| **4** | Tour mẫu (lịch trình theo ngày, gắn dịch vụ của bộ 1–3) | 6 tour |
-| **5** | Quy tắc giá, đối tác, yêu cầu tour, báo giá, đoàn | dùng dữ liệu bộ 1–4 |
+| **2** | Nhà hàng, Cảnh điểm ✅ | 5 + 5 |
+| **3** | Xe ✅ | 5 nhà xe |
+| **4+5** | Đối tác, yêu cầu tour, tour, báo giá, đoàn (qua API) ✅ | 5 đối tác, 6 yêu cầu, 5 tour, 10 báo giá |
 
 - Quy mô **5–8 NCC cho mỗi loại** dịch vụ, tổng khoảng 22 NCC. Như vậy mỗi tour đều có đủ khách sạn, nhà hàng, cảnh điểm và xe ở đúng tỉnh.
 - NCC tập trung ở **4 cụm điểm đến**: Đà Nẵng–Hội An, Hà Nội–Hạ Long, Nha Trang, Phú Quốc. Tour và báo giá đi qua đúng các cụm này.
@@ -116,7 +115,7 @@ Tỉnh theo danh mục 34 tỉnh/thành sau sáp nhập 2025: Hội An thuộc T
   - KS-01: v1 APPROVED → v2 PENDING (test so sánh phiên bản).
   - KS-02: APPROVED.
   - KS-03: APPROVED theo phụ lục offer.
-  - KS-04: RETURNED, lý do `wrong_price`.
+  - KS-04: Thấp điểm APPROVED; Hè RETURNED, lý do `wrong_price`.
   - KS-05: Cuối 2026 v1 EXPIRED → v2 APPROVED; Thấp điểm APPROVED; Hè PENDING (phụ lục ưu đãi); 1 giá bị ẩn; 1 hạng phòng ngừng bán.
   - KS-06: DRAFT.
   - KS-07: APPROVED (Cuối 2026), NCC đã ngừng hợp tác.
@@ -125,36 +124,96 @@ Tỉnh theo danh mục 34 tỉnh/thành sau sáp nhập 2025: Hội An thuộc T
 
 ### Bộ 2 — Nhà hàng (5) + Cảnh điểm (5)
 
-- **Nhà hàng:** nhiều kiểu ẩm thực (Việt, Hoa, hải sản, buffet, chay). Mỗi nhà hàng có 2–3 suất ăn (`menu_package` kèm danh sách món), có số khách tối thiểu, giá/pax, và 1 suất đã ngừng bán.
-- **Cảnh điểm:** Bà Nà (hư cấu hoá), vịnh, bảo tàng, show diễn, cáp treo. Vé người lớn / trẻ em / người cao tuổi, có điều kiện áp dụng.
-- Trạng thái bảng giá trộn như bộ 1.
+Theo đúng cách app nhập giá: **nhà hàng** dùng bảng giá USD/khách, không chia phân khúc (một suất = một ô). **Cảnh điểm** nhập giá vé VND/khách **áp mọi thị trường** thẳng vào Kho giá (`attraction-prices`, không qua duyệt), gắn HĐ + mùa hoặc quanh năm không HĐ. Bảng giá vé chia phân khúc là mô hình cũ (trước `ed0e697`), không dựng.
+
+| Mã | Cơ sở (hư cấu) | Tỉnh | Hợp đồng | Bảng giá |
+|---|---|---|---|---|
+| TS-NH-01 | Nhà hàng Hải sản Mây Biển | Đà Nẵng | Năm 2027, FOC 20+1 | Thấp điểm APPROVED · Hè PENDING |
+| TS-NH-02 | Nhà hàng Phố Hội | Đà Nẵng (Hội An) | Mùa hè 2027 | Hè APPROVED |
+| TS-NH-03 | Nhà hàng Kim Long (món Hoa) | Hà Nội | Năm 2027, FOC 15+1 | Thấp điểm APPROVED · Hè RETURNED (`other`) |
+| TS-NH-04 | Buffet Vịnh Ngọc | Quảng Ninh | Năm 2027, FOC 10+1 theo quy tắc (bảng giá không ghi FOC) | Thấp điểm v1 EXPIRED → v2 APPROVED · Hè DRAFT |
+| TS-NH-05 | Nhà hàng chay Tịnh Tâm | Khánh Hòa | 10/2026 – 09/2027 | Cuối 2026 APPROVED · Thấp điểm APPROVED |
+| TS-CD-01 | Khu du lịch Đỉnh Mây (cáp treo) | Đà Nẵng | Năm 2027 | Giá vé mùa Thấp điểm + Hè |
+| TS-CD-02 | Du thuyền Vịnh Ngọc | Quảng Ninh | Năm 2027 | Giá vé mùa Thấp điểm + Hè |
+| TS-CD-03 | Show Ký Ức Phố Cổ | Hà Nội | Không HĐ | Giá trực tiếp 2027 |
+| TS-CD-04 | Tour đảo San Hô Xanh | Khánh Hòa | 10/2026 – 09/2027 | Giá vé mùa Cuối 2026 + Thấp điểm |
+| TS-CD-05 | Bảo tàng Gốm Cổ | Đà Nẵng | Không HĐ | Giá trực tiếp 2026 + 2027, 1 vé ngừng bán |
 
 ### Bộ 3 — Xe (5 nhà xe)
 
-- Mỗi nhà xe thuộc một vùng (Bắc / Trung / Nam), có tuyến (đón sân bay, city tour, liên tỉnh) với số km và số giờ chuẩn.
-- Giá theo loại xe (dùng loại xe đang có: 4/7/16/29/45 chỗ), có giá km phát sinh.
+Bảng giá VND/chuyến × 3 phân khúc, có giá km phát sinh. Một bảng giá chỉ có một ô cho mỗi tuyến × phân khúc, nên **mỗi tuyến ứng với một cỡ xe** (ví dụ "Đón/tiễn sân bay Đà Nẵng – xe 16 chỗ" và "– xe 29 chỗ"). Ô giá gắn `vehicle_type`, để báo giá gợi ý xe đủ chỗ.
 
-### Bộ 4 — Tour mẫu (6 tour)
+| Mã | Nhà xe (hư cấu) | Tỉnh / vùng | Tuyến | Bảng giá |
+|---|---|---|---|---|
+| TS-XE-01 | Xe du lịch Sông Hàn | Đà Nẵng / Trung | 6 (sân bay 16/29/45, ĐN–Hội An 29/45, ĐN–Đỉnh Mây 29) | Thấp điểm + Hè APPROVED |
+| TS-XE-02 | Vận tải Hồng Hà | Hà Nội / Bắc | 5 (Nội Bài 16/29, HN–Hạ Long 29/45, city tour 29) | Thấp điểm APPROVED · Hè PENDING |
+| TS-XE-03 | Vận chuyển Biển Xanh | Khánh Hòa / Trung | 3 (Cam Ranh 16/29, city tour 29) | Cuối 2026 APPROVED · Thấp điểm v1 APPROVED → v2 PENDING |
+| TS-XE-04 | Lữ hành Đảo Ngọc | An Giang (Phú Quốc) / Nam | 2 | HĐ đang đàm phán · Thấp điểm DRAFT |
+| TS-XE-05 | Hạ Long Limousine | Quảng Ninh / Bắc | 1 | NCC `INACTIVE` · Cuối 2026 APPROVED |
 
-| Mã | Tour | Ngày/đêm | Trạng thái |
+### Bộ 4+5 — Đối tác, yêu cầu tour, tour, báo giá ✅
+
+**Cách nạp: gọi API thật**, không viết SQL, qua script `db/testset/api/50_sales.mjs`, đăng nhập bằng tài khoản dev.
+- Lý do: báo giá có hàng chục cột do app tính (số lượng giá vốn/giá bán, FOC, phụ thu phòng đơn, điều chỉnh theo quy tắc giá, tổng do trigger tính). Mọi chuyển trạng thái đều qua hàm DB. Gọi API thì dữ liệu giống hệt khi người dùng bấm trên UI, `audit_log` ghi đúng người.
+- Cần API đang chạy (mặc định `http://localhost:3000`, đổi bằng `TESTSET_API_URL`).
+- Mã tour (`TM-xxxx`) và số báo giá do app tự sinh. Dữ liệu testset được nhận diện qua **đối tác `TS-AG-*`** và **yêu cầu tour `TS-YC-*`**. Mọi tour đều tạo từ một yêu cầu `TS-YC-*`.
+- Ngày tạo/gửi/chốt sẽ là thời điểm chạy script. Không chỉnh lùi ngày.
+- Gỡ: `50_sales_down.sql` xoá báo giá, đoàn, tour, yêu cầu, đối tác gắn với `TS-AG-*` và `TS-YC-*`.
+
+#### Đối tác đại lý (5)
+
+| Mã | Đối tác (hư cấu) | Quốc gia | Ghi chú test |
 |---|---|---|---|
-| TS-T01 | Đà Nẵng – Hội An – Bà Nà | 4N3Đ | ACTIVE |
-| TS-T02 | Hà Nội – Hạ Long | 5N4Đ | ACTIVE |
-| TS-T03 | Nha Trang biển đảo | 4N3Đ | ACTIVE |
-| TS-T04 | Phú Quốc nghỉ dưỡng | 4N3Đ | DRAFT |
-| TS-T05 | Xuyên Việt Hà Nội – Đà Nẵng – Hội An | 7N6Đ | ACTIVE (tour dài, nhiều tỉnh) |
-| TS-T06 | Hạ Long 2N1Đ (bản cũ) | 2N1Đ | ARCHIVED |
+| TS-AG-01 | Hoa Mỹ Lữ Hành (華美旅行社) | Đài Loan | Đối tác chính, nhiều báo giá nhất |
+| TS-AG-02 | Đài Trung Tinh Quang Travel | Đài Loan | 1 yêu cầu, 1 báo giá đã chốt |
+| TS-AG-03 | Quảng Châu Thiên Hành Quốc Lữ | Trung Quốc | Báo giá bị huỷ |
+| TS-AG-04 | Hương Giang Hoàn Cầu Tours | Hồng Kông | Báo giá chờ duyệt / bị trả về |
+| TS-AG-05 | Áo Môn Kim Liên Lữ Du | Macao | **Không có giao dịch**, để test xoá đối tác |
 
-- Mỗi ngày có tỉnh (`tour_day_area`), số đêm và tiêu đề.
-- Mỗi ngày gắn các dịch vụ (`tour_item`): phòng, suất ăn, vé, tuyến xe, đều lấy từ bảng giá đã **APPROVED** của bộ 1–3.
-- Mô tả tour có đủ 3 thứ tiếng.
+Hạn chế dịch vụ theo đối tác (`partner_service_restriction`) gắn với nhà hàng, nên để sang bộ 2.
 
-### Bộ 5 — Nghiệp vụ báo giá (đặc tả chi tiết khi tới bước này)
+#### Yêu cầu tour (6)
 
-- Quy tắc giá (FOC, phụ thu, sự kiện giá), 3 đối tác (agent Đài Loan, Trung Quốc, Hồng Kông), 3 yêu cầu tour.
-- Báo giá phủ đủ trạng thái: `DRAFT`, `READY`, chờ Tổng quản duyệt (`approval_status = PENDING`), `REJECTED`, `SENT`, `UNDER_REVIEW`, `CONFIRMED`, `CANCELLED`.
-- Báo giá còn có: nhiều phiên bản, người cộng tác, nhiều mức số khách (pax tier).
-- 1 đoàn sinh từ báo giá đã chốt.
+| Mã | Đối tác | Nội dung | Điểm cần test |
+|---|---|---|---|
+| TS-YC-01 | AG-01 | Đà Nẵng – Hội An 4N3Đ, 20 khách + 1 HDV, 4★, phân khúc TW | Có `source_text` (email gốc tiếng Trung) để test AI đọc yêu cầu |
+| TS-YC-02 | AG-01 | Hà Nội – Hạ Long 5N4Đ, 15 khách, 5★ | Có ngân sách/khách |
+| TS-YC-03 | AG-02 | Nha Trang 4N3Đ, 30 khách | Dẫn tới báo giá đã chốt + đoàn |
+| TS-YC-04 | AG-03 | Đà Nẵng 3N2Đ, 25 khách, phân khúc CN | Dẫn tới báo giá bị huỷ |
+| TS-YC-05 | AG-04 | Hà Nội – Hạ Long 4N3Đ, 18 khách, phân khúc HKMO | Dẫn tới báo giá chờ duyệt / bị trả về |
+| TS-YC-06 | AG-01 | Phú Quốc 4N3Đ, 12 khách | **Chưa có tour**, để test tạo tour từ yêu cầu |
+
+#### Tour (5, mỗi tour gắn một yêu cầu)
+
+Tour 01 → YC-01, 02 → YC-02, 03 → YC-03, 04 → YC-04, 05 → YC-05. Mỗi ngày có tỉnh, số đêm, tiêu đề. Khi lập báo giá, app tự tạo bản sao tour (gắn cùng yêu cầu) nên tổng số tour trong DB lớn hơn 5.
+- **Phòng khách sạn** gắn với giá APPROVED của bộ 1.
+- **Ăn, xe, vé** gắn với giá APPROVED của bộ 2–3 (nhà hàng, cảnh điểm, xe ở cùng tỉnh).
+
+#### Báo giá (10, tạo qua API)
+
+| # | Sale | Đối tác / tour | Trạng thái | Điểm cần test |
+|---|---|---|---|---|
+| Q1 | SALE-01 | AG-01 / T01 | `DRAFT` | Nháp đơn giản, 20+1 khách |
+| Q2 | SALE-01 | AG-01 / T01 | `DRAFT` | 2 phương án (KS 4★ vs 5★) + 3 mức số khách 10–14 / 15–19 / 20–25 |
+| Q3 | SALE-02 | AG-04 / T05 | `DRAFT`, duyệt `PENDING` | Chờ Tổng quản duyệt |
+| Q4 | SALE-02 | AG-04 / T05 | `DRAFT`, duyệt `REJECTED` | Bị Tổng quản trả về, có lý do |
+| Q5 | SALE-02 | AG-01 / T02 | `DRAFT`, duyệt `APPROVED` | Đã duyệt, chờ sale gửi khách |
+| Q6 | SALE-01 | AG-01 / T02 | `SENT` | Đã gửi khách |
+| Q7 | SALE-01 | AG-01 / T01 | `UNDER_REVIEW`, **v1 → v2** | Khách thương lượng, có phiên bản 2 kèm lý do |
+| Q8 | SALE-01 | AG-02 / T03 | `CONFIRMED` + dự toán + 1 đoàn `PREPARING` | Báo giá chốt, ai cũng xem được |
+| Q9 | SALE-01 | AG-03 / T04 | `CANCELLED` | Lý do huỷ "khách chuyển sang công ty khác" |
+| Q10 | SALE-01 | AG-01 / T02 | `DRAFT`, chia sẻ cho SALE-02 | Người cộng tác |
+
+- Báo giá tính bằng USD (API chỉ nhận USD), tỷ giá 26.000 VND/USD, markup 12–15% theo phân khúc.
+- Không có trạng thái `READY`, vì app không còn luồng nào dùng tới.
+- **Để có báo giá chờ duyệt:** SALE có quyền gửi thẳng (`quotation.send_direct`). Script sẽ thêm một override REVOKE quyền này cho **SALE-02** (`user_permission`), để SALE-02 phải gửi Tổng quản (`TQ-01`) duyệt. SALE-01 vẫn gửi thẳng như bình thường. File down sẽ gỡ override này.
+- Không gửi email thật (`/emails` cần SMTP). Gửi khách dùng `POST /quotations/:id/send`.
+
+#### Cần chốt
+
+1. ✅ Làm bộ 2–3 trước (đã xong 27/11/2026).
+2. ✅ Thu quyền gửi thẳng của SALE-02 (đã làm).
+3. ✅ Quy tắc giá: `api/45_pricing_rules.mjs`, nạp trước báo giá (15 quy tắc, xem README).
 
 ## 5. Xoá dữ liệu hiện có (`00_wipe.sql`)
 

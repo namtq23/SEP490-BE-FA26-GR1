@@ -3,7 +3,7 @@
 //   node scripts/db-testset.mjs snapshot          pg_dump DB (qua docker compose) → db/testset/.backups/<thời điểm>.dump
 //   node scripts/db-testset.mjs restore <file>    pg_restore --clean từ file snapshot
 //   node scripts/db-testset.mjs wipe              xoá toàn bộ dữ liệu nghiệp vụ (00_wipe.sql) — tự snapshot trước
-//   node scripts/db-testset.mjs up                nạp các bộ theo thứ tự (10_, 20_, …); bộ đã có thì bỏ qua
+//   node scripts/db-testset.mjs up                nạp các bộ theo thứ tự (10_, 20_, … SQL; 50_ gọi API — cần API chạy); bộ đã có thì bỏ qua
 //   node scripts/db-testset.mjs down              gỡ các bộ theo thứ tự ngược (…_down.sql)
 //   node scripts/db-testset.mjs reset             down rồi up
 //   node scripts/db-testset.mjs fresh             snapshot → wipe → up (về đúng bộ chuẩn, bỏ mọi dữ liệu khác)
@@ -30,14 +30,39 @@ const dbName = dbUrl.pathname.slice(1);
 const files = readdirSync(DIR)
   .filter((f) => /^\d\d_.+\.sql$/.test(f))
   .sort();
-const upFiles = files.filter((f) => !f.startsWith('00_') && !f.endsWith('_down.sql'));
+// Bước nạp: file SQL (db/testset/sql) và script gọi API (db/testset/api/NN_*.mjs), chạy theo số thứ tự.
+const API_DIR = 'db/testset/api';
+const upFiles = [
+  ...files.filter((f) => !f.startsWith('00_') && !f.endsWith('_down.sql')),
+  ...readdirSync(API_DIR).filter((f) => /^\d\d_.+\.mjs$/.test(f)),
+].sort();
+
+/** Nạp theo thứ tự: gom các file SQL liền nhau vào một phiên, script .mjs chạy riêng (gọi API thật). */
+async function runUp(list) {
+  let batch = [];
+  for (const f of [...list, null]) {
+    if (f?.endsWith('.sql')) {
+      batch.push(f);
+      continue;
+    }
+    if (batch.length) await runSql(batch);
+    batch = [];
+    if (!f) break;
+    console.log(`→ ${f} (API)`);
+    execFileSync('node', [join(API_DIR, f)], { stdio: 'inherit', env: { ...process.env, DATABASE_URL } });
+  }
+}
 const downFiles = files.filter((f) => f.endsWith('_down.sql')).reverse();
 
 async function runSql(list) {
   const client = new pg.Client({ connectionString: DATABASE_URL });
-  client.on('notice', (n) => console.log(`  ${n.message}`));
+  client.on('notice', (n) => {
+    if (n.code !== '42P07') console.log(`  ${n.message}`); // bỏ "relation … already exists, skipping"
+  });
   await client.connect();
   try {
+    // Hàm pg_temp dùng chung cho các file nạp (sống theo phiên kết nối này).
+    await client.query(readFileSync(join(DIR, '_helpers.sql'), 'utf8'));
     for (const f of list) {
       console.log(`→ ${f}`);
       // Mỗi file tự BEGIN/COMMIT; lỗi giữa chừng → ROLLBACK, không để dữ liệu dở.
@@ -109,15 +134,16 @@ const actions = {
     await snapshot();
     await runSql(['00_wipe.sql']);
   },
-  up: () => runSql(upFiles),
+  up: () => runUp(upFiles),
   down: () => runSql(downFiles),
   reset: async () => {
     await runSql(downFiles);
-    await runSql(upFiles);
+    await runUp(upFiles);
   },
   fresh: async () => {
     await snapshot();
-    await runSql(['00_wipe.sql', ...upFiles]);
+    await runSql(['00_wipe.sql']);
+    await runUp(upFiles);
   },
   docs,
 };
