@@ -179,6 +179,17 @@ export interface EstimateCategory {
   name: string;
 }
 
+export interface ExchangeRatePeriod {
+  createdAt: Generated<Timestamp>;
+  id: Generated<number>;
+  note: string | null;
+  rate: Numeric;
+  updatedAt: Generated<Timestamp>;
+  updatedBy: number;
+  validFrom: string;
+  validTo: string;
+}
+
 export interface FeedbackCriterion {
   code: string;
   createdAt: Generated<Timestamp>;
@@ -1287,6 +1298,7 @@ export interface DB {
   country: Country;
   department: Department;
   estimateCategory: EstimateCategory;
+  exchangeRatePeriod: ExchangeRatePeriod;
   feedbackCriterion: FeedbackCriterion;
   feedbackForm: FeedbackForm;
   groupGuest: GroupGuest;

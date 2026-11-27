@@ -33,7 +33,7 @@ export interface TourEstimateInput {
   startDate: string;
   adultCount: number;
   childCount: number;
-  /** VND/USD; bỏ trống → tỷ giá của báo giá USD gần nhất. */
+  /** VND/USD; bỏ trống → tỷ giá của kỳ đang hiệu lực (Cấu hình › Tỷ giá). */
   exchangeRate?: number;
 }
 

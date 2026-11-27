@@ -11,6 +11,7 @@ import { contractKindRoutes } from './contract-kinds.routes.js';
 import { visaTypeRoutes } from './visa-types.routes.js';
 import { administrativeAreaRoutes } from './administrative-areas.routes.js';
 import { countryRoutes } from './countries.routes.js';
+import { exchangeRateRoutes } from './exchange-rates.routes.js';
 
 const canRead = [Permission.CatalogView, Permission.CatalogManage, Permission.UserAdmin];
 const adminOnly = [Permission.UserAdmin];
@@ -263,6 +264,7 @@ export const catalogModule: AppModule = {
       ...visaTypeRoutes(ctx),
       ...administrativeAreaRoutes(ctx),
       ...countryRoutes(ctx),
+      ...exchangeRateRoutes(ctx),
     ];
   },
 };
