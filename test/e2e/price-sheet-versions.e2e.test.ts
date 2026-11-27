@@ -1,7 +1,14 @@
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTransaction } from '../../src/db/transaction.js';
-import { addDays, createE2EContext, login, uniqueSuffix, type E2EContext } from './setup.js';
+import {
+  addDays,
+  createE2EContext,
+  login,
+  revokePermission,
+  uniqueSuffix,
+  type E2EContext,
+} from './setup.js';
 
 /** UC-K03 — lịch sử phiên bản bảng giá theo NCC và liên kết Kho giá → bảng giá. */
 describe('UC-K03 price sheet versions by supplier', () => {
@@ -30,8 +37,12 @@ describe('UC-K03 price sheet versions by supplier', () => {
   const versions = (role: string, id = supplierId) =>
     call('get', `/price-sheets/suppliers/${id}/versions`, role);
 
+  // Luồng chờ duyệt: nhân viên không có quyền gửi thẳng (mặc định có, xem 0050).
+  const restores: (() => Promise<void>)[] = [];
+
   beforeAll(async () => {
     ctx = createE2EContext();
+    restores.push(await revokePermission(ctx.app, 'NV-LT', 'price_sheet.submit_direct'));
     for (const role of ['NV-LT', 'QL-LT', 'NV-NH', 'SALE-01', 'QT-ADMIN'])
       tokens[role] = await login(ctx.app, role);
     const countries = await call('get', '/catalog/countries').query({ search: 'VN' }).expect(200);
@@ -68,6 +79,7 @@ describe('UC-K03 price sheet versions by supplier', () => {
 
   afterAll(async () => {
     try {
+      for (const restore of restores) await restore();
       if (ctx && supplierId)
         await withTransaction(ctx.database.db, 1, async (trx) => {
           await trx.deleteFrom('servicePrice').where('priceContractId', '=', contractId).execute();
