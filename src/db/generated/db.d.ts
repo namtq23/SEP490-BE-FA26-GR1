@@ -655,6 +655,10 @@ export interface QuotationFeedbackScore {
 
 export interface QuotationItem {
   /**
+   * Tên lựa chọn tương đương (tối đa 5) in kèm "hoặc tương đương" trên bản gửi khách; không ảnh hưởng giá.
+   */
+  alternatives: Generated<string[]>;
+  /**
    * Giá vốn/đv trước quy tắc giá (tiền báo giá). cost_unit_price = gốc + điều chỉnh đang bật.
    */
   baseCostUnitPrice: Numeric;

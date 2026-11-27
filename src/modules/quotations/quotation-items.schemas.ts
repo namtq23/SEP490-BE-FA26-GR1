@@ -10,7 +10,9 @@ export const QuotationItemSchema = z
     id: z.number().int(),
     dayNumber: z.number().int().nullable(),
     serviceCategory: z.string().nullable(),
-    meals: z.array(z.string()).openapi({ description: 'Bữa dịch vụ đảm nhận: B sáng, L trưa, D tối (UC-T03)' }),
+    meals: z
+      .array(z.string())
+      .openapi({ description: 'Bữa dịch vụ đảm nhận: B sáng, L trưa, D tối (UC-T03)' }),
     supplierId: z.number().int().nullable(),
     supplierName: z.string().nullable(),
     supplierNameEn: z.string().nullable().openapi({ description: 'Tên NCC tiếng Anh (bản gửi khách EN)' }),
@@ -57,7 +59,9 @@ export const QuotationItemSchema = z
     costTotalAmount: z.number().nullable().openapi({ description: 'Cột sinh tự động' }),
     totalAmount: z.number().nullable().openapi({ description: 'Cột sinh tự động' }),
     singleRoomCount: z.number().openapi({ description: 'Số phòng đơn của dòng lưu trú (E1-06)' }),
-    singleSupplementCost: z.number().openapi({ description: 'Phụ thu phòng đơn NET / phòng / đêm (tiền báo giá)' }),
+    singleSupplementCost: z
+      .number()
+      .openapi({ description: 'Phụ thu phòng đơn NET / phòng / đêm (tiền báo giá)' }),
     singleSupplementPrice: z
       .number()
       .openapi({ description: 'Phụ thu phòng đơn bán / phòng / đêm = NET × (1 + markup chung)' }),
@@ -71,11 +75,24 @@ export const QuotationItemSchema = z
       .nullable()
       .openapi({ description: 'Cột sinh tự động; cộng vào tổng báo giá' }),
     optionIds: z.array(z.number().int()),
+    alternatives: z
+      .array(z.string())
+      .openapi({ description: 'Lựa chọn tương đương in kèm "hoặc tương đương"; không ảnh hưởng giá' }),
   })
   .openapi('QuotationItem');
 
 const qty = () => z.number().min(0);
 export const itemFields = z.object({
+  alternatives: z
+    .array(z.string().trim().min(1).max(200))
+    .max(5, 'Tối đa 5 lựa chọn tương đương')
+    .optional()
+    .openapi({
+      description:
+        'Tên lựa chọn tương đương (vd khách sạn cùng hạng, cùng giá). Bản gửi khách in "X hoặc Y hoặc tương đương"; ' +
+        'giá vẫn tính theo dòng chính. Gửi [] để xoá.',
+      example: ['Novotel Hà Nội', 'Sheraton Hanoi West'],
+    }),
   resource: ResourceInputSchema.optional(),
   dayNumber: z.number().int().positive().optional(),
   serviceCategory: z.enum(['ACCOMMODATION', 'TRANSPORT', 'DINING', 'ATTRACTION', 'VISA']).optional(),
@@ -126,7 +143,9 @@ export const itemFields = z.object({
     .min(0)
     .max(1000)
     .optional()
-    .openapi({ description: 'Số phòng đơn của dòng lưu trú; phụ thu tự tính từ ô giá, cộng vào tổng (E1-06)' }),
+    .openapi({
+      description: 'Số phòng đơn của dòng lưu trú; phụ thu tự tính từ ô giá, cộng vào tổng (E1-06)',
+    }),
   // Khớp NUMERIC(18,2): tối đa 2 chữ số thập phân, để DB lưu đúng số Sale nhập (không làm tròn ngầm).
   singleSupplementOverride: z
     .number()
