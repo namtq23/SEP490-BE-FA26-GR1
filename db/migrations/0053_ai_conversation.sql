@@ -1,6 +1,6 @@
 -- Up Migration
 -- BE-AQA-03 — hội thoại hỏi đáp tài liệu (spec BE-AQA §7, chốt 25/11/2026). Spec ghi số 0044; đặt lại
--- 0049 theo thứ tự merge trên main.
+-- 0053 theo thứ tự merge trên main (sau 0051_feedback_web_form, 0052_exchange_rate_period).
 --  * ai_conversation: một phiên hỏi của một người, kèm phạm vi { quotationId?, quotationItemId?, supplierId? };
 --  * ai_message: câu hỏi, câu trả lời, trích dẫn, 👍/👎 và góp ý.
 -- Hội thoại tự xoá sau 180 ngày (job ngày trong worker AI, quyết định BE-AQA Q3).
