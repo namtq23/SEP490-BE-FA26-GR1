@@ -269,7 +269,7 @@ async function main() {
     if (missing.length) console.log(`    ! ${tourKey} ${start}: ${missing.length} dòng chưa có giá (${[...new Set(missing.map((m) => m.status))]})`);
     const created = await api(by, 'POST', `/tours/${tourId}/quotations`, {
       partnerAgentId: ag[partner], marketSegmentId: seg[segCode], startDate: start, validUntil: '2027-02-28',
-      payingGuestCount: paying, focGuestCount: foc, currencyCode: 'USD', exchangeRate: 26000, markupPercent: markup,
+      payingGuestCount: paying, focGuestCount: foc, currencyCode: 'USD', markupPercent: markup,
       singleRoomSupplement: null, isNoShopping: false, flightInfo: '', items,
     });
     return created.id ?? created.quotation?.id;

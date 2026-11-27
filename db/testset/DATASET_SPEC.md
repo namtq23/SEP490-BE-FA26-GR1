@@ -204,7 +204,7 @@ Tour 01 → YC-01, 02 → YC-02, 03 → YC-03, 04 → YC-04, 05 → YC-05. Mỗi
 | Q9 | SALE-01 | AG-03 / T04 | `CANCELLED` | Lý do huỷ "khách chuyển sang công ty khác" |
 | Q10 | SALE-01 | AG-01 / T02 | `DRAFT`, chia sẻ cho SALE-02 | Người cộng tác |
 
-- Báo giá tính bằng USD (API chỉ nhận USD), tỷ giá 26.000 VND/USD, markup 12–15% theo phân khúc.
+- Báo giá tính bằng USD (API chỉ nhận USD); tỷ giá lấy theo kỳ tỷ giá do Tổng quản cấu hình (DB dev mẫu: 25.400 VND/USD, `db/seed/05_dev_exchange_rate.sql`), markup 12–18% theo phân khúc.
 - Không có trạng thái `READY`, vì app không còn luồng nào dùng tới.
 - **Để có báo giá chờ duyệt:** SALE có quyền gửi thẳng (`quotation.send_direct`). Script sẽ thêm một override REVOKE quyền này cho **SALE-02** (`user_permission`), để SALE-02 phải gửi Tổng quản (`TQ-01`) duyệt. SALE-01 vẫn gửi thẳng như bình thường. File down sẽ gỡ override này.
 - Không gửi email thật (`/emails` cần SMTP). Gửi khách dùng `POST /quotations/:id/send`.
