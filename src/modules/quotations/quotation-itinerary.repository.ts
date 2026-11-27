@@ -127,7 +127,9 @@ export const quotationItineraryRepository = {
     await db
       .insertInto('tourDay')
       .values({ tourId, dayNumber, title, description, ...optional })
-      .onConflict((oc) => oc.columns(['tourId', 'dayNumber']).doUpdateSet({ title, description, ...optional }))
+      .onConflict((oc) =>
+        oc.columns(['tourId', 'dayNumber']).doUpdateSet({ title, description, ...optional }),
+      )
       .execute();
   },
   async linkItem(
@@ -142,6 +144,8 @@ export const quotationItineraryRepository = {
       sourceItemId?: number;
       servicePriceId?: number | null;
       resource?: ResourceInput;
+      /** UC-T03: bữa dịch vụ đảm nhận (B/L/D); không gửi = giữ bữa của dòng cũ cùng loại. */
+      meals?: readonly string[];
     },
   ) {
     const tourId = await privateTour(db, quotationId);
@@ -192,8 +196,13 @@ export const quotationItineraryRepository = {
         quantity: input.quantity,
         unit: input.unit ?? current?.unit,
         serviceCategory: category,
-        // Đổi NCC/dịch vụ cùng loại thì giữ bữa ăn của dòng cũ (UC-T03).
-        meals: current && current.serviceCategory === category ? normalizeMeals(category, current.meals ?? []) : [],
+        // Sale chọn bữa (UC-T03) → dùng bữa đó; không thì đổi NCC/dịch vụ cùng loại giữ bữa của dòng cũ.
+        meals:
+          input.meals !== undefined
+            ? normalizeMeals(category, input.meals)
+            : current && current.serviceCategory === category
+              ? normalizeMeals(category, current.meals ?? [])
+              : [],
         servicePriceId: input.servicePriceId === undefined ? current?.servicePriceId : input.servicePriceId,
         roomTypeId: resource?.roomTypeId,
         vehicleRouteId: resource?.vehicleRouteId,
