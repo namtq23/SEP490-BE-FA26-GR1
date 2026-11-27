@@ -32,6 +32,8 @@ const ITEM_COPY_COLUMNS = [
   'singleSupplementCost',
   'singleSupplementPrice',
   'singleSupplementOverride',
+  // FE #175: lựa chọn tương đương in kèm trên bản gửi khách.
+  'alternatives',
 ] as const;
 
 /** Sao chép dữ liệu con của báo giá sang phiên bản mới. */
