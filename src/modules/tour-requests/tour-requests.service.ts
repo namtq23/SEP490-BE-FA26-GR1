@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
 import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/errors/index.js';
@@ -26,6 +27,14 @@ export function createTourRequestsService({
         { path: 'requestCode', message: 'Mã yêu cầu đã tồn tại.' },
       ]);
   }
+  /** `YC-00042`; nếu mã đó đã bị nhập tay trước đây thì thêm hậu tố `-2`, `-3`… */
+  async function autoCode(executor: Executor, id: number) {
+    const base = `YC-${String(id).padStart(5, '0')}`;
+    for (let n = 1; ; n++) {
+      const code = n === 1 ? base : `${base}-${n}`;
+      if (!(await repo.codeOwner(executor, code))) return code;
+    }
+  }
   async function partnerExists(executor: Executor, id: number) {
     if (!(await repo.partner(executor, id))) throw new BusinessRuleError('Đối tác không tồn tại.');
   }
@@ -53,9 +62,14 @@ export function createTourRequestsService({
     create: (actorId: number, input: TourRequestInput) =>
       runInTx(actorId, async (trx) => {
         await partnerExists(trx, input.partnerAgentId);
-        await unique(trx, input.requestCode);
+        if (input.requestCode) await unique(trx, input.requestCode);
         await catalogRefs(trx, input);
-        const { id } = await repo.create(trx, input);
+        // Không nhập mã → giữ chỗ bằng mã tạm rồi đặt mã theo id (không trùng, không tranh chấp số thứ tự).
+        const { id } = await repo.create(trx, {
+          ...input,
+          requestCode: input.requestCode ?? `TMP-${randomUUID()}`,
+        });
+        if (!input.requestCode) await repo.setCode(trx, id, await autoCode(trx, id));
         if (input.areaIds) await repo.replaceAreas(trx, id, input.areaIds);
         return get(id, trx);
       }),

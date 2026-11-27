@@ -93,12 +93,14 @@ export const tourRequestsRepository = {
     db.selectFrom('starTier').select('id').where('id', '=', id).executeTakeFirst(),
   marketSegment: (db: Executor, id: number) =>
     db.selectFrom('marketSegment').select('id').where('id', '=', id).executeTakeFirst(),
-  create: (db: Executor, input: TourRequestInput) =>
+  create: (db: Executor, input: TourRequestInput & { requestCode: string }) =>
     db
       .insertInto('tourRequest')
       .values({ ...columns(input), partnerAgentId: input.partnerAgentId, requestCode: input.requestCode })
       .returning('id')
       .executeTakeFirstOrThrow(),
+  setCode: (db: Executor, id: number, code: string) =>
+    db.updateTable('tourRequest').set({ requestCode: code }).where('id', '=', id).execute(),
   /** Mọi lần sửa đều đổi updated_at — gợi ý chuyến đã lưu theo phiên bản cũ hết hiệu lực. */
   update: (db: Executor, id: number, input: TourRequestUpdate) =>
     db
