@@ -1,0 +1,86 @@
+name: CI
+
+# Chặn lỗi lọt vào main: mỗi PR và mỗi lần push lên main đều phải qua lint, type-check, unit test, build
+# và e2e trên PostgreSQL thật (pgvector, như docker-compose).
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  TZ: Asia/Ho_Chi_Minh
+
+jobs:
+  check:
+    name: Lint · Type-check · Unit test · Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Cài thư viện
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Unit test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+  e2e:
+    name: E2E (PostgreSQL + pgvector)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: bbk_travel
+          POSTGRES_USER: bbk
+          POSTGRES_PASSWORD: bbk_ci_password
+          TZ: Asia/Ho_Chi_Minh
+          PGTZ: Asia/Ho_Chi_Minh
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U bbk -d bbk_travel"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # global-setup tạo DB `bbk_travel_test`, chạy migration + seed dev + demo rồi mới chạy e2e.
+      DATABASE_URL: postgres://bbk:bbk_ci_password@localhost:5432/bbk_travel
+      # Chỉ dùng trong CI (không phải bí mật thật): app bắt buộc ≥ 32 ký tự.
+      JWT_SECRET: ci-only-jwt-secret-not-used-anywhere-0123456789
+      AI_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Cài thư viện
+        run: npm ci --no-audit --no-fund
+
+      - name: E2E
+        run: npm run test:e2e
