@@ -613,6 +613,8 @@ CREATE TABLE bbk_travel.quotation_item (
  single_supplement_override NUMERIC(18,2) CHECK (single_supplement_override >= 0),
  single_supplement_total NUMERIC(18,2) GENERATED ALWAYS AS (COALESCE(single_supplement_override,
                                  ROUND(single_room_count * occurrence_count * single_supplement_price, 2))) STORED,
+ -- 0053: lựa chọn tương đương in kèm "hoặc tương đương" trên bản gửi khách; không ảnh hưởng giá.
+ alternatives TEXT[] NOT NULL DEFAULT '{}' CONSTRAINT quotation_item_alternatives_check CHECK (cardinality(alternatives) <= 5),
  CHECK (cost_quantity <= quantity AND sale_quantity <= quantity AND supplier_foc_quantity <= quantity),
  CHECK (service_price_id IS NOT NULL OR price_source <> 'REPOSITORY' OR item_type <> 'SERVICE'),
  UNIQUE (quotation_id, item_order),
@@ -1525,6 +1527,7 @@ COMMENT ON COLUMN bbk_travel.quotation_item.single_room_count IS 'Số phòng đ
 COMMENT ON COLUMN bbk_travel.quotation_item.single_supplement_cost IS 'Phụ thu phòng đơn NET / phòng / đêm theo tiền báo giá (engine điền từ ô giá).';
 COMMENT ON COLUMN bbk_travel.quotation_item.single_supplement_price IS 'Phụ thu phòng đơn bán / phòng / đêm = NET × (1 + markup chung) (engine điền).';
 COMMENT ON COLUMN bbk_travel.quotation_item.single_supplement_override IS 'Tổng phụ thu phòng đơn của dòng do Sale nhập tay (tiền báo giá); NULL = tự tính.';
+COMMENT ON COLUMN bbk_travel.quotation_item.alternatives IS 'Tên lựa chọn tương đương (tối đa 5) in kèm "hoặc tương đương" trên bản gửi khách; không ảnh hưởng giá.';
 COMMENT ON COLUMN bbk_travel.quotation_item.base_cost_unit_price IS 'Giá vốn/đv trước quy tắc giá (tiền báo giá). cost_unit_price = gốc + điều chỉnh đang bật.';
 COMMENT ON COLUMN bbk_travel.quotation_item.markup_percent IS 'Markup engine dùng cho dòng (quy tắc MARKUP hoặc markup báo giá). NULL khi giá bán MANUAL.';
 COMMENT ON COLUMN bbk_travel.quotation_item.sale_price_mode IS 'AUTO = giá bán theo quy tắc; MANUAL = Sale nhập, engine không ghi đè.';

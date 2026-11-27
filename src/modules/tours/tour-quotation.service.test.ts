@@ -42,6 +42,10 @@ vi.mock('../quotations/quotation-repricing.js', () => ({
 vi.mock('./quotation-drafts.repository.js', () => ({
   quotationDraftsRepository: { remove: vi.fn() },
 }));
+// #85: báo giá chốt tỷ giá VND/USD của kỳ chứa ngày lập (đọc DB) — mock để test không chạm DB giả.
+vi.mock('../catalog/exchange-rates.service.js', () => ({
+  requireQuoteRate: vi.fn().mockResolvedValue(26000),
+}));
 
 import { createTourQuotationService, addTourDays } from './tour-quotation.service.js';
 import { toursRepository as tours } from './tours.repository.js';
@@ -318,7 +322,7 @@ describe('tour quotation: create', () => {
     expect(tx.actors).toEqual([7]);
     expect(quotations.insert).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ tourId: 5, createdBy: 7 }),
+      expect.objectContaining({ tourId: 5, createdBy: 7, exchangeRate: 26000 }),
     );
     expect(items.insertItem).toHaveBeenCalledTimes(1);
     expect(repriceQuotation).toHaveBeenCalledWith(expect.anything(), 555);
