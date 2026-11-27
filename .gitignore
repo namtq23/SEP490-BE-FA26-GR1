@@ -9,3 +9,7 @@ docs/
 *.log
 .DS_Store
 /nbproject/private/
+
+# Snapshot DB local của testset
+db/testset/.backups/
+!db/testset/docs/
