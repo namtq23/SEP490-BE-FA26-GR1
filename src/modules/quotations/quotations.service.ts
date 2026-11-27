@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { requireQuoteRate, vnToday } from '../catalog/exchange-rates.service.js';
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
 import { BusinessRuleError, ForbiddenError, NotFoundError } from '../../shared/errors/index.js';
@@ -27,8 +28,6 @@ const PRICING_HEADER_FIELDS = [
   'marketSegmentId',
   'markupPercent',
   'currencyCode',
-  'exchangeRate',
-  'exchangeRateBaseCurrency',
   'supplierFocToCustomer',
 ] as const;
 
@@ -37,6 +36,8 @@ export interface QuotationsServiceDeps extends QuotationRepos {
   runInTx: TxRunner;
   versioning: QuotationVersioningRepository;
   now?: () => Date;
+  /** Tỷ giá VND/USD của kỳ chứa ngày lập (mặc định đọc Cấu hình › Tỷ giá). */
+  rateFor?: (db: Executor, date: string) => Promise<number>;
 }
 
 /** Số báo giá tự sinh: BG-YYYYMMDD-XXXX (XXXX ngẫu nhiên; ràng buộc UNIQUE ở DB là chốt cuối). */
@@ -49,6 +50,21 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
   const { db, runInTx } = deps;
   const repos: QuotationRepos = { quotations: deps.quotations, items: deps.items };
   const now = deps.now ?? (() => new Date());
+  const rateFor = deps.rateFor ?? requireQuoteRate;
+
+  /**
+   * Tỷ giá chốt vào báo giá mới: USD/VND lấy kỳ Tổng quản cấu hình chứa ngày lập (giờ VN), bỏ qua số client
+   * gửi; cặp tiền khác (hiếm, dữ liệu cũ) vẫn nhận số client gửi.
+   */
+  async function quoteRate(executor: Executor, input: CreateQuotationBody): Promise<number> {
+    if (input.currencyCode === 'USD' && input.exchangeRateBaseCurrency === 'VND')
+      return rateFor(executor, vnToday(now()));
+    if (input.exchangeRate === undefined)
+      throw new BusinessRuleError('Nhập tỷ giá cho cặp tiền này.', [
+        { path: 'exchangeRate', message: 'Bắt buộc' },
+      ]);
+    return input.exchangeRate;
+  }
   const detail = (id: number, executor: Executor = db) => loadQuotationDetail(executor, repos, id);
 
   /** Chạy thao tác vòng đời trong transaction rồi trả chi tiết mới nhất. */
@@ -88,7 +104,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
         return detail(id, trx);
       }),
 
-    async list(actorId: number, query: QuotationListQuery, reviewer = false) {
+    async list(actorId: number, query: QuotationListQuery, reviewer = false, ownOnly = false) {
       const createdById = query.createdBy === 'me' ? actorId : query.createdBy;
       const managedById = query.access === 'mine' ? actorId : undefined;
       const { rows, total } = await deps.quotations.list(db, {
@@ -96,6 +112,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
         createdById,
         viewerId: actorId,
         reviewer,
+        ownOnly,
         managedById,
       });
       return toPage(rows, total, query);
@@ -103,8 +120,10 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
 
     create: (actorId: number, input: CreateQuotationBody) =>
       runInTx(actorId, async (trx) => {
+        const exchangeRate = await quoteRate(trx, input);
         const id = await deps.quotations.insert(trx, {
           ...input,
+          exchangeRate,
           quotationNumber: input.quotationNumber ?? generateQuotationNumber(now()),
           createdBy: actorId,
         });

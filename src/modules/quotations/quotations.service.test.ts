@@ -114,6 +114,7 @@ function setup(h: object = header) {
     items,
     versioning,
     now: () => new Date('2026-10-12T00:00:00Z'),
+    rateFor: async () => 25400,
   });
   return { service, quotations, items, versioning, tx };
 }
@@ -182,6 +183,44 @@ describe('quotations.service', () => {
       expect.objectContaining({ createdBy: 42, quotationNumber: expect.stringMatching(/^BG-20261012-/) }),
     );
     expect(tx.actors).toEqual([42]);
+  });
+
+  it('locks the configured VND/USD rate of the creation day, ignoring the client value', async () => {
+    const rateFor = vi.fn().mockResolvedValue(25400);
+    const quotations = { insert: vi.fn().mockResolvedValue(11), findById: vi.fn().mockResolvedValue(header) };
+    const tx = fakeTxRunner();
+    const service = createQuotationsService({
+      db: fakeDb,
+      runInTx: tx.runInTx,
+      quotations: quotations as never,
+      items: { listItems: vi.fn().mockResolvedValue([]) } as never,
+      versioning: {} as never,
+      now: () => new Date('2026-10-12T20:00:00Z'),
+      rateFor,
+    });
+    await service
+      .create(42, {
+        tourId: 1,
+        partnerAgentId: 1,
+        marketSegmentId: 1,
+        startDate: '2026-12-10',
+        endDate: '2026-12-12',
+        payingGuestCount: 20,
+        focGuestCount: 0,
+        currencyCode: 'USD',
+        exchangeRateBaseCurrency: 'VND',
+        exchangeRate: 99999,
+        isNoShopping: false,
+        supplierFocToCustomer: false,
+        validUntil: '2026-11-30',
+      })
+      .catch(() => undefined);
+    // 20:00 UTC ngày 12 = 03:00 ngày 13 giờ VN.
+    expect(rateFor).toHaveBeenCalledWith(expect.anything(), '2026-10-13');
+    expect(quotations.insert).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ exchangeRate: 25400 }),
+    );
   });
 
   it('refuses to edit a sent quotation', async () => {
@@ -411,6 +450,15 @@ describe('quotations.service', () => {
       expect(quotations.list).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ viewerId: 7 }),
+      );
+    });
+
+    it('seller (ownOnly) chỉ lấy báo giá mình tạo hoặc được cấp, mọi trạng thái', async () => {
+      const { service, quotations } = setup();
+      await service.list(7, { page: 1, pageSize: 20 }, false, true);
+      expect(quotations.list).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ viewerId: 7, ownOnly: true }),
       );
     });
 

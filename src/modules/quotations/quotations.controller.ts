@@ -1,6 +1,7 @@
 import type { IdParamSchema } from '../../docs/common.schemas.js';
 import type { HandlerInput } from '../../shared/http/route.js';
 import { Permission } from '../../shared/permissions.js';
+import { isOwnOnlyViewer } from './quotation-access.js';
 import { senderOf } from './quotation-send.js';
 import type * as I from './quotation-items.schemas.js';
 import type { QuotationItemsService } from './quotation-items.service.js';
@@ -15,7 +16,7 @@ type ByOption<B = undefined> = HandlerInput<typeof I.OptionParamsSchema, undefin
 export function createQuotationsController(s: QuotationsService, items: QuotationItemsService) {
   return {
     list: ({ user, query }: HandlerInput<undefined, typeof S.QuotationListQuerySchema, undefined>) =>
-      s.list(user.id, query, user.permissions.has(Permission.QuotationApprove)),
+      s.list(user.id, query, user.permissions.has(Permission.QuotationApprove), isOwnOnlyViewer(user.permissions)),
     get: ({ params }: ById) => s.get(params.id),
     history: ({ params }: ById) => s.history(params.id),
     statusHistory: ({ params }: ById) => s.statusHistory(params.id),

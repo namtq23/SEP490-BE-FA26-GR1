@@ -174,11 +174,12 @@ const headerFields = z.object({
   payingGuestCount: z.number().int().positive().openapi({ example: 20 }),
   focGuestCount: z.number().int().min(0).default(0).openapi({ example: 1 }),
   currencyCode: currencyCode(),
-  exchangeRateBaseCurrency: currencyCode().openapi({ example: 'VND' }),
-  exchangeRate: z
-    .number()
-    .positive()
-    .openapi({ description: 'Số đơn vị tiền cơ sở / 1 đơn vị tiền báo giá', example: 26000 }),
+  exchangeRateBaseCurrency: currencyCode().default('VND').openapi({ example: 'VND' }),
+  /** USD/VND: bỏ qua — hệ thống lấy tỷ giá của kỳ Tổng quản cấu hình vào ngày lập. Cặp tiền khác: bắt buộc. */
+  exchangeRate: z.number().positive().optional().openapi({
+    description: 'Chỉ dùng cho cặp tiền khác USD/VND; USD/VND lấy theo Cấu hình › Tỷ giá',
+    example: 26000,
+  }),
   markupPercent: z.number().min(0).nullish().openapi({ example: 15 }),
   isNoShopping: z.boolean().default(false),
   supplierFocToCustomer: z
@@ -206,7 +207,9 @@ export const CreateQuotationBodySchema = headerFields
   .openapi('CreateQuotationBody');
 export type CreateQuotationBody = z.output<typeof CreateQuotationBodySchema>;
 
+/** Tỷ giá chốt khi lập báo giá, seller không sửa (gửi kèm thì bị bỏ qua). */
 export const UpdateQuotationBodySchema = headerFields
+  .omit({ exchangeRate: true, exchangeRateBaseCurrency: true })
   .partial()
   .extend({
     focGuestCount: z.number().int().min(0).optional(),

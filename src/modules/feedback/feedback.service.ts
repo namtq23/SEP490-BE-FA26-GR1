@@ -202,7 +202,7 @@ export function createFeedbackService({ db, runInTx }: FeedbackServiceDeps) {
           : null,
         responses: list.map((f) => ({
           id: f.id,
-          source: f.source as 'GOOGLE_FORM' | 'WENJUANXING',
+          source: f.source as 'GOOGLE_FORM' | 'WENJUANXING' | 'WEB_FORM',
           submittedAtText: f.submittedAtText,
           respondentName: f.respondentName,
           nationality: f.nationality,

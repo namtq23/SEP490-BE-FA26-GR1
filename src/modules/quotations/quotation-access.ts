@@ -7,11 +7,16 @@ import { quotationsRepository } from './quotations.repository.js';
 
 /**
  * Phân quyền báo giá giữa các seller (issue #110):
- * - Người tạo + người được cấp (quotation_collaborator, theo mã báo giá): xem và thao tác.
- * - Người khác (seller khác, Tổng quản…): chỉ xem bản đã gửi; bản DRAFT/READY coi như không tồn tại (404).
- * - Chỉ người tạo: xoá nháp, cấp/thu hồi quyền.
+ * - Người tạo + người được cấp (quotation_collaborator, theo mã báo giá): xem và thao tác, mọi trạng thái.
+ * - Tổng quản (`quotation.approve`): xem mọi báo giá của mọi seller, kể cả nháp.
+ * - Báo giá đã chốt (CONFIRMED): ai có quyền xem báo giá cũng xem được (dữ liệu cho AI).
+ * - Seller khác (`quotation.manage`): ngoài các trường hợp trên thì 404, kể cả bản đã gửi.
+ * - Người chỉ xem còn lại (Quản lý…): xem bản đã gửi; DRAFT/READY coi như không tồn tại (404).
+ * - Chỉ người tạo: xoá nháp, cấp/thu hồi quyền. Xem không kéo theo quyền sửa.
  */
 export const PRIVATE_STATUSES = ['DRAFT', 'READY'] as const;
+/** Trạng thái ai cũng xem được (báo giá khách đã chốt). */
+export const PUBLIC_STATUSES = ['CONFIRMED'] as const;
 
 interface AccessHeader {
   id: number;
@@ -20,27 +25,32 @@ interface AccessHeader {
   status: string;
 }
 
+/** Seller (có quyền lập báo giá): chỉ thấy báo giá mình tạo, được chia sẻ, hoặc đã chốt. */
+export const isOwnOnlyViewer = (permissions?: ReadonlySet<string>) =>
+  permissions?.has(Permission.QuotationManage) ?? false;
+
 const isPrivate = (status: string) => (PRIVATE_STATUSES as readonly string[]).includes(status);
 
 export async function canManageQuotation(db: Executor, q: AccessHeader, actorId: number) {
   return q.createdBy === actorId || collaborators.isCollaborator(db, q.quotationNumber, actorId);
 }
 
-/**
- * Người duyệt (`quotation.approve`, mặc định Tổng quản) thấy bản nháp đã từng gửi duyệt
- * (PENDING / APPROVED / REJECTED) để duyệt và xem lại; nháp chưa gửi duyệt vẫn riêng tư (issue #110).
- */
-export const reviewerCanSee = (q: { approvalStatus?: string | null }, isReviewer: boolean) =>
-  isReviewer && !!q.approvalStatus && q.approvalStatus !== 'NONE';
+const isPublic = (status: string) => (PUBLIC_STATUSES as readonly string[]).includes(status);
 
+/**
+ * isReviewer: `quotation.approve` (mặc định Tổng quản) → thấy tất cả, kể cả nháp.
+ * ownOnly: seller → bản đã gửi của người khác cũng riêng tư (chỉ bản đã chốt là công khai).
+ */
 export async function assertQuotationVisible(
   db: Executor,
-  q: AccessHeader & { approvalStatus?: string | null },
+  q: AccessHeader,
   actorId: number,
   isReviewer = false,
+  ownOnly = false,
 ) {
-  if (isPrivate(q.status) && !reviewerCanSee(q, isReviewer) && !(await canManageQuotation(db, q, actorId)))
-    throw new NotFoundError('báo giá', q.id);
+  if (isReviewer || isPublic(q.status)) return;
+  const hidden = ownOnly || isPrivate(q.status);
+  if (hidden && !(await canManageQuotation(db, q, actorId))) throw new NotFoundError('báo giá', q.id);
 }
 
 export async function assertQuotationManager(db: Executor, q: AccessHeader, actorId: number) {
@@ -71,6 +81,7 @@ export function guardQuotationVisibility(db: Executor, routes: AnyRoute[]): AnyR
                 q,
                 input.user.id,
                 input.user.permissions?.has(Permission.QuotationApprove) ?? false,
+                isOwnOnlyViewer(input.user.permissions),
               );
             return route.handler(input);
           },

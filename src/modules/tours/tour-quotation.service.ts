@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { requireQuoteRate } from '../catalog/exchange-rates.service.js';
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
 import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
@@ -75,8 +76,10 @@ export function createTourQuotationService(db: Executor, runInTx: TxRunner) {
         }
       return result;
     },
-    create: (actorId: number, id: number, input: QuoteFromTour) =>
+    create: (actorId: number, id: number, body: QuoteFromTour) =>
       runInTx(actorId, async (trx) => {
+        // Seller không nhập tỷ giá: lấy kỳ tỷ giá Tổng quản cấu hình cho ngày lập (giờ VN) rồi chốt vào báo giá.
+        const input = { ...body, exchangeRate: await requireQuoteRate(trx) };
         await tours.lock(trx, id);
         const template = await tours.find(trx, id, actorId);
         if (!template) throw new NotFoundError('tour mẫu', id);

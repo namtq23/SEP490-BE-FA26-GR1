@@ -2,7 +2,7 @@
  * Mã quyền — phải khớp bảng bbk_travel.permission
  * (db/migrations/0002_reference_data.sql, 0006_price_sheet_permissions.sql, 0012_pricing_rules.sql,
  * 0021_supplier_delete_permission.sql, 0048_quotation_approval.sql,
- * 0050_price_sheet_submit_direct.sql).
+ * 0050_price_sheet_submit_direct.sql, 0052_exchange_rate_period.sql).
  */
 export const Permission = {
   QuotationManage: 'quotation.manage',
@@ -26,6 +26,8 @@ export const Permission = {
   UserAdmin: 'user.admin',
   CatalogManage: 'catalog.manage',
   CatalogView: 'catalog.view',
+  /** Cấu hình tỷ giá VND/USD theo kỳ (mặc định chỉ Tổng quản). */
+  ExchangeRateManage: 'exchange_rate.manage',
 } as const;
 
 export type PermissionCode = (typeof Permission)[keyof typeof Permission];

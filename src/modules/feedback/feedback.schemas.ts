@@ -13,6 +13,10 @@ export const FeedbackQuestionSchema = z
   .openapi('FeedbackQuestion');
 
 export const FeedbackSourceSchema = z.enum(['GOOGLE_FORM', 'WENJUANXING']).openapi('FeedbackSource');
+/** Nguồn của một phản hồi: CSV cũ (Google Form / 问卷星) hoặc khách tự gửi qua form của hệ thống. */
+export const FeedbackResponseSourceSchema = z
+  .enum(['GOOGLE_FORM', 'WENJUANXING', 'WEB_FORM'])
+  .openapi('FeedbackResponseSource');
 
 /** FE tự giải mã file (UTF-8 hoặc GBK của 问卷星) rồi gửi nội dung chữ; giới hạn dưới mức 1MB của body JSON. */
 export const FeedbackPreviewBodySchema = z
@@ -64,7 +68,7 @@ export const FeedbackImportResultSchema = z
 
 export const FeedbackResponseSchema = z.object({
   id: z.number().int(),
-  source: FeedbackSourceSchema,
+  source: FeedbackResponseSourceSchema,
   submittedAtText: z.string().nullable(),
   respondentName: z.string().nullable(),
   nationality: z.string().nullable(),
