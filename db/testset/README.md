@@ -48,7 +48,7 @@ Script tự dùng `postgres://bbk:bbk_dev_password@localhost:5433/bbk_travel`. M
 | Quy tắc | `api/45_pricing_rules.mjs` (gọi API) | 9 quy tắc chung `QT-0001..0009` (Tổng quản) + 6 quy tắc riêng NCC `QT-0010..0015` (Quản lý từng bộ phận) |
 | 4+5 | `api/50_sales.mjs` (gọi API) | 5 đối tác `TS-AG-01..05`, 6 yêu cầu tour `TS-YC-01..06`, 5 tour (+ bản sao app tự tạo khi lập báo giá), 10 báo giá (11 bản, Q7 có v2), 1 đoàn, 1 dự toán |
 
-Tổng: 22 NCC, 20 hợp đồng, 40 bảng giá, khoảng 230 giá trong kho, 71 PDF. Quy tắc giá và bộ 4+5 tạo **qua API thật** nên cần API chạy (mặc định `http://localhost:3000/api/v1`, đổi bằng `TESTSET_API_URL`); số báo giá và mã tour do app tự sinh. `_helpers.sql` chứa các hàm dùng chung (tạo NCC, bảng giá, duyệt như app, gỡ NCC), được script tự nạp.
+Tổng: 22 NCC, 20 hợp đồng, 34 bảng giá, 211 giá trong kho, 67 PDF. Quy tắc giá và bộ 4+5 tạo **qua API thật** nên cần API chạy (mặc định `http://localhost:3000/api/v1`, đổi bằng `TESTSET_API_URL`); số báo giá và mã tour do app tự sinh. `_helpers.sql` chứa các hàm dùng chung (tạo NCC, bảng giá, duyệt như app, gỡ NCC), được script tự nạp.
 
 ### Kịch bản test
 
