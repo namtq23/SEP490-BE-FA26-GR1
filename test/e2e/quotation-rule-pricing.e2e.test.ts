@@ -293,21 +293,29 @@ describe('E2E: quotation pricing rules (BE-RUL)', () => {
       .expect(400);
   });
 
-  it('computes the single-room supplement from the price (UC-Q05) and lets Sale override it', async () => {
+  it('computes the single-room supplement per hotel line from the price (UC-Q05 / E1-06)', async () => {
     const pricing = () =>
       as('sale')(api().get(`/api/v1/quotations/${s.quotationId}/pricing`))
         .expect(200)
         .then((r) => r.body.singleSupplement);
-    // 20/đêm × 2 đêm = 40, nhân (1 + markup 12%) = 44,8.
+    // Chưa nhập phòng đơn trên dòng → 0.
+    expect(await pricing()).toMatchObject({ auto: 0, manual: null, effective: 0, source: 'AUTO' });
+    const before = (await as('sale')(api().get(`/api/v1/quotations/${s.quotationId}`)).expect(200)).body;
+    // 1 phòng đơn × 2 đêm × 20/đêm = 40, nhân (1 + markup chung 12%) = 44,8 — cộng vào tổng.
+    const res = await as('sale')(api().patch(`/api/v1/quotations/${s.quotationId}/items/${s.itemId}`))
+      .send({ singleRoomCount: 1 })
+      .expect(200);
+    expect(itemOf(res.body)).toMatchObject({ singleRoomCount: 1, singleSupplementTotal: 44.8 });
+    expect(res.body.totalAmount).toBe(Math.round((before.totalAmount + 44.8) * 100) / 100);
     expect(await pricing()).toMatchObject({ auto: 44.8, manual: null, effective: 44.8, source: 'AUTO' });
+    // Nhập tay cấp báo giá không còn tác dụng (phụ thu nhập theo dòng).
     await as('sale')(api().patch(`/api/v1/quotations/${s.quotationId}`))
       .send({ singleRoomSupplement: 55 })
       .expect(200);
-    expect(await pricing()).toMatchObject({ auto: 44.8, manual: 55, effective: 55, source: 'MANUAL' });
-    await as('sale')(api().patch(`/api/v1/quotations/${s.quotationId}`))
-      .send({ singleRoomSupplement: null })
+    expect(await pricing()).toMatchObject({ auto: 44.8, effective: 44.8, source: 'AUTO' });
+    await as('sale')(api().patch(`/api/v1/quotations/${s.quotationId}/items/${s.itemId}`))
+      .send({ singleRoomCount: 0 })
       .expect(200);
-    expect(await pricing()).toMatchObject({ manual: null, effective: 44.8, source: 'AUTO' });
   });
 
   it('disables a rule on a line only with a reason, and re-enables it for the whole quotation', async () => {

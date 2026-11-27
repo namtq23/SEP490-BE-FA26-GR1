@@ -12,8 +12,9 @@ export function totalsOf(items: ItemResult[], payingGuests: number): PricingTota
       items.reduce((s, i) => s + f(i), 0),
       2,
     );
-  const totalCostAmount = sum((i) => i.costTotalAmount);
-  const totalAmount = sum((i) => i.totalAmount);
+  // Tổng = tiền dịch vụ + phụ thu phòng đơn của dòng lưu trú (E1-06), khớp recalculate_quotation (0048).
+  const totalCostAmount = sum((i) => i.costTotalAmount + i.singleSupplementCostTotal);
+  const totalAmount = sum((i) => i.totalAmount + i.singleSupplementTotal);
   const adjustmentAmount = sum((i) =>
     i.adjustments.filter((a) => a.isEnabled && a.totalDelta !== null).reduce((s, a) => s + a.totalDelta!, 0),
   );

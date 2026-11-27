@@ -285,7 +285,7 @@ describe('quotations.service', () => {
     });
   });
 
-  it('chốt phụ thu phòng đơn tự tính vào báo giá trước khi gửi', async () => {
+  it('E1-06: chốt tổng phụ thu phòng đơn các dòng lưu trú vào báo giá trước khi gửi', async () => {
     supplement({ auto: 37.5, manual: null });
     const { service, quotations } = setup();
     await service.send({ id: 42, canSendDirect: true }, 10);
@@ -294,11 +294,11 @@ describe('quotations.service', () => {
     expect(update).toBeLessThan(vi.mocked(quotations.send).mock.invocationCallOrder[0]!);
   });
 
-  it('giữ nguyên số Sale đã nhập tay khi gửi', async () => {
-    supplement({ auto: 37.5, manual: 20 });
+  it('E1-06: không có phụ thu thì xoá số cũ cấp báo giá (không còn nhập tay ở đây)', async () => {
+    supplement({ auto: 0, manual: null });
     const { service, quotations } = setup();
     await service.send({ id: 42, canSendDirect: true }, 10);
-    expect(quotations.update).not.toHaveBeenCalled();
+    expect(quotations.update).toHaveBeenCalledWith(expect.anything(), 10, { singleRoomSupplement: null });
     expect(quotations.send).toHaveBeenCalled();
   });
 
@@ -331,13 +331,6 @@ describe('quotations.service', () => {
       'Gửi thẳng cho khách',
     );
     expect(quotations.send).toHaveBeenCalled();
-  });
-
-  it('không ghi gì khi không có phụ thu tự tính', async () => {
-    supplement({ auto: 0, manual: null });
-    const { service, quotations } = setup();
-    await service.send({ id: 42, canSendDirect: true }, 10);
-    expect(quotations.update).not.toHaveBeenCalled();
   });
   it('rejects creating a version under another seller identity', async () => {
     const { service, quotations } = setup();

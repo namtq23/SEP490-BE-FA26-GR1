@@ -170,6 +170,10 @@ export interface CostEstimateLine {
   description: string;
   estimateCategoryId: number;
   id: Generated<number>;
+  /**
+   * SERVICE: vốn dịch vụ của dòng báo giá; SINGLE_SUPPLEMENT: vốn phụ thu phòng đơn của dòng lưu trú (0045).
+   */
+  lineKind: Generated<string>;
   occurrenceCount: Numeric;
   quantity: Numeric;
   quotationItemId: number;
@@ -703,6 +707,24 @@ export interface QuotationItem {
    */
   saleQuantity: Numeric;
   servicePriceId: number | null;
+  /**
+   * Số phòng đơn của dòng lưu trú (Sale nhập, mặc định 0).
+   */
+  singleRoomCount: Generated<Numeric>;
+  /**
+   * Phụ thu phòng đơn NET / phòng / đêm theo tiền báo giá (engine điền từ ô giá).
+   */
+  singleSupplementCost: Generated<Numeric>;
+  singleSupplementCostTotal: Generated<Numeric | null>;
+  /**
+   * Tổng phụ thu phòng đơn của dòng do Sale nhập tay (tiền báo giá); NULL = tự tính.
+   */
+  singleSupplementOverride: Numeric | null;
+  /**
+   * Phụ thu phòng đơn bán / phòng / đêm = NET × (1 + markup chung) (engine điền).
+   */
+  singleSupplementPrice: Generated<Numeric>;
+  singleSupplementTotal: Generated<Numeric | null>;
   sourceCurrencyCode: string | null;
   sourceUnitPrice: Numeric | null;
   supplierFocQuantity: Generated<Numeric>;
@@ -1098,23 +1120,33 @@ export interface UserRole {
 }
 
 export interface VActiveQuotationItems {
+  baseCostUnitPrice: Numeric | null;
   conversionRate: Numeric | null;
   costQuantity: Numeric | null;
   costTotalAmount: Numeric | null;
   costUnitPrice: Numeric | null;
   currencyCode: string | null;
   description: string | null;
+  focMode: string | null;
   id: number | null;
   isApplied: boolean | null;
   itemOrder: number | null;
   itemType: string | null;
+  markupPercent: Numeric | null;
   name: string | null;
   occurrenceCount: Numeric | null;
   priceSource: string | null;
   quantity: Numeric | null;
   quotationId: number | null;
+  salePriceMode: string | null;
   saleQuantity: Numeric | null;
   servicePriceId: number | null;
+  singleRoomCount: Numeric | null;
+  singleSupplementCost: Numeric | null;
+  singleSupplementCostTotal: Numeric | null;
+  singleSupplementOverride: Numeric | null;
+  singleSupplementPrice: Numeric | null;
+  singleSupplementTotal: Numeric | null;
   sourceCurrencyCode: string | null;
   sourceUnitPrice: Numeric | null;
   supplierFocQuantity: Numeric | null;

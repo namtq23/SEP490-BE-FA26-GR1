@@ -88,6 +88,10 @@ export const quotationPricingContextRepository = {
         'qi.costTotalAmount',
         'qi.totalAmount',
         'qi.isApplied',
+        'qi.singleRoomCount',
+        'qi.singleSupplementOverride',
+        'qi.singleSupplementCostTotal',
+        'qi.singleSupplementTotal',
       ])
       .select(sql<string | null>`coalesce(ti.service_category, s.service_category)`.as('serviceCategory'))
       .select(

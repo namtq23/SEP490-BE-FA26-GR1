@@ -47,6 +47,8 @@ interface Labels {
   tierCurrent: string;
   option: (code: string, name: string) => string;
   singleRoom: string;
+  /** E1-06: tổng phụ thu phòng đơn các dòng lưu trú, đã gồm trong Tổng đoàn và Giá / khách. */
+  singleRoomIncluded: string;
   itinerary: string;
   day: (n: number) => string;
   groups: Record<ServiceGroup, string>;
@@ -100,6 +102,7 @@ export const LABELS: Record<EmailLanguage, Labels> = {
     tierCurrent: '(đoàn này)',
     option: (code, name) => `Phương án ${code}${name ? ` · ${name}` : ''}`,
     singleRoom: 'Phụ thu phòng đơn',
+    singleRoomIncluded: 'Phụ thu phòng đơn (đã gồm trong giá)',
     itinerary: 'Lịch trình chi tiết',
     day: (n) => `Ngày ${n}`,
     groups: {
@@ -157,6 +160,7 @@ export const LABELS: Record<EmailLanguage, Labels> = {
     tierCurrent: '(this group)',
     option: (code, name) => `Option ${code}${name ? ` · ${name}` : ''}`,
     singleRoom: 'Single room supplement',
+    singleRoomIncluded: 'Single room supplement (included in price)',
     itinerary: 'Detailed itinerary',
     day: (n) => `Day ${n}`,
     groups: {

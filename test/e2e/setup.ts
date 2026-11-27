@@ -44,3 +44,33 @@ export function addDays(n: number): string {
 
 export const uniqueSuffix = () =>
   `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`.toUpperCase();
+
+/**
+ * Quản trị bớt một quyền của tài khoản trong lúc chạy test (override REVOKE, như màn "Vai trò & quyền").
+ * Trả về hàm khôi phục đúng các override cũ — gọi ở afterAll.
+ */
+export async function revokePermission(
+  app: Express,
+  loginId: string,
+  code: string,
+): Promise<() => Promise<void>> {
+  const admin = { authorization: `Bearer ${await login(app, 'admin@bbk.local')}` };
+  const me = await request(app)
+    .get('/api/v1/auth/me')
+    .set('authorization', `Bearer ${await login(app, loginId)}`)
+    .expect(200);
+  const url = `/api/v1/users/${me.body.id}/permissions`;
+  const perms = await request(app).get(url).set(admin).expect(200);
+  const before = (perms.body.overrides as { code: string; effect: string }[]).map(({ code, effect }) => ({
+    code,
+    effect,
+  }));
+  await request(app)
+    .put(url)
+    .set(admin)
+    .send({ overrides: [...before.filter((o) => o.code !== code), { code, effect: 'REVOKE' }] })
+    .expect(200);
+  return async () => {
+    await request(app).put(url).set(admin).send({ overrides: before }).expect(200);
+  };
+}

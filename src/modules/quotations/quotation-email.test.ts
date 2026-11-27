@@ -48,6 +48,40 @@ describe('renderQuotationEmail (UC-Q09)', () => {
     expect(mail.text).toContain('sale01@bbk.local');
   });
 
+  it('E1-06: tổng phụ thu phòng đơn đã chốt hiện thành dòng riêng (HTML + text), ghi rõ đã gồm trong giá', () => {
+    const included = { ...snapshot, singleRoomSupplement: 115, singleSupplementIncluded: true };
+    const vi = renderQuotationEmail({ snapshot: included, language: 'vi' });
+    expect(vi.html).toContain('Phụ thu phòng đơn (đã gồm trong giá)');
+    expect(vi.html).toContain('115,00 USD');
+    expect(vi.text).toContain('Phụ thu phòng đơn (đã gồm trong giá): 115,00 USD');
+    // Tổng lấy từ snapshot (đã gồm phụ thu do recalculate_quotation), email không cộng thêm.
+    expect(vi.text).toContain('Tổng đoàn: 4.833,60 USD');
+    const en = renderQuotationEmail({ snapshot: included, language: 'en' });
+    expect(en.text).toContain('Single room supplement (included in price): 115.00 USD');
+    // Có bảng bậc: không thêm dòng "+ X" cộng thêm dưới bảng (phụ thu đã gồm trong giá).
+    const paxTierPrices = {
+      currency: 'USD',
+      options: [{ code: 'A', name: '' }],
+      rows: [{ min: 15, max: 19, foc: 1, cells: [{ code: 'A', price_per_person: 254.4 }] }],
+    };
+    const withTiers = renderQuotationEmail({ snapshot: { ...included, paxTierPrices }, language: 'vi' });
+    expect(withTiers.html).not.toContain('+ 115,00');
+    // Bản gửi trước E1-06 (không có cờ): giữ "+ X" dưới bảng bậc, không ghi "đã gồm trong giá".
+    const legacy = renderQuotationEmail({
+      snapshot: { ...snapshot, singleRoomSupplement: 44.8, paxTierPrices },
+      language: 'vi',
+    });
+    expect(legacy.html).toContain('+ 44,80');
+    expect(legacy.text).not.toContain('đã gồm trong giá');
+    for (const value of [null, 0, undefined])
+      expect(
+        renderQuotationEmail({
+          snapshot: { ...snapshot, singleRoomSupplement: value, singleSupplementIncluded: true },
+          language: 'vi',
+        }).text,
+      ).not.toContain('Phụ thu phòng đơn');
+  });
+
   it('greets the company when no contact name, switches to English and escapes HTML', () => {
     const mail = renderQuotationEmail({
       snapshot: { ...snapshot, tourName: '<b>Tour</b>', validUntil: null, pricePerPerson: null },

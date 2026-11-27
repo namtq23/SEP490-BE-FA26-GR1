@@ -1,7 +1,8 @@
 /**
  * Mã quyền — phải khớp bảng bbk_travel.permission
  * (db/migrations/0002_reference_data.sql, 0006_price_sheet_permissions.sql, 0012_pricing_rules.sql,
- * 0021_supplier_delete_permission.sql, 0048_quotation_approval.sql).
+ * 0021_supplier_delete_permission.sql, 0048_quotation_approval.sql,
+ * 0050_price_sheet_submit_direct.sql).
  */
 export const Permission = {
   QuotationManage: 'quotation.manage',
@@ -15,6 +16,8 @@ export const Permission = {
   PriceSheetView: 'price_sheet.view',
   PriceSheetManage: 'price_sheet.manage',
   PriceSheetApprove: 'price_sheet.approve',
+  /** Gửi bảng giá có hiệu lực ngay, không qua hàng đợi duyệt (mặc định Nhân viên giá + Quản lý). */
+  PriceSheetSubmitDirect: 'price_sheet.submit_direct',
   RuleView: 'rule.view',
   RuleManage: 'rule.manage',
   SupplierManage: 'supplier.manage',

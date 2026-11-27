@@ -85,15 +85,13 @@ function setup(
 
 /** HĐ dùng cho các nhánh kiểm tra NCC / hạn hợp đồng. */
 const contractRange = (overrides: Record<string, unknown> = {}) =>
-  vi
-    .fn()
-    .mockResolvedValue({
-      id: 4,
-      supplierId: 3,
-      validFrom: '2026-01-01',
-      validTo: '2099-01-01',
-      ...overrides,
-    });
+  vi.fn().mockResolvedValue({
+    id: 4,
+    supplierId: 3,
+    validFrom: '2026-01-01',
+    validTo: '2099-01-01',
+    ...overrides,
+  });
 
 const fullCells = (offerPrice: number | null) => [
   { offerPrice, commonPrice: null },
@@ -305,7 +303,7 @@ describe('price-sheets.service', () => {
       );
     });
 
-    it('approves a restaurant sheet right away, over the full contract x season range', async () => {
+    it('submit_direct: approves right away, over the full contract x season range', async () => {
       const menuSheet = { ...sheet, serviceType: 'restaurant' as const, currencyCode: 'USD' };
       const cells = [
         { serviceItemId: 11, menuPackageId: 11, marketSegmentId: null, offerPrice: null, commonPrice: 10 },
@@ -320,7 +318,7 @@ describe('price-sheets.service', () => {
         updatePriceSheet: vi.fn().mockResolvedValue({ ...menuSheet, status: 'APPROVED' }),
       });
 
-      const updated = await service.submit(2, 1);
+      const updated = await service.submit(2, 1, true);
 
       expect(updated.status).toBe('APPROVED');
       // Vẫn ghi dấu "đã gửi" trước khi duyệt để lịch sử đọc được cả hai bước.
@@ -357,14 +355,44 @@ describe('price-sheets.service', () => {
       );
     });
 
-    it('keeps a hotel sheet in the approval queue', async () => {
+    it('without submit_direct the sheet waits in the approval queue (any service type)', async () => {
+      for (const serviceType of ['hotel', 'restaurant'] as const) {
+        const { service, approvalsRepo } = setup({
+          findPriceSheet: vi.fn().mockResolvedValue({ ...sheet, serviceType }),
+          countServiceItems: vi.fn().mockResolvedValue(1),
+          listSegments: vi.fn().mockResolvedValue([{ id: 1 }]),
+          listCells: vi
+            .fn()
+            .mockResolvedValue([
+              {
+                serviceItemId: 11,
+                menuPackageId: 11,
+                marketSegmentId: serviceType === 'hotel' ? 1 : null,
+                offerPrice: 100,
+                commonPrice: null,
+              },
+            ]),
+          listServiceItems: vi.fn().mockResolvedValue([{ id: 11 }]),
+          findSupplierCategory: vi
+            .fn()
+            .mockResolvedValue({
+              id: 3,
+              serviceCategory: serviceType === 'hotel' ? 'ACCOMMODATION' : 'DINING',
+            }),
+        });
+        await service.submit(2, 1);
+        expect(approvalsRepo.materializeServicePrice).not.toHaveBeenCalled();
+      }
+    });
+
+    it('submit_direct approves a hotel sheet too', async () => {
       const { service, approvalsRepo } = setup({
         countServiceItems: vi.fn().mockResolvedValue(1),
         listSegments: vi.fn().mockResolvedValue([{ id: 1 }]),
-        listCells: vi.fn().mockResolvedValue([{ offerPrice: 100, commonPrice: null }]),
+        listCells: vi.fn().mockResolvedValue([{ offerPrice: 100, commonPrice: null, marketSegmentId: 1 }]),
       });
-      await service.submit(2, 1);
-      expect(approvalsRepo.materializeServicePrice).not.toHaveBeenCalled();
+      await service.submit(2, 1, true);
+      expect(approvalsRepo.materializeServicePrice).toHaveBeenCalled();
     });
 
     it('blocks submitting a sheet that is not DRAFT/RETURNED', async () => {

@@ -27,6 +27,11 @@ const ITEM_COPY_COLUMNS = [
   'markupPercent',
   'salePriceMode',
   'focMode',
+  // E1-06: phụ thu phòng đơn theo dòng lưu trú (cột *_total là cột sinh tự động, không chép).
+  'singleRoomCount',
+  'singleSupplementCost',
+  'singleSupplementPrice',
+  'singleSupplementOverride',
 ] as const;
 
 /** Sao chép dữ liệu con của báo giá sang phiên bản mới. */

@@ -91,6 +91,12 @@ export interface EngineItem {
   /** Dòng đang được cộng vào tổng (is_applied và thuộc phương án đang chọn). */
   included: boolean;
   decisions: Map<number, RuleDecision>;
+  /** E1-06: số phòng đơn của dòng lưu trú (Sale nhập). Bỏ trống = 0. */
+  singleRoomCount?: number;
+  /** Phụ thu phòng đơn NET / phòng / đêm theo tiền báo giá; null = ô giá không có hoặc không quy đổi được. */
+  singleSupplementPerNight?: number | null;
+  /** Tổng phụ thu phòng đơn của dòng do Sale nhập tay (tiền báo giá); null/bỏ trống = tự tính. */
+  singleSupplementOverride?: number | null;
 }
 
 export interface EngineInput {
@@ -153,6 +159,11 @@ export interface ItemResult {
   costQuantity: number;
   /** SL tính bán sau khi áp tuỳ chọn FOC NCC của báo giá. */
   saleQuantity: number;
+  /** E1-06: phụ thu phòng đơn NET và bán / phòng / đêm, và thành tiền (số phòng đơn × số đêm × đơn giá). */
+  singleSupplementCost: number;
+  singleSupplementPrice: number;
+  singleSupplementCostTotal: number;
+  singleSupplementTotal: number;
   focSource: 'PRICE' | 'RULE' | 'MANUAL' | 'NONE';
   adjustments: AdjustmentResult[];
   baseCostUnitPrice: number;

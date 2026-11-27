@@ -30,7 +30,12 @@ export interface QuotationEmailSnapshot {
   pricePerPerson: number | null;
   total: number;
   noShopping?: boolean | null;
+  /**
+   * Phụ thu phòng đơn chốt lúc gửi. Có `singleSupplementIncluded` (bản gửi từ E1-06 / 0048): tổng phụ thu các dòng
+   * lưu trú, đã gồm trong Tổng và Giá / khách. Không có (bản gửi trước): mức cho một khách, không gồm trong giá.
+   */
   singleRoomSupplement?: number | null;
+  singleSupplementIncluded?: boolean | null;
   itinerary?: { day: number; date: string | null; title: string | null; description: string | null }[] | null;
   items?:
     | { id: number; day: number | null; name: string; quantity: number; occurrences: number; unit: string }[]
@@ -127,6 +132,10 @@ export function buildEmailModel(input: QuotationEmailInput): EmailModel {
   const price = s.pricePerPerson != null ? money(s.pricePerPerson, s.currency, lang) : null;
   const valid = s.validUntil ? date(s.validUntil, lang) : null;
 
+  const supplementAmount =
+    s.singleRoomSupplement != null && Number(s.singleRoomSupplement) > 0 ? Number(s.singleRoomSupplement) : null;
+  const included = s.singleSupplementIncluded ? supplementAmount : null;
+
   const summary: EmailModel['summary'] = [
     { label: t.tour, value: s.tourName },
     { label: t.code, value: t.codeValue(s.quotationNumber, s.version) },
@@ -134,6 +143,8 @@ export function buildEmailModel(input: QuotationEmailInput): EmailModel {
     { label: t.guests, value: guests },
     ...(price ? [{ label: t.perPerson, value: price, tone: 'price' as const }] : []),
     { label: t.total, value: money(s.total, s.currency, lang) },
+    // E1-06: tổng phụ thu phòng đơn đã gồm trong Tổng và Giá / khách → dòng riêng để đối tác thấy, không cộng thêm.
+    ...(included ? [{ label: t.singleRoomIncluded, value: money(included, s.currency, lang) }] : []),
     ...(s.noShopping != null
       ? [{ label: t.policy, value: s.noShopping ? t.noShopping : t.withShopping }]
       : []),
@@ -143,7 +154,8 @@ export function buildEmailModel(input: QuotationEmailInput): EmailModel {
   const tierSource = s.paxTierPrices;
   const options = tierSource?.options ?? [];
   const multi = options.length > 1;
-  const supplement = s.singleRoomSupplement && s.singleRoomSupplement > 0 ? s.singleRoomSupplement : null;
+  // Bản gửi trước E1-06: mức cho một khách, cộng thêm ngoài giá → giữ dòng "+ X" dưới bảng bậc.
+  const supplement = s.singleSupplementIncluded ? null : supplementAmount;
   const tiers: EmailModel['tiers'] = tierSource?.rows.length
     ? {
         title: t.tiers,

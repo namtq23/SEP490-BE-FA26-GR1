@@ -189,6 +189,91 @@ describe('priceItem — FOC, markup, giá bán', () => {
     });
   });
 
+  describe('phụ thu phòng đơn theo dòng lưu trú (E1-06 / Q05)', () => {
+    const withMarkup = (item: EngineItem, markupPercent: number | null) => {
+      const base = input({ rules: [] }, [item]);
+      return priceItem(item, { ...base, quotation: { ...base.quotation, markupPercent } });
+    };
+
+    it('số phòng đơn × số đêm × NET, bán = NET × (1 + markup chung) áp một lần', () => {
+      // 2 phòng đơn, 2 đêm, 20 NET/đêm, markup 15% → NET 80, bán 23 × 4 = 92.
+      const r = withMarkup(
+        hotelItem({ occurrenceCount: 2, singleRoomCount: 2, singleSupplementPerNight: 20 }),
+        15,
+      );
+      expect(r).toMatchObject({
+        singleSupplementCost: 20,
+        singleSupplementPrice: 23,
+        singleSupplementCostTotal: 80,
+        singleSupplementTotal: 92,
+      });
+    });
+
+    it('không theo markup dòng / giá bán nhập tay; markup null coi như 0', () => {
+      const manual = withMarkup(
+        hotelItem({
+          occurrenceCount: 1,
+          singleRoomCount: 1,
+          singleSupplementPerNight: 50,
+          salePriceMode: 'MANUAL',
+          unitPrice: 999,
+        }),
+        10,
+      );
+      expect(manual.singleSupplementTotal).toBe(55);
+      expect(withMarkup(hotelItem({ singleRoomCount: 1, singleSupplementPerNight: 25 }), null)).toMatchObject({
+        singleSupplementPrice: 25,
+      });
+    });
+
+    it('0 phòng đơn, ô giá không có phụ thu hoặc không phải khách sạn → 0', () => {
+      const zero = { singleSupplementCostTotal: 0, singleSupplementTotal: 0 };
+      expect(withMarkup(hotelItem({ singleRoomCount: 0, singleSupplementPerNight: 20 }), 15)).toMatchObject(zero);
+      expect(withMarkup(hotelItem({ singleRoomCount: 2, singleSupplementPerNight: null }), 15)).toMatchObject(zero);
+      expect(
+        withMarkup(
+          hotelItem({ serviceCategory: 'DINING', singleRoomCount: 2, singleSupplementPerNight: 20 }),
+          15,
+        ),
+      ).toMatchObject(zero);
+    });
+
+    it('Sale nhập tay tổng phụ thu của dòng → dùng đúng số đó; vốn vẫn tự tính', () => {
+      // 2 phòng × 2 đêm × 20 NET: tự tính 92, nhập tay 50 → bán 50 (không nhân, không markup), vốn 80.
+      const r = withMarkup(
+        hotelItem({
+          occurrenceCount: 2,
+          singleRoomCount: 2,
+          singleSupplementPerNight: 20,
+          singleSupplementOverride: 50,
+        }),
+        15,
+      );
+      expect(r).toMatchObject({ singleSupplementCostTotal: 80, singleSupplementTotal: 50 });
+      // Nhập 0 là số hợp lệ (miễn phụ thu), khác null (tự tính).
+      expect(
+        withMarkup(hotelItem({ singleRoomCount: 1, singleSupplementPerNight: 20, singleSupplementOverride: 0 }), 15)
+          .singleSupplementTotal,
+      ).toBe(0);
+      // Không có phòng đơn / ô giá không có phụ thu vẫn nhận số nhập tay.
+      expect(withMarkup(hotelItem({ singleSupplementOverride: 50 }), 15)).toMatchObject({
+        singleSupplementCostTotal: 0,
+        singleSupplementTotal: 50,
+      });
+      // Không phải khách sạn → bỏ qua.
+      expect(
+        withMarkup(hotelItem({ serviceCategory: 'DINING', singleSupplementOverride: 50 }), 15).singleSupplementTotal,
+      ).toBe(0);
+    });
+
+    it('không làm đổi tiền dịch vụ của dòng (cộng vào tổng ở totalsOf)', () => {
+      const plain = withMarkup(hotelItem({}), 15);
+      const single = withMarkup(hotelItem({ singleRoomCount: 3, singleSupplementPerNight: 20 }), 15);
+      expect(single.totalAmount).toBe(plain.totalAmount);
+      expect(single.costTotalAmount).toBe(plain.costTotalAmount);
+    });
+  });
+
   it('keeps manual FOC and cost quantity', () => {
     const r = price(
       [focRule()],
