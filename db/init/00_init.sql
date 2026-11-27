@@ -1868,3 +1868,12 @@ CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON bbk_travel.tour_
 DROP TRIGGER IF EXISTS audit_change ON bbk_travel.tour_request_suggestion;
 CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON bbk_travel.tour_request_suggestion
   FOR EACH ROW EXECUTE FUNCTION bbk_travel.audit_change();
+
+-- 0051: form feedback của hệ thống (thay Google Form / 问卷星).
+ALTER TABLE bbk_travel.travel_group
+  ADD COLUMN feedback_token CHAR(32) NOT NULL DEFAULT replace(gen_random_uuid()::text, '-', '');
+CREATE UNIQUE INDEX ux_travel_group_feedback_token ON bbk_travel.travel_group (feedback_token);
+ALTER TABLE bbk_travel.quotation_feedback
+  DROP CONSTRAINT quotation_feedback_source_check,
+  ADD CONSTRAINT quotation_feedback_source_check CHECK (source IN ('GOOGLE_FORM', 'WENJUANXING', 'WEB_FORM')),
+  ALTER COLUMN imported_by DROP NOT NULL;

@@ -149,7 +149,7 @@ export interface CostEstimateLine {
   estimateCategoryId: number;
   id: Generated<number>;
   /**
-   * SERVICE: vốn dịch vụ của dòng báo giá; SINGLE_SUPPLEMENT: vốn phụ thu phòng đơn của dòng lưu trú (0045).
+   * SERVICE: vốn dịch vụ của dòng báo giá; SINGLE_SUPPLEMENT: vốn phụ thu phòng đơn của dòng lưu trú (0048).
    */
   lineKind: Generated<string>;
   occurrenceCount: Numeric;
@@ -625,7 +625,7 @@ export interface QuotationFeedback {
   groupId: number;
   id: Generated<number>;
   importedAt: Generated<Timestamp>;
-  importedBy: number;
+  importedBy: number | null;
   improveComment: string | null;
   nationality: string | null;
   quotationId: number;
@@ -1065,6 +1065,7 @@ export interface TravelGroup {
   completedAt: Timestamp | null;
   createdAt: Generated<Timestamp>;
   endDate: string;
+  feedbackToken: Generated<string>;
   id: Generated<number>;
   isDemo: Generated<boolean>;
   name: string;

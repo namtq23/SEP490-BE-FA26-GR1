@@ -12,7 +12,7 @@ export interface NewFeedback {
   improveComment: string | null;
   contactConsent: boolean | null;
   responseHash: string;
-  importedBy: number;
+  importedBy: number | null;
 }
 
 export const feedbackRepository = {
