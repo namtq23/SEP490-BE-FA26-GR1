@@ -87,7 +87,7 @@ export type QuotationInsert = Insertable<DB['quotation']>;
 export const quotationsRepository = {
   /**
    * viewerId: bản DRAFT/READY chỉ người tạo và người được cấp quyền thấy (issue #110).
-   * ownOnly (seller): mọi trạng thái đều chỉ người tạo / người được cấp thấy.
+   * reviewer (Tổng quản): không lọc. ownOnly (seller): ngoài bản đã chốt, chỉ người tạo / người được cấp thấy.
    */
   async list(
     db: Executor,
@@ -104,14 +104,14 @@ export const quotationsRepository = {
       sql<boolean>`exists (select 1 from bbk_travel.quotation_collaborator c
         where c.quotation_number = q.quotation_number and c.user_id = ${userId})`;
     const viewerId = q.viewerId;
-    if (viewerId !== undefined)
+    // Tổng quản (reviewer) thấy tất cả, kể cả nháp; người khác lọc theo quyền xem (quotation-access.ts).
+    if (viewerId !== undefined && !q.reviewer)
       base = base.where((eb) =>
         eb.or([
+          eb('q.status', '=', 'CONFIRMED'),
           ...(q.ownOnly ? [] : [eb('q.status', 'not in', ['DRAFT', 'READY'])]),
           eb('q.createdBy', '=', viewerId),
           collaboratorOf(viewerId),
-          // Người duyệt thấy nháp đã gửi duyệt (hàng chờ duyệt của Tổng quản).
-          ...(q.reviewer ? [eb('q.approvalStatus', '!=', 'NONE')] : []),
         ]),
       );
     const managedById = q.managedById;
