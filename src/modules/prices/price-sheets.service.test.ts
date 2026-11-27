@@ -80,8 +80,8 @@ const contractRange = (overrides: Record<string, unknown> = {}) =>
   });
 
 const fullCells = (offerPrice: number | null) => [
-  { offerPrice, commonPrice: null },
-  { offerPrice, commonPrice: null },
+  { serviceItemId: 10, marketSegmentId: 1, offerPrice, commonPrice: null },
+  { serviceItemId: 10, marketSegmentId: 2, offerPrice, commonPrice: null },
 ];
 
 describe('price-sheets.service', () => {
@@ -240,7 +240,7 @@ describe('price-sheets.service', () => {
 
     it('blocks when some cells are still missing a price', async () => {
       const { service, repo } = setup({
-        countServiceItems: vi.fn().mockResolvedValue(2),
+        listServiceItems: vi.fn().mockResolvedValue([{ id: 10 }]),
         listSegments: vi.fn().mockResolvedValue([{ id: 1 }, { id: 2 }]),
         listCells: vi.fn().mockResolvedValue(fullCells(100).slice(0, 1)),
       });
@@ -250,7 +250,6 @@ describe('price-sheets.service', () => {
 
     it('blocks when the sheet has no service items at all', async () => {
       const { service } = setup({
-        countServiceItems: vi.fn().mockResolvedValue(0),
         listSegments: vi.fn().mockResolvedValue([]),
         listCells: vi.fn().mockResolvedValue([]),
       });
@@ -259,9 +258,9 @@ describe('price-sheets.service', () => {
 
     it('submits a fully-priced DRAFT sheet as PENDING', async () => {
       const { service, repo } = setup({
-        countServiceItems: vi.fn().mockResolvedValue(1),
+        listServiceItems: vi.fn().mockResolvedValue([{ id: 11 }]),
         listSegments: vi.fn().mockResolvedValue([{ id: 1 }]),
-        listCells: vi.fn().mockResolvedValue([{ offerPrice: 100, commonPrice: null }]),
+        listCells: vi.fn().mockResolvedValue([{ serviceItemId: 11, offerPrice: 100, commonPrice: null }]),
       });
       await service.submit(2, 1);
       expect(repo.updatePriceSheet).toHaveBeenCalledWith(
@@ -278,9 +277,9 @@ describe('price-sheets.service', () => {
     it('marks a RETURNED sheet as resubmitted', async () => {
       const { service, repo } = setup({
         findPriceSheet: vi.fn().mockResolvedValue({ ...sheet, status: 'RETURNED' }),
-        countServiceItems: vi.fn().mockResolvedValue(1),
+        listServiceItems: vi.fn().mockResolvedValue([{ id: 11 }]),
         listSegments: vi.fn().mockResolvedValue([{ id: 1 }]),
-        listCells: vi.fn().mockResolvedValue([{ offerPrice: 100, commonPrice: null }]),
+        listCells: vi.fn().mockResolvedValue([{ serviceItemId: 11, offerPrice: 100, commonPrice: null }]),
       });
       await service.submit(2, 1);
       expect(repo.insertHistory).toHaveBeenCalledWith(
@@ -297,7 +296,6 @@ describe('price-sheets.service', () => {
       const { service, repo, approvalsRepo } = setup({
         findPriceSheet: vi.fn().mockResolvedValue(menuSheet),
         findSupplierCategory: vi.fn().mockResolvedValue({ id: 3, serviceCategory: 'DINING' }),
-        countServiceItems: vi.fn().mockResolvedValue(1),
         listServiceItems: vi.fn().mockResolvedValue([{ id: 11 }]),
         listSegments: vi.fn().mockResolvedValue([{ id: 1 }, { id: 2 }]),
         listCells: vi.fn().mockResolvedValue(cells),
@@ -345,7 +343,6 @@ describe('price-sheets.service', () => {
       for (const serviceType of ['hotel', 'restaurant'] as const) {
         const { service, approvalsRepo } = setup({
           findPriceSheet: vi.fn().mockResolvedValue({ ...sheet, serviceType }),
-          countServiceItems: vi.fn().mockResolvedValue(1),
           listSegments: vi.fn().mockResolvedValue([{ id: 1 }]),
           listCells: vi
             .fn()
@@ -373,12 +370,49 @@ describe('price-sheets.service', () => {
 
     it('submit_direct approves a hotel sheet too', async () => {
       const { service, approvalsRepo } = setup({
-        countServiceItems: vi.fn().mockResolvedValue(1),
+        listServiceItems: vi.fn().mockResolvedValue([{ id: 11 }]),
         listSegments: vi.fn().mockResolvedValue([{ id: 1 }]),
-        listCells: vi.fn().mockResolvedValue([{ offerPrice: 100, commonPrice: null, marketSegmentId: 1 }]),
+        listCells: vi.fn().mockResolvedValue([{ serviceItemId: 11, offerPrice: 100, commonPrice: null, marketSegmentId: 1 }]),
       });
       await service.submit(2, 1, true);
       expect(approvalsRepo.materializeServicePrice).toHaveBeenCalled();
+    });
+
+    it('ignores discontinued items: their cells neither count nor block submitting', async () => {
+      // Hạng phòng 12 đã ngừng bán: không có trong listServiceItems, ô cũ của nó vẫn còn trong bảng.
+      const { service, repo } = setup({
+        listServiceItems: vi.fn().mockResolvedValue([{ id: 11 }]),
+        listSegments: vi.fn().mockResolvedValue([{ id: 1 }]),
+        listCells: vi.fn().mockResolvedValue([
+          { serviceItemId: 11, marketSegmentId: 1, offerPrice: 100, commonPrice: null },
+          { serviceItemId: 12, marketSegmentId: 1, offerPrice: null, commonPrice: null },
+        ]),
+      });
+      await service.submit(2, 1);
+      expect(repo.updatePriceSheet).toHaveBeenCalledWith(
+        expect.anything(),
+        1,
+        expect.objectContaining({ status: 'PENDING' }),
+      );
+    });
+
+    it('restaurant: a priced cell of a discontinued menu does not fail validation', async () => {
+      const menuSheet = { ...sheet, serviceType: 'restaurant' as const, currencyCode: 'USD' };
+      const { service, repo } = setup({
+        findPriceSheet: vi.fn().mockResolvedValue(menuSheet),
+        listServiceItems: vi.fn().mockResolvedValue([{ id: 11 }]),
+        listSegments: vi.fn().mockResolvedValue([{ id: 1 }]),
+        listCells: vi.fn().mockResolvedValue([
+          { serviceItemId: 11, menuPackageId: 11, marketSegmentId: null, offerPrice: null, commonPrice: 10 },
+          { serviceItemId: 12, menuPackageId: 12, marketSegmentId: null, offerPrice: null, commonPrice: 9 },
+        ]),
+      });
+      await service.submit(2, 1);
+      expect(repo.updatePriceSheet).toHaveBeenCalledWith(
+        expect.anything(),
+        1,
+        expect.objectContaining({ status: 'PENDING' }),
+      );
     });
 
     it('blocks submitting a sheet that is not DRAFT/RETURNED', async () => {

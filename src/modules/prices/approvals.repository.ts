@@ -1,6 +1,6 @@
 import type { Insertable } from 'kysely';
 import type { DB, Executor } from '../../db/database.js';
-import { contractStatusOf, effectiveStatusOf } from './price-sheets.repository.js';
+import { cellItemActive, contractStatusOf, effectiveStatusOf } from './price-sheets.repository.js';
 
 const n = (v: unknown) => Number(v ?? 0);
 
@@ -35,6 +35,7 @@ export const approvalsRepository = {
           .where((w) => w.or([w('c.marketSegmentId', 'is', null), w('segment.disabled', '=', false)]))
           .whereRef('c.priceSheetId', '=', 'ps.id')
           .where((w) => w.or([w('c.offerPrice', '>', 0), w('c.commonPrice', '>', 0)]))
+          .where(cellItemActive, '=', true)
           .select(eb.fn.countAll<number>().as('n'))
           .as('filled'),
       )
