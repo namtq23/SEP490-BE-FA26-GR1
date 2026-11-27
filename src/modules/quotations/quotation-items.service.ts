@@ -111,7 +111,7 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
         const q = await requireEditableQuotation(trx, repos, quotationId);
         await assertQuotationManager(trx, q, actorId);
         await assertBelongs(trx, quotationId, [], input.optionIds);
-        const { optionIds, dayNumber, serviceCategory, resource, baseCostUnitPrice, ...rest } = input;
+        const { optionIds, dayNumber, serviceCategory, resource, baseCostUnitPrice, meals, ...rest } = input;
         const { salePriceMode: _sale, focMode: _foc, costUnitPrice, ...fields } = rest;
         // UC-D09: không thêm dòng visa vào báo giá (kể cả nhân đôi dòng visa cũ).
         rejectVisa(
@@ -121,6 +121,8 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
         );
         if (resource && dayNumber === undefined)
           throw new BusinessRuleError('Chọn ngày lịch trình cho dịch vụ NCC.');
+        if (meals?.length && dayNumber === undefined)
+          throw new BusinessRuleError('Chọn ngày lịch trình cho dịch vụ có bữa ăn.');
         if (dayNumber !== undefined)
           fields.tourItemId = await quotationItineraryRepository.linkItem(trx, quotationId, {
             dayNumber,
@@ -130,6 +132,7 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
             unit: fields.unit,
             servicePriceId: fields.servicePriceId,
             resource,
+            meals,
           });
         rejectCostUnitPrice(costUnitPrice);
         const pricing = resolveItemPricing(
@@ -171,11 +174,25 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
             isVisa(patch.resource?.category) ||
             (await isVisaPrice(trx, patch.servicePriceId)),
         );
-        const { dayNumber, serviceCategory, resource, baseCostUnitPrice, salePriceMode, focMode, ...fields } =
-          patch;
+        const {
+          dayNumber,
+          serviceCategory,
+          resource,
+          baseCostUnitPrice,
+          salePriceMode,
+          focMode,
+          meals,
+          ...fields
+        } = patch;
         if (resource && patch.servicePriceId === undefined)
           throw new BusinessRuleError('Chọn giá Kho giá hoặc nhập giá thủ công cho dịch vụ mới.');
-        if (dayNumber !== undefined || serviceCategory !== undefined || fields.servicePriceId || resource)
+        if (
+          dayNumber !== undefined ||
+          serviceCategory !== undefined ||
+          fields.servicePriceId ||
+          resource ||
+          meals !== undefined
+        )
           fields.tourItemId = await quotationItineraryRepository.linkItem(trx, quotationId, {
             dayNumber: dayNumber ?? (await quotationItineraryRepository.itemDay(trx, quotationId, itemId)),
             serviceCategory,
@@ -186,6 +203,7 @@ export function createQuotationItemsService(deps: QuotationItemsServiceDeps) {
             servicePriceId:
               fields.servicePriceId === undefined ? current.servicePriceId : fields.servicePriceId,
             resource,
+            meals,
           });
         const priceChanged = PRICE_FIELDS.some((k) => patch[k] !== undefined);
         const qtyChanged = patch.quantity !== undefined || patch.supplierFocQuantity !== undefined;

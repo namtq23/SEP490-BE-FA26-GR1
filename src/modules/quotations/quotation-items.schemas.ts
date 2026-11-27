@@ -83,6 +83,16 @@ export const QuotationItemSchema = z
 
 const qty = () => z.number().min(0);
 export const itemFields = z.object({
+  meals: z
+    .array(z.enum(['B', 'L', 'D']))
+    .max(3)
+    .optional()
+    .openapi({
+      description:
+        'UC-T03: bữa dịch vụ đảm nhận — B sáng, L trưa, D tối. Nhà hàng: bất kỳ bữa nào; khách sạn: chỉ B ' +
+        '(ăn sáng gồm trong giá phòng); loại khác bỏ qua. Cần dayNumber (dòng gắn ngày). Không gửi = giữ nguyên.',
+      example: ['L'],
+    }),
   alternatives: z
     .array(z.string().trim().min(1).max(200))
     .max(5, 'Tối đa 5 lựa chọn tương đương')
@@ -137,15 +147,9 @@ export const itemFields = z.object({
   salePriceMode: z.enum(['AUTO', 'MANUAL']).optional(),
   focMode: z.enum(['AUTO', 'MANUAL']).optional(),
   isApplied: z.boolean().default(true),
-  singleRoomCount: z
-    .number()
-    .int()
-    .min(0)
-    .max(1000)
-    .optional()
-    .openapi({
-      description: 'Số phòng đơn của dòng lưu trú; phụ thu tự tính từ ô giá, cộng vào tổng (E1-06)',
-    }),
+  singleRoomCount: z.number().int().min(0).max(1000).optional().openapi({
+    description: 'Số phòng đơn của dòng lưu trú; phụ thu tự tính từ ô giá, cộng vào tổng (E1-06)',
+  }),
   // Khớp NUMERIC(18,2): tối đa 2 chữ số thập phân, để DB lưu đúng số Sale nhập (không làm tròn ngầm).
   singleSupplementOverride: z
     .number()
