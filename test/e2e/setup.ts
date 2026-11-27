@@ -5,6 +5,7 @@ import { createApp } from '../../src/app.js';
 import { loadEnv } from '../../src/config/env.js';
 import { createDatabase, type Database } from '../../src/db/database.js';
 import { createTxRunner } from '../../src/db/transaction.js';
+import { e2eDatabaseUrl } from './test-database.js';
 
 /** Mật khẩu dev trong db/seed/01_dev_users.sql. */
 export const DEV_PASSWORD = 'Dev@123456';
@@ -16,7 +17,12 @@ export interface E2EContext {
 
 /** App thật + DB thật (docker compose, DATABASE_URL trong .env). */
 export function createE2EContext(): E2EContext {
-  const env = loadEnv({ ...process.env, NODE_ENV: 'test', LOGIN_RATE_LIMIT_MAX: '1000' });
+  const env = loadEnv({
+    ...process.env,
+    NODE_ENV: 'test',
+    DATABASE_URL: e2eDatabaseUrl(),
+    LOGIN_RATE_LIMIT_MAX: '1000',
+  });
   const database = createDatabase({ connectionString: env.DATABASE_URL, max: 5 });
   const app = createApp({
     env,
@@ -65,11 +71,13 @@ export async function revokePermission(
     code,
     effect,
   }));
-  await request(app)
+  const putRes = await request(app)
     .put(url)
     .set(admin)
-    .send({ overrides: [...before.filter((o) => o.code !== code), { code, effect: 'REVOKE' }] })
-    .expect(200);
+    .send({ overrides: [...before.filter((o) => o.code !== code), { code, effect: 'REVOKE' }] });
+  if (putRes.status !== 200) {
+    throw new Error(`revokePermission(${loginId}, ${code}) failed: ${putRes.status} ${JSON.stringify(putRes.body)}`);
+  }
   return async () => {
     await request(app).put(url).set(admin).send({ overrides: before }).expect(200);
   };

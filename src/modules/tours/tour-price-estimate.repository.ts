@@ -1,4 +1,6 @@
 import type { Executor } from '../../db/database.js';
+import { exchangeRatesRepository } from '../catalog/exchange-rates.repository.js';
+import { vnToday } from '../catalog/exchange-rates.service.js';
 
 export const tourPriceEstimateRepository = {
   /** Phân khúc đang dùng + biên markup (markup_min là markup mặc định khi ước tính — BE-AIR#7). */
@@ -10,22 +12,10 @@ export const tourPriceEstimateRepository = {
       .where('disabled', '=', false)
       .executeTakeFirst(),
 
-  /**
-   * Tỷ giá VND/USD dùng gần nhất trên báo giá (hệ thống chưa có bảng tỷ giá riêng). Không có → không ước
-   * tính được (spec BE-AIR endpoints §3: estimateError "thiếu tỷ giá").
-   */
+  /** Tỷ giá VND/USD của kỳ Tổng quản cấu hình chứa hôm nay (giờ VN); chưa có → không ước tính được giá. */
   async latestUsdRate(db: Executor): Promise<number | null> {
-    const row = await db
-      .selectFrom('quotation')
-      .select('exchangeRate')
-      .where('currencyCode', '=', 'USD')
-      .where('exchangeRateBaseCurrency', '=', 'VND')
-      .where('exchangeRate', '>', 0)
-      .orderBy('createdAt', 'desc')
-      .orderBy('id', 'desc')
-      .limit(1)
-      .executeTakeFirst();
-    return row ? Number(row.exchangeRate) : null;
+    const row = await exchangeRatesRepository.forDate(db, vnToday());
+    return row ? Number(row.rate) : null;
   },
 };
 

@@ -23,7 +23,8 @@ const id = z.number().int().positive();
 
 const base = z.strictObject({
   partnerAgentId: z.number().int().positive(),
-  requestCode: code,
+  /** Bỏ trống khi tạo → hệ thống tự sinh `YC-<id 5 số>`. */
+  requestCode: code.optional(),
   startDate: isoDate().nullable().optional(),
   adultCount: guests,
   childCount: guests,

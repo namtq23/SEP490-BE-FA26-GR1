@@ -108,9 +108,9 @@ export const authRepository = {
           ),
         ]),
       )
-      .orderBy('p.code')
       .execute();
-    return rows.map((r) => r.code);
+    // Sắp bằng JS (mã byte) như effectivePermissions ở users: ORDER BY của Postgres phụ thuộc collation ('.' vs '_').
+    return rows.map((r) => r.code).sort();
   },
 
   findProfile(db: Executor, userId: number) {

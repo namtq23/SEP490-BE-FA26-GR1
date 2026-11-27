@@ -73,8 +73,8 @@ const today = () => new Date().toISOString().slice(0, 10);
 /**
  * Bảng giá NCC (hotel/vehicle/restaurant/attraction/visa): header + version + luồng duyệt.
  * Nghiệp vụ lấy đúng theo FE đã có (sheet-status.ts, sheet-progress.ts, price-sheet.mock.ts).
- * "Mục dịch vụ" (room_type/vehicle_route/...) chưa có cột active/sortOrder/code thật trong DB —
- * BE coi mọi mục luôn hoạt động và sắp theo id (xem service-item.types.ts phía FE).
+ * "Mục dịch vụ" (room_type/vehicle_route/...) sắp theo id; chỉ mục đang bán (is_active) phải nhập giá —
+ * ô của mục đã ngừng bán giữ lại cho lịch sử, không tính vào tiến độ và không chặn gửi duyệt.
  */
 export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
   const { db, runInTx, repo, approvalsRepo } = deps;
@@ -84,16 +84,17 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
     sheet: { serviceType: string; supplierId: number; id: number },
   ) {
     const [items, segments, cells] = await Promise.all([
-      repo.countServiceItems(executor, sheet.serviceType as never, sheet.supplierId),
+      repo.listServiceItems(executor, sheet.serviceType as never, sheet.supplierId),
       repo.listSegments(executor),
       repo.listCells(executor, sheet.id),
     ]);
+    const active = new Set(items.map((i) => i.id));
     const hasPrice = (c: { offerPrice: number | null; commonPrice: number | null }) =>
       (c.offerPrice ?? 0) > 0 || (c.commonPrice ?? 0) > 0;
-    const filled = cells.filter(hasPrice).length;
+    const filled = cells.filter((c) => hasPrice(c) && active.has(Number(c.serviceItemId))).length;
     // Nhà hàng: một suất ăn = một ô, không nhân với số phân khúc (xem usesMarketSegments).
     const columns = usesMarketSegments(sheet.serviceType as never) ? segments.length : 1;
-    return { filled, total: items * columns };
+    return { filled, total: items.length * columns };
   }
 
   async function peopleOf(executor: Executor, ids: (number | null | undefined)[]) {
@@ -326,8 +327,17 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
         if (contract.negotiating)
           throw new BusinessRuleError('Hợp đồng đang đàm phán — bảng giá chỉ lưu nháp');
 
+        // Ô của mục đã ngừng bán không phải đủ giá và không thuộc danh sách mục để kiểm tra.
+        const activeCells = async () => {
+          const [items, cells] = await Promise.all([
+            repo.listServiceItems(trx, sheet.serviceType as never, sheet.supplierId),
+            repo.listCells(trx, id),
+          ]);
+          const active = new Set(items.map((i) => i.id));
+          return cells.filter((c) => active.has(Number(c.serviceItemId)));
+        };
         if (sheet.serviceType === 'attraction') {
-          const cells = await repo.listCells(trx, id);
+          const cells = await activeCells();
           await validateTicketPatches(
             trx,
             sheet,
@@ -337,7 +347,7 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
           );
         }
         if (sheet.serviceType === 'restaurant') {
-          const cells = await repo.listCells(trx, id);
+          const cells = await activeCells();
           await validateRestaurantPatches(
             trx,
             sheet,

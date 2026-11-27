@@ -8,7 +8,8 @@ export const QuoteFromTourSchema = z.strictObject({
   payingGuestCount: z.number().int().min(1).max(10000),
   focGuestCount: z.number().int().min(0).max(10000),
   currencyCode: z.literal('USD'),
-  exchangeRate: z.number().positive(),
+  /** Bỏ qua (client cũ còn gửi): tỷ giá lấy theo kỳ Tổng quản cấu hình vào ngày lập báo giá. */
+  exchangeRate: z.number().positive().optional(),
   markupPercent: z.number().min(0).max(999),
   singleRoomSupplement: z.number().min(0).nullable(),
   isNoShopping: z.boolean(),

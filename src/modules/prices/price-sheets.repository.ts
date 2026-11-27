@@ -44,6 +44,18 @@ export const refColumnOf = (serviceType: PriceSheetServiceType) =>
  * MỘT giá/pax, khác biệt nằm ở chính suất ăn. Ô của nó vì thế để `market_segment_id` NULL — nghĩa
  * "áp mọi thị trường" mà giá vé/visa đã dùng (migration 0017).
  */
+/**
+ * Ô giá `c` (alias bắt buộc) thuộc mục dịch vụ đang bán. Ô của mục đã ngừng bán (is_active = false) giữ lại cho
+ * lịch sử nhưng không tính vào tiến độ "đã nhập", khớp tổng số ô chỉ đếm mục đang bán (itemsBase).
+ */
+export const cellItemActive = sql<boolean>`coalesce(
+  (select is_active from bbk_travel.room_type where id = c.room_type_id),
+  (select is_active from bbk_travel.vehicle_route where id = c.vehicle_route_id),
+  (select is_active from bbk_travel.menu_package where id = c.menu_package_id),
+  (select is_active from bbk_travel.ticket_type where id = c.ticket_type_id),
+  (select is_active from bbk_travel.visa_service where id = c.visa_service_id),
+  true)`;
+
 export const usesMarketSegments = (serviceType: PriceSheetServiceType) => serviceType !== 'restaurant';
 
 /** pricing_unit khi materialize vào service_price (xem db/demo/02_seed_demo.sql). */
@@ -52,7 +64,7 @@ export const pricingUnitOf = (serviceType: PriceSheetServiceType) =>
     serviceType
   ];
 
-/** Loại NCC (serviceCategory) -> loại bảng giá; BE chưa có cột active/sortOrder/code cho mục dịch vụ lẻ. */
+/** Loại NCC (serviceCategory) -> loại bảng giá. */
 export const serviceTypeOfCategory = (category: string): PriceSheetServiceType =>
   ({
     ACCOMMODATION: 'hotel',
@@ -154,7 +166,7 @@ export const priceSheetsRepository = {
       .where('id', '<>', excludeId)
       .execute(),
 
-  // ---------------- Mục dịch vụ của NCC (không có cột active/sortOrder/code thật — BE tự suy ra) ----------------
+  // ---------------- Mục dịch vụ của NCC: chỉ mục đang bán (is_active) — mục ngừng bán không phải nhập giá ----------------
   async countServiceItems(db: Executor, serviceType: PriceSheetServiceType, supplierId: number) {
     const row = await priceSheetsRepository
       .itemsBase(db, serviceType, supplierId)
@@ -170,21 +182,30 @@ export const priceSheetsRepository = {
           .selectFrom('roomType as i')
           .innerJoin('hotel as h', 'h.id', 'i.hotelId')
           .where('h.supplierId', '=', supplierId)
-          .where('h.id', '=', firstHotelId(db, supplierId));
+          .where('h.id', '=', firstHotelId(db, supplierId))
+          .where('i.isActive', '=', true);
       case 'vehicle':
-        return db.selectFrom('vehicleRoute as i').where('i.supplierId', '=', supplierId);
+        return db
+          .selectFrom('vehicleRoute as i')
+          .where('i.supplierId', '=', supplierId)
+          .where('i.isActive', '=', true);
       case 'restaurant':
         return db
           .selectFrom('menuPackage as i')
           .innerJoin('restaurant as r', 'r.id', 'i.restaurantId')
-          .where('r.supplierId', '=', supplierId);
+          .where('r.supplierId', '=', supplierId)
+          .where('i.isActive', '=', true);
       case 'attraction':
         return db
           .selectFrom('ticketType as i')
           .innerJoin('attraction as a', 'a.id', 'i.attractionId')
-          .where('a.supplierId', '=', supplierId);
+          .where('a.supplierId', '=', supplierId)
+          .where('i.isActive', '=', true);
       case 'visa':
-        return db.selectFrom('visaService as i').where('i.supplierId', '=', supplierId);
+        return db
+          .selectFrom('visaService as i')
+          .where('i.supplierId', '=', supplierId)
+          .where('i.isActive', '=', true);
     }
   },
 
@@ -196,6 +217,7 @@ export const priceSheetsRepository = {
           .innerJoin('hotel as h', 'h.id', 'i.hotelId')
           .where('h.supplierId', '=', supplierId)
           .where('h.id', '=', firstHotelId(db, supplierId))
+          .where('i.isActive', '=', true)
           .select(['i.id', 'i.name', 'i.bedType', 'i.isRoh', 'i.maxOccupancy'])
           .orderBy('i.id')
           .execute();
@@ -203,6 +225,7 @@ export const priceSheetsRepository = {
         return db
           .selectFrom('vehicleRoute as i')
           .where('i.supplierId', '=', supplierId)
+          .where('i.isActive', '=', true)
           .select(['i.id', 'i.name', 'i.origin', 'i.destination', 'i.distanceKm', 'i.standardHours'])
           .orderBy('i.id')
           .execute();
@@ -211,6 +234,7 @@ export const priceSheetsRepository = {
           .selectFrom('menuPackage as i')
           .innerJoin('restaurant as r', 'r.id', 'i.restaurantId')
           .where('r.supplierId', '=', supplierId)
+          .where('i.isActive', '=', true)
           .select(['i.id', 'i.name', 'i.mealType', 'i.menuContent', 'i.minimumGuests', 'i.menuItems'])
           .orderBy('i.id')
           .execute();
@@ -222,6 +246,7 @@ export const priceSheetsRepository = {
           .selectFrom('ticketType as i')
           .innerJoin('attraction as a', 'a.id', 'i.attractionId')
           .where('a.supplierId', '=', supplierId)
+          .where('i.isActive', '=', true)
           .select(['i.id', 'i.name', 'i.visitorCategory', 'i.eligibilityConditions'])
           .orderBy('i.id')
           .execute();
@@ -229,6 +254,7 @@ export const priceSheetsRepository = {
         return db
           .selectFrom('visaService as i')
           .where('i.supplierId', '=', supplierId)
+          .where('i.isActive', '=', true)
           .select([
             'i.id',
             'i.name',
@@ -553,6 +579,7 @@ async function listSheets(db: Executor, q: PriceSheetListQuery, types?: PriceShe
           .where((w) => w.or([w('c.marketSegmentId', 'is', null), w('segment.disabled', '=', false)]))
           .whereRef('c.priceSheetId', '=', 'ps.id')
           .where((w) => w.or([w('c.offerPrice', '>', 0), w('c.commonPrice', '>', 0)]))
+          .where(cellItemActive, '=', true)
           .select(eb.fn.countAll<number>().as('n'))
           .as('filled'),
       )
