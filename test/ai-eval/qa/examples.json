@@ -1,0 +1,31 @@
+[
+  {
+    "id": "vi-du-dieu-kien",
+    "question": "Furama có bắt buộc Gala dinner đêm 24/12 không?",
+    "scope": { "supplierId": 3, "date": "2026-12-24" },
+    "expect": {
+      "notFound": false,
+      "answerContains": ["gala", "2.500.000"],
+      "sources": [{ "sourceType": "CONTRACT_DOC", "sourceId": 14, "page": 4 }]
+    },
+    "note": "VÍ DỤ ĐỊNH DẠNG — id NCC/HĐ và đáp án là minh hoạ, không phải dữ liệu thật."
+  },
+  {
+    "id": "vi-du-gia",
+    "question": "Giá phòng Deluxe Garden của Furama đêm 24/12 là bao nhiêu?",
+    "scope": { "supplierId": 3, "date": "2026-12-24" },
+    "expect": {
+      "notFound": false,
+      "answerContains": ["3.640.000"],
+      "sources": [{ "sourceType": "PRICE_REPOSITORY", "sourceId": 552 }]
+    },
+    "note": "VÍ DỤ: câu PRICE_FACT — nguồn đúng là dòng Kho giá (service_price.id)."
+  },
+  {
+    "id": "vi-du-cau-bay",
+    "question": "Furama có cho mang thú cưng vào phòng không?",
+    "scope": { "supplierId": 3 },
+    "expect": { "notFound": true },
+    "note": "VÍ DỤ câu bẫy: tài liệu không có thông tin → hệ thống phải trả notFound."
+  }
+]

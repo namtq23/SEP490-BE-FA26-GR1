@@ -3,6 +3,7 @@ import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
 import { NotFoundError } from '../../shared/errors/index.js';
 import { toPage } from '../../shared/http/pagination.js';
+import { supplierDocJobs } from '../ai/sources/supplier-doc-jobs.js';
 import type { PricesRepository } from './prices.repository.js';
 import type {
   CreateServicePriceBody,
@@ -36,16 +37,24 @@ export function createPricesService(deps: PricesServiceDeps) {
     },
     getServicePrice: async (id: number) => found(await repo.findServicePrice(db, id), 'giá dịch vụ', id),
     createServicePrice: (actorId: number, input: CreateServicePriceBody) =>
-      runInTx(actorId, (trx) => repo.insertServicePrice(trx, { ...input, updatedBy: actorId })),
+      runInTx(actorId, async (trx) => {
+        const row = await repo.insertServicePrice(trx, { ...input, updatedBy: actorId });
+        await supplierDocJobs.servicePrices(trx, [row.id]);
+        return row;
+      }),
     updateServicePrice: (actorId: number, id: number, input: UpdateServicePriceBody) =>
-      runInTx(actorId, async (trx) =>
-        found(await repo.updateServicePrice(trx, id, { ...input, updatedBy: actorId }), 'giá dịch vụ', id),
-      ),
+      runInTx(actorId, async (trx) => {
+        const row = await repo.updateServicePrice(trx, id, { ...input, updatedBy: actorId });
+        await supplierDocJobs.servicePrices(trx, [id]);
+        return found(row, 'giá dịch vụ', id);
+      }),
     /** Không xoá giá: ẩn khỏi kho giá bằng is_active=false (giá có thể đã dùng trong báo giá). */
     setServicePriceActive: (actorId: number, id: number, isActive: boolean) =>
-      runInTx(actorId, async (trx) =>
-        found(await repo.updateServicePrice(trx, id, { isActive, updatedBy: actorId }), 'giá dịch vụ', id),
-      ),
+      runInTx(actorId, async (trx) => {
+        const row = await repo.updateServicePrice(trx, id, { isActive, updatedBy: actorId });
+        await supplierDocJobs.servicePrices(trx, [id]);
+        return found(row, 'giá dịch vụ', id);
+      }),
 
     async searchRepository(query: PriceRepositoryQuery, actorId: number) {
       const access = await repo.repositoryAccess(db, actorId);

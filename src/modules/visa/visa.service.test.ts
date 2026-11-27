@@ -4,6 +4,20 @@ import { NotFoundError } from '../../shared/errors/index.js';
 import type { VisaRepository } from './visa.repository.js';
 import { createVisaService } from './visa.service.js';
 
+vi.mock('../ai/sources/supplier-doc-jobs.js', () => ({
+  supplierDocJobs: {
+    contract: vi.fn(async () => {}),
+    addendum: vi.fn(async () => {}),
+    priceSheet: vi.fn(async () => {}),
+    servicePrices: vi.fn(async () => {}),
+    beforeDeactivate: vi.fn(async () => {}),
+    survey: vi.fn(async () => {}),
+    feedback: vi.fn(async () => {}),
+    visa: vi.fn(async () => {}),
+    visaCountry: vi.fn(async () => {}),
+  },
+}));
+
 vi.mock('../../shared/db/usage.repository.js', () => ({
   countTourGroupServices: vi.fn().mockResolvedValue(0),
 }));

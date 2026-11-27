@@ -4,6 +4,20 @@ import { NotFoundError } from '../../shared/errors/index.js';
 import type { PricesRepository } from './prices.repository.js';
 import { createPricesService } from './prices.service.js';
 
+vi.mock('../ai/sources/supplier-doc-jobs.js', () => ({
+  supplierDocJobs: {
+    contract: vi.fn(async () => {}),
+    addendum: vi.fn(async () => {}),
+    priceSheet: vi.fn(async () => {}),
+    servicePrices: vi.fn(async () => {}),
+    beforeDeactivate: vi.fn(async () => {}),
+    survey: vi.fn(async () => {}),
+    feedback: vi.fn(async () => {}),
+    visa: vi.fn(async () => {}),
+    visaCountry: vi.fn(async () => {}),
+  },
+}));
+
 function setup(overrides: Partial<Record<keyof PricesRepository, unknown>> = {}) {
   const repo = {
     insertServicePrice: vi.fn().mockResolvedValue({ id: 2 }),

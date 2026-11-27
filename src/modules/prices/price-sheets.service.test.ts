@@ -5,6 +5,20 @@ import type { ApprovalsRepository } from './approvals.repository.js';
 import type { PriceSheetsRepository } from './price-sheets.repository.js';
 import { createPriceSheetsService, type PriceSheetsServiceDeps } from './price-sheets.service.js';
 
+vi.mock('../ai/sources/supplier-doc-jobs.js', () => ({
+  supplierDocJobs: {
+    contract: vi.fn(async () => {}),
+    addendum: vi.fn(async () => {}),
+    priceSheet: vi.fn(async () => {}),
+    servicePrices: vi.fn(async () => {}),
+    beforeDeactivate: vi.fn(async () => {}),
+    survey: vi.fn(async () => {}),
+    feedback: vi.fn(async () => {}),
+    visa: vi.fn(async () => {}),
+    visaCountry: vi.fn(async () => {}),
+  },
+}));
+
 const sheet = {
   id: 1,
   supplierId: 3,

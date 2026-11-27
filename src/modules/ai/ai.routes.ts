@@ -5,6 +5,8 @@ import { Permission } from '../../shared/permissions.js';
 import { requireAiEnabled } from './ai-guard.js';
 import { createAiController } from './ai.controller.js';
 import * as S from './ai.schemas.js';
+import { AskBodySchema, AskResultSchema } from './ask/ask.schemas.js';
+import * as C from './conversations/conversation.schemas.js';
 
 /**
  * UC-AI-01 / UC-AI-02 — trợ lý AI cho saler (spec BE-AIR, BE-AQA).
@@ -16,6 +18,14 @@ export const aiModule: AppModule = {
   routes: (ctx) => {
     const c = createAiController(ctx);
     const guard = [requireAiEnabled(ctx.env)];
+    /** Hỏi đáp tài liệu: quyền xem báo giá hoặc xem bảng giá / NCC (spec BE-AQA §6). */
+    const askPermissions = [
+      Permission.QuotationView,
+      Permission.QuotationManage,
+      Permission.PriceView,
+      Permission.PriceSheetView,
+      Permission.SupplierView,
+    ];
     const routes: AnyRoute[] = [
       defineRoute({
         method: 'post',
@@ -85,6 +95,58 @@ export const aiModule: AppModule = {
         request: { params: S.SuggestionAcceptParamsSchema },
         response: { status: 204 },
         handler: c.accept,
+      }),
+      defineRoute({
+        method: 'post',
+        path: '/ai/ask',
+        summary: 'Hỏi đáp tài liệu NCC có trích nguồn (hợp đồng, điều kiện, visa, đánh giá)',
+        description:
+          'Phạm vi theo quotationItemId / quotationId / supplierId (hoặc toàn kho được xem) → model viết lại câu hỏi và ' +
+          'nhận ý định → tìm lai 8 đoạn (lọc NCC, ngày còn hiệu lực, loại dịch vụ được xem) → câu hỏi số liệu ' +
+          '(PRICE_FACT) lấy thêm Kho giá và quy tắc giá → model trả lời chỉ từ nguồn, mỗi ý có [n] → lưu hội thoại. ' +
+          'Hậu kiểm ở BE: trích dẫn sai nguồn hoặc câu trích không có trong nguồn bị bỏ (hết trích dẫn → notFound); số tiền ' +
+          'không có trong nguồn → warnings unverifiedNumbers. OUT_OF_SCOPE từ chối, không tìm kiếm. 422 câu hỏi ngoài 3–1000 ký tự; 404 hội thoại không phải của mình; ' +
+          '502 model lỗi; 429 hết hạn mức; 503 AI tắt.',
+        permissions: askPermissions,
+        middlewares: guard,
+        request: { body: AskBodySchema },
+        response: { status: 200, schema: AskResultSchema },
+        handler: c.ask,
+      }),
+      defineRoute({
+        method: 'get',
+        path: '/ai/conversations/:id',
+        summary: 'Xem lại hội thoại hỏi đáp (chỉ người tạo)',
+        description: 'Người khác (kể cả quản trị) nhận 404.',
+        permissions: askPermissions,
+        middlewares: guard,
+        request: { params: IdParamSchema },
+        response: { status: 200, schema: C.ConversationSchema },
+        handler: c.conversation,
+      }),
+      defineRoute({
+        method: 'post',
+        path: '/ai/messages/:id/rating',
+        summary: 'Chấm 👍/👎 câu trả lời (chỉ người hỏi), kèm góp ý ≤ 500 ký tự',
+        description: 'Chấm lại thì ghi đè. Câu bị 👎 kèm góp ý được dùng bổ sung bộ đánh giá offline.',
+        permissions: askPermissions,
+        middlewares: guard,
+        request: { params: IdParamSchema, body: C.RatingBodySchema },
+        response: { status: 204 },
+        handler: c.rate,
+      }),
+      defineRoute({
+        method: 'get',
+        path: '/ai/sources/:sourceType/:sourceId/open',
+        summary: 'Mở nguồn của trích dẫn: file gốc (HĐ / phụ lục / bảng giá) hoặc màn hình trong app',
+        description:
+          'Kiểm quyền trước khi trả URL: loại dịch vụ của NCC phải nằm trong phạm vi người dùng được xem (như Kho giá); ' +
+          'phản hồi khách cần quyền xem báo giá. 403 không có quyền; 404 nguồn hoặc file không còn.',
+        permissions: askPermissions,
+        middlewares: guard,
+        request: { params: C.SourceOpenParamsSchema, query: C.SourceOpenQuerySchema },
+        response: { status: 200, schema: C.OpenedSourceSchema },
+        handler: c.openSource,
       }),
     ];
     return routes;

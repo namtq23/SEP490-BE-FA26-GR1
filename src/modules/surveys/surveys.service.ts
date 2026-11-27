@@ -1,6 +1,7 @@
 import type { Kysely, Transaction } from 'kysely';
 import type { DB } from '../../db/generated/db.js';
 import { AppError } from '../../shared/errors/app-error.js';
+import { supplierDocJobs } from '../ai/sources/supplier-doc-jobs.js';
 import { surveysRepository } from './surveys.repository.js';
 
 export interface SurveyServiceDeps {
@@ -363,6 +364,7 @@ export function createSurveysService({ db, runInTx }: SurveyServiceDeps) {
         const savedScores = input.scores
           ? await surveysRepository.replaceScores(trx, id, input.scores)
           : await surveysRepository.findScoresBySurveyIds(db, [id]);
+        await supplierDocJobs.survey(trx, id);
 
         return {
           id: String(updated.id),
@@ -393,6 +395,7 @@ export function createSurveysService({ db, runInTx }: SurveyServiceDeps) {
           status: 'submitted',
           submittedAt: new Date(),
         });
+        await supplierDocJobs.survey(trx, id);
         const scores = await surveysRepository.findScoresBySurveyIds(db, [id]);
         return {
           id: String(updated.id),
@@ -425,6 +428,7 @@ export function createSurveysService({ db, runInTx }: SurveyServiceDeps) {
           reviewedAt: new Date(),
           reviewComment: comment.trim(),
         });
+        await supplierDocJobs.survey(trx, id);
         const scores = await surveysRepository.findScoresBySurveyIds(db, [id]);
         return {
           id: String(updated.id),

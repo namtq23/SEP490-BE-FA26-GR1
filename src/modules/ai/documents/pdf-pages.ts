@@ -19,6 +19,8 @@ export interface PdfPage {
   markdown: string;
   /** Trang ảnh có ảnh đủ lớn để OCR. */
   hasImage: boolean;
+  /** Số ký tự (không tính khoảng trắng) trích được từ lớp chữ của trang — BE-AQA-02 dùng để chọn trang cần OCR. */
+  chars?: number;
 }
 
 export interface PdfDocument {
@@ -44,7 +46,7 @@ export async function openPdf(bytes: Uint8Array): Promise<PdfDocument> {
     const pageItems = items[i] ?? [];
     const chars = visibleChars(pageItems.map((t) => t.str).join(''));
     const markdown = chars >= MIN_PAGE_CHARS ? pageMarkdown(pageItems) : '';
-    pages.push({ page: i + 1, markdown, hasImage: false });
+    pages.push({ page: i + 1, markdown, hasImage: false, chars });
   }
   // Đo phần ảnh phủ trang (không giải mã ảnh) — trang ảnh chỉ OCR khi ảnh phủ phần lớn trang.
   const inspected = await inspectPages(pdf);

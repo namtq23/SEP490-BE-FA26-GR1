@@ -11,6 +11,7 @@ import {
   type PriceSheetsRepository,
   type PriceSheetServiceType,
 } from './price-sheets.repository.js';
+import { supplierDocJobs } from '../ai/sources/supplier-doc-jobs.js';
 import { applyApproval, effectiveRange } from './approve-sheet.js';
 import type { ApprovalsRepository } from './approvals.repository.js';
 import type {
@@ -248,8 +249,10 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
           createdBy: actorId,
           documentUrl: input.documentUrl ?? null,
         });
-        if (input.contractDocumentUrl !== undefined)
+        if (input.contractDocumentUrl !== undefined) {
           await repo.updateContractDocument(trx, input.contractId, input.contractDocumentUrl);
+          await supplierDocJobs.contract(trx, input.contractId);
+        }
         await repo.insertHistory(trx, { priceSheetId: sheet.id, action: 'created', actorId });
         return sheet;
       }),
@@ -260,8 +263,12 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
         const sheet = found(await repo.findPriceSheet(trx, id), 'bảng giá', id);
         if (!EDITABLE_STATUSES.includes(sheet.status)) throw new ConflictError('Bảng giá đang khoá');
         const { contractDocumentUrl, ...sheetBody } = body;
-        if (contractDocumentUrl !== undefined)
+        if (contractDocumentUrl !== undefined) {
           await repo.updateContractDocument(trx, sheet.priceContractId, contractDocumentUrl);
+          await supplierDocJobs.contract(trx, sheet.priceContractId);
+        }
+        // Bảng chưa duyệt chưa vào kho: worker tự bỏ qua; đã duyệt thì nhúng file mới.
+        if (sheetBody.documentUrl !== undefined) await supplierDocJobs.priceSheet(trx, id);
         return found(
           await repo.updatePriceSheet(trx, id, { ...sheetBody, updatedAt: new Date() }),
           'bảng giá',

@@ -1,6 +1,7 @@
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
 import { BusinessRuleError, ForbiddenError, NotFoundError } from '../../shared/errors/index.js';
+import { supplierDocJobs } from '../ai/sources/supplier-doc-jobs.js';
 import { FEEDBACK_FIELDS, questionTitle } from './feedback-criteria.js';
 import { feedbackSettingsRepository } from './feedback-settings.repository.js';
 import { toCriterionDef } from './feedback-settings.service.js';
@@ -131,6 +132,7 @@ export function createFeedbackService({ db, runInTx }: FeedbackServiceDeps) {
         );
 
         let imported = 0;
+        const insertedIds: number[] = [];
         for (const r of toInsert) {
           const inserted = await repo.insertFeedback(trx, {
             quotationId: q.id,
@@ -148,6 +150,7 @@ export function createFeedbackService({ db, runInTx }: FeedbackServiceDeps) {
           });
           if (!inserted) continue;
           imported++;
+          insertedIds.push(inserted.id);
           await repo.insertScores(
             trx,
             Object.entries(r.ratings).map(([criterionCode, rating]) => ({
@@ -157,6 +160,7 @@ export function createFeedbackService({ db, runInTx }: FeedbackServiceDeps) {
             })),
           );
         }
+        await supplierDocJobs.feedback(trx, insertedIds);
         return { imported, skipped: rows.length - imported };
       }),
 
