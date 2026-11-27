@@ -28,6 +28,7 @@ function setup(overrides: Partial<Record<keyof TourRequestsRepository, unknown>>
     codeOwner: vi.fn().mockResolvedValue(undefined),
     partner: vi.fn().mockResolvedValue({ id: 7 }),
     create: vi.fn().mockResolvedValue({ id: 1 }),
+    setCode: vi.fn().mockResolvedValue(undefined),
     update: vi.fn().mockResolvedValue(undefined),
     remove: vi.fn().mockResolvedValue(undefined),
     existingAreaIds: vi.fn(async (_db: unknown, ids: number[]) => ids),
@@ -69,6 +70,27 @@ describe('tour-requests.service', () => {
   it('rejects a duplicate request code', async () => {
     const { service } = setup({ codeOwner: vi.fn().mockResolvedValue({ id: 2 }) });
     await expect(service.create(1, input)).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it('auto-generates YC-<id> when no code is given', async () => {
+    const { service, repo } = setup({ create: vi.fn().mockResolvedValue({ id: 42 }) });
+    const { requestCode: _omit, ...noCode } = input;
+    await service.create(1, noCode);
+    expect(repo.create).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ requestCode: expect.stringMatching(/^TMP-/) }),
+    );
+    expect(repo.setCode).toHaveBeenCalledWith(expect.anything(), 42, 'YC-00042');
+  });
+
+  it('adds a suffix when the generated code was already typed by hand', async () => {
+    const codeOwner = vi.fn(async (_db: unknown, code: string) =>
+      code === 'YC-00042' ? { id: 3 } : undefined,
+    );
+    const { service, repo } = setup({ create: vi.fn().mockResolvedValue({ id: 42 }), codeOwner });
+    const { requestCode: _omit, ...noCode } = input;
+    await service.create(1, noCode);
+    expect(repo.setCode).toHaveBeenCalledWith(expect.anything(), 42, 'YC-00042-2');
   });
 
   it('creates inside a transaction and returns the detail row', async () => {
