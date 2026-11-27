@@ -1,5 +1,6 @@
 import type { IdParamSchema } from '../../docs/common.schemas.js';
 import type { HandlerInput } from '../../shared/http/route.js';
+import { Permission } from '../../shared/permissions.js';
 import type * as S from './price-sheets.schemas.js';
 import type { PriceSheetsService } from './price-sheets.service.js';
 import type { SheetAccess } from './sheet-access.js';
@@ -33,7 +34,9 @@ export function createPriceSheetsController(s: PriceSheetsService, access: Sheet
     getCells: ({ user, params }: HandlerInput<Id, undefined, undefined>) =>
       sheet(user.id, params.id, () => s.getSourceCells(params.id)),
     submit: ({ user, params }: HandlerInput<Id, undefined, undefined>) =>
-      sheet(user.id, params.id, () => s.submit(user.id, params.id)),
+      sheet(user.id, params.id, () =>
+        s.submit(user.id, params.id, user.permissions?.has(Permission.PriceSheetSubmitDirect) ?? false),
+      ),
     createNewVersion: ({ user, params }: HandlerInput<Id, undefined, undefined>) =>
       sheet(user.id, params.id, () => s.createNewVersion(user.id, params.id)),
     listCopySources: ({ user, params }: HandlerInput<Id, undefined, undefined>) =>

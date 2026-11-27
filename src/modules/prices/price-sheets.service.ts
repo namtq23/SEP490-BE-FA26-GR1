@@ -6,7 +6,6 @@ import { omit } from '../../shared/object.js';
 import { validateTicketPatches } from './ticket-sheet-validation.js';
 import { validateRestaurantPatches } from './restaurant-sheet-validation.js';
 import {
-  autoApprovesOnSubmit,
   serviceTypeOfCategory,
   usesMarketSegments,
   type PriceSheetsRepository,
@@ -25,7 +24,7 @@ export interface PriceSheetsServiceDeps {
   db: Executor;
   runInTx: TxRunner;
   repo: PriceSheetsRepository;
-  /** Chỉ dùng cho luồng tự duyệt khi gửi (bảng giá nhà hàng) — xem autoApprovesOnSubmit. */
+  /** Chỉ dùng cho luồng gửi thẳng (người gửi có quyền price_sheet.submit_direct). */
   approvalsRepo: ApprovalsRepository;
 }
 
@@ -307,7 +306,11 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
 
     getSourceCells: (sheetId: number) => repo.listCells(db, sheetId),
 
-    submit: (actorId: number, id: number) =>
+    /**
+     * Gửi bảng giá. `direct` = người gửi có quyền price_sheet.submit_direct: duyệt luôn, hiệu lực lấy trọn
+     * giao HĐ x mùa. Không có quyền → PENDING, chờ Quản lý bộ phận duyệt ở hàng đợi.
+     */
+    submit: (actorId: number, id: number, direct = false) =>
       runInTx(actorId, async (trx) => {
         const sheet = found(await repo.findPriceSheet(trx, id), 'bảng giá', id);
         if (!EDITABLE_STATUSES.includes(sheet.status)) throw new ConflictError('Bảng giá đang khoá');
@@ -362,8 +365,7 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
           cellCount: progress.filled,
         });
 
-        // Nhà hàng: giá đã chốt với NCC nên gửi là duyệt luôn, hiệu lực lấy trọn giao HĐ x mùa.
-        if (!autoApprovesOnSubmit(sheet.serviceType as PriceSheetServiceType))
+        if (!direct)
           return found(await repo.findPriceSheet(trx, id), 'bảng giá', id);
 
         const season = found(await repo.findSeasonRange(trx, sheet.seasonId), 'mùa', sheet.seasonId);
@@ -376,7 +378,7 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
             actorId,
             effectiveFrom: from,
             effectiveTo: to,
-            note: 'Bảng giá nhà hàng được duyệt ngay khi gửi',
+            note: 'Gửi thẳng — không qua hàng đợi duyệt',
           },
           { priceSheets: repo, approvals: approvalsRepo },
         );

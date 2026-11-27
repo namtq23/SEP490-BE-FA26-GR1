@@ -46,13 +46,6 @@ export const refColumnOf = (serviceType: PriceSheetServiceType) =>
  */
 export const usesMarketSegments = (serviceType: PriceSheetServiceType) => serviceType !== 'restaurant';
 
-/**
- * Bảng giá nhà hàng được duyệt ngay khi gửi: giá/pax là thỏa thuận trực tiếp với nhà hàng, không
- * qua hàng đợi duyệt (cùng tinh thần với giá trực tiếp visa/vé, xem direct-sheets.service.ts).
- * Các loại còn lại vẫn đi PENDING -> approvals.service.
- */
-export const autoApprovesOnSubmit = (serviceType: PriceSheetServiceType) => serviceType === 'restaurant';
-
 /** pricing_unit khi materialize vào service_price (xem db/demo/02_seed_demo.sql). */
 export const pricingUnitOf = (serviceType: PriceSheetServiceType) =>
   ({ hotel: 'ROOM', vehicle: 'PACKAGE', restaurant: 'PERSON', attraction: 'PERSON', visa: 'PERSON' })[

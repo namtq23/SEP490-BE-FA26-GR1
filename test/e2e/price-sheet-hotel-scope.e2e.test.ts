@@ -1,7 +1,14 @@
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTransaction } from '../../src/db/transaction.js';
-import { addDays, createE2EContext, login, uniqueSuffix, type E2EContext } from './setup.js';
+import {
+  addDays,
+  createE2EContext,
+  login,
+  revokePermission,
+  uniqueSuffix,
+  type E2EContext,
+} from './setup.js';
 
 /**
  * FE coi NCC lưu trú = 1 khách sạn (dùng khách sạn đầu, sắp theo tên — xem FE hotel.api.ts#firstHotel),
@@ -25,8 +32,12 @@ describe('Price sheets: hotel scope matches supplier’s first hotel (not every 
   const call = (method: 'get' | 'post' | 'put', path: string, role = 'NV-LT') =>
     request(ctx.app)[method](`/api/v1${path}`).set('authorization', `Bearer ${tokens[role]}`);
 
+  // Luồng chờ duyệt: nhân viên không có quyền gửi thẳng (mặc định có, xem 0050).
+  const restores: (() => Promise<void>)[] = [];
+
   beforeAll(async () => {
     ctx = createE2EContext();
+    restores.push(await revokePermission(ctx.app, 'NV-LT', 'price_sheet.submit_direct'));
     for (const role of ['NV-LT', 'QL-LT']) tokens[role] = await login(ctx.app, role);
     const countries = await call('get', '/catalog/countries').query({ search: 'VN' }).expect(200);
     const countryId = countries.body.data.find((r: { code: string }) => r.code === 'VN').id;
@@ -59,9 +70,7 @@ describe('Price sheets: hotel scope matches supplier’s first hotel (not every 
       .send({ supplierId, contractNumber: prefix, validFrom: from, validTo: to })
       .expect(201);
     contractId = contract.body.id;
-    const sheet = await call('post', '/price-sheets')
-      .send({ supplierId, contractId, seasonId })
-      .expect(201);
+    const sheet = await call('post', '/price-sheets').send({ supplierId, contractId, seasonId }).expect(201);
     sheetId = sheet.body.id;
     const detail = await call('get', `/price-sheets/${sheetId}`).expect(200);
     segments = detail.body.segments.map((s: { id: number }) => s.id);
@@ -69,6 +78,7 @@ describe('Price sheets: hotel scope matches supplier’s first hotel (not every 
 
   afterAll(async () => {
     try {
+      for (const restore of restores) await restore();
       if (ctx)
         await withTransaction(ctx.database.db, 1, async (trx) => {
           if (sheetId) {
@@ -78,15 +88,9 @@ describe('Price sheets: hotel scope matches supplier’s first hotel (not every 
           }
           if (contractId) await trx.deleteFrom('priceContract').where('id', '=', contractId).execute();
           if (roomAId || roomBId)
-            await trx
-              .deleteFrom('roomType')
-              .where('id', 'in', [roomAId, roomBId].filter(Boolean))
-              .execute();
+            await trx.deleteFrom('roomType').where('id', 'in', [roomAId, roomBId].filter(Boolean)).execute();
           if (hotelAId || hotelBId)
-            await trx
-              .deleteFrom('hotel')
-              .where('id', 'in', [hotelAId, hotelBId].filter(Boolean))
-              .execute();
+            await trx.deleteFrom('hotel').where('id', 'in', [hotelAId, hotelBId].filter(Boolean)).execute();
           if (supplierId) await trx.deleteFrom('supplier').where('id', '=', supplierId).execute();
           if (seasonId) await trx.deleteFrom('season').where('id', '=', seasonId).execute();
         });
@@ -103,7 +107,11 @@ describe('Price sheets: hotel scope matches supplier’s first hotel (not every 
 
     await call('put', `/price-sheets/${sheetId}/cells`)
       .send({
-        patches: segments.map((segmentId) => ({ serviceItemId: roomAId, marketSegmentId: segmentId, commonPrice: 100 })),
+        patches: segments.map((segmentId) => ({
+          serviceItemId: roomAId,
+          marketSegmentId: segmentId,
+          commonPrice: 100,
+        })),
       })
       .expect(200);
 

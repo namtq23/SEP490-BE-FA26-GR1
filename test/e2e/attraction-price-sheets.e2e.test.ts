@@ -1,7 +1,14 @@
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTransaction } from '../../src/db/transaction.js';
-import { addDays, createE2EContext, login, uniqueSuffix, type E2EContext } from './setup.js';
+import {
+  addDays,
+  createE2EContext,
+  login,
+  revokePermission,
+  uniqueSuffix,
+  type E2EContext,
+} from './setup.js';
 
 describe('Attraction price sheets: real workflow and department isolation', () => {
   let ctx: E2EContext;
@@ -21,8 +28,12 @@ describe('Attraction price sheets: real workflow and department isolation', () =
     request(ctx.app)[method](`/api/v1${path}`).set('authorization', `Bearer ${tokens[role]}`);
   const save = (patches: object[], id = sheets[0]) =>
     call('put', `/price-sheets/${id}/cells`).send({ patches });
+  // Luồng chờ duyệt: nhân viên không có quyền gửi thẳng (mặc định có, xem 0050).
+  const restores: (() => Promise<void>)[] = [];
+
   beforeAll(async () => {
     ctx = createE2EContext();
+    restores.push(await revokePermission(ctx.app, 'NV-NH', 'price_sheet.submit_direct'));
     for (const role of ['NV-NH', 'QL-NH', 'NV-LT', 'QL-LT', 'SALE-01', 'QT-ADMIN'])
       tokens[role] = await login(ctx.app, role);
     const countries = await call('get', '/catalog/countries').query({ search: 'VN' }).expect(200);
@@ -84,6 +95,7 @@ describe('Attraction price sheets: real workflow and department isolation', () =
   });
   afterAll(async () => {
     try {
+      for (const restore of restores) await restore();
       if (ctx)
         await withTransaction(ctx.database.db, 1, async (trx) => {
           if (contracts.length)
@@ -268,7 +280,9 @@ describe('Attraction price sheets: real workflow and department isolation', () =
     const legacy = await call('get', '/prices/service-prices')
       .query({ priceContractId: contracts[0], isActive: true, pageSize: 100 })
       .expect(200);
-    expect(legacy.body.data.filter((p: { seasonId: number | null }) => p.seasonId === seasonId)).toHaveLength(segments.length * 2);
+    expect(legacy.body.data.filter((p: { seasonId: number | null }) => p.seasonId === seasonId)).toHaveLength(
+      segments.length * 2,
+    );
     expect(legacy.body.data.some((p: { netPrice: number }) => p.netPrice === 175000)).toBe(true);
     const outside = await call('get', '/prices/repository', 'SALE-01')
       .query({ supplierId: suppliers[0], date: addDays(31) })
@@ -314,16 +328,24 @@ describe('Attraction price sheets: real workflow and department isolation', () =
     const legacyNext = await call('get', '/prices/service-prices')
       .query({ priceContractId: contracts[0], isActive: true, pageSize: 100 })
       .expect(200);
-    expect(legacyNext.body.data.filter((p: { seasonId: number | null }) => p.seasonId === seasonId)).toHaveLength(segments.length * 2);
+    expect(
+      legacyNext.body.data.filter((p: { seasonId: number | null }) => p.seasonId === seasonId),
+    ).toHaveLength(segments.length * 2);
     expect(legacyNext.body.data.some((p: { netPrice: number }) => p.netPrice === 170000)).toBe(true);
     expect((await call('get', `/price-sheets/${sheets[0]}`)).body.sheet.status).toBe('EXPIRED');
-    const hiddenId = legacyNext.body.data.find((p: { seasonId: number | null }) => p.seasonId === seasonId).id;
+    const hiddenId = legacyNext.body.data.find(
+      (p: { seasonId: number | null }) => p.seasonId === seasonId,
+    ).id;
     await call('post', `/prices/service-prices/${hiddenId}/deactivate`).expect(200);
     const visible = await call('get', '/prices/repository', 'SALE-01')
       .query({ supplierId: suppliers[0], date: addDays(0), pageSize: 100 })
       .expect(200);
     expect(visible.body.meta.total).toBe(0);
-    const stillActive = await call('get', '/prices/service-prices').query({ priceContractId: contracts[0], isActive: true, pageSize: 100 }).expect(200);
-    expect(stillActive.body.data.filter((p: { seasonId: number | null }) => p.seasonId === seasonId)).toHaveLength(segments.length * 2 - 1);
+    const stillActive = await call('get', '/prices/service-prices')
+      .query({ priceContractId: contracts[0], isActive: true, pageSize: 100 })
+      .expect(200);
+    expect(
+      stillActive.body.data.filter((p: { seasonId: number | null }) => p.seasonId === seasonId),
+    ).toHaveLength(segments.length * 2 - 1);
   });
 });

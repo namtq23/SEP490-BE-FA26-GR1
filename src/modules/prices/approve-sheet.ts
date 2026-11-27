@@ -4,7 +4,7 @@ import { pricingUnitOf, type PriceSheetsRepository } from './price-sheets.reposi
 
 /**
  * Phần "ghi nhận đã duyệt" dùng chung cho hai lối vào: người duyệt bấm Duyệt ở hàng đợi
- * (approvals.service) và bảng giá tự duyệt ngay khi gửi (price-sheets.service, xem autoApprovesOnSubmit).
+ * (approvals.service) và bảng giá tự duyệt ngay khi gửi (price-sheets.service, quyền price_sheet.submit_direct).
  * Mọi kiểm tra nghiệp vụ (trạng thái, khoảng hiệu lực) do phía gọi làm trước.
  */
 /**
