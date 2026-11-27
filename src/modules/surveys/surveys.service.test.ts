@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeDb, fakeTxRunner } from '../../../test/helpers/fakes.js';
 
+// Lưu / gửi / duyệt khảo sát xếp việc index AI (UC AI-02); test này chỉ kiểm nghiệp vụ khảo sát.
+vi.mock('../ai/sources/supplier-doc-jobs.js', () => ({
+  supplierDocJobs: { survey: vi.fn(async () => {}) },
+}));
+
 vi.mock('./surveys.repository.js', () => ({
   surveysRepository: {
     listCriteria: vi.fn(),
