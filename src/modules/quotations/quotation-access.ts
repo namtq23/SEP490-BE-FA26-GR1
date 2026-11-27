@@ -8,7 +8,9 @@ import { quotationsRepository } from './quotations.repository.js';
 /**
  * Phân quyền báo giá giữa các seller (issue #110):
  * - Người tạo + người được cấp (quotation_collaborator, theo mã báo giá): xem và thao tác.
- * - Người khác (seller khác, Tổng quản…): chỉ xem bản đã gửi; bản DRAFT/READY coi như không tồn tại (404).
+ * - Seller khác (có `quotation.manage`): không thấy báo giá của người khác ở mọi trạng thái (404),
+ *   khớp FE — danh sách seller chỉ gồm báo giá mình tạo + được chia sẻ.
+ * - Người chỉ xem (Tổng quản, Quản lý…): xem bản đã gửi; bản DRAFT/READY coi như không tồn tại (404).
  * - Chỉ người tạo: xoá nháp, cấp/thu hồi quyền.
  */
 export const PRIVATE_STATUSES = ['DRAFT', 'READY'] as const;
@@ -19,6 +21,10 @@ interface AccessHeader {
   createdBy: number;
   status: string;
 }
+
+/** Seller (có quyền lập báo giá) chỉ thấy báo giá mình tạo hoặc được chia sẻ, mọi trạng thái. */
+export const isOwnOnlyViewer = (permissions?: ReadonlySet<string>) =>
+  permissions?.has(Permission.QuotationManage) ?? false;
 
 const isPrivate = (status: string) => (PRIVATE_STATUSES as readonly string[]).includes(status);
 
@@ -38,8 +44,10 @@ export async function assertQuotationVisible(
   q: AccessHeader & { approvalStatus?: string | null },
   actorId: number,
   isReviewer = false,
+  ownOnly = false,
 ) {
-  if (isPrivate(q.status) && !reviewerCanSee(q, isReviewer) && !(await canManageQuotation(db, q, actorId)))
+  const hidden = ownOnly || isPrivate(q.status);
+  if (hidden && !reviewerCanSee(q, isReviewer) && !(await canManageQuotation(db, q, actorId)))
     throw new NotFoundError('báo giá', q.id);
 }
 
@@ -71,6 +79,7 @@ export function guardQuotationVisibility(db: Executor, routes: AnyRoute[]): AnyR
                 q,
                 input.user.id,
                 input.user.permissions?.has(Permission.QuotationApprove) ?? false,
+                isOwnOnlyViewer(input.user.permissions),
               );
             return route.handler(input);
           },

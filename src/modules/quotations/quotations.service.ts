@@ -88,7 +88,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
         return detail(id, trx);
       }),
 
-    async list(actorId: number, query: QuotationListQuery, reviewer = false) {
+    async list(actorId: number, query: QuotationListQuery, reviewer = false, ownOnly = false) {
       const createdById = query.createdBy === 'me' ? actorId : query.createdBy;
       const managedById = query.access === 'mine' ? actorId : undefined;
       const { rows, total } = await deps.quotations.list(db, {
@@ -96,6 +96,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
         createdById,
         viewerId: actorId,
         reviewer,
+        ownOnly,
         managedById,
       });
       return toPage(rows, total, query);

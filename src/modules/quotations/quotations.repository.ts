@@ -85,7 +85,10 @@ export type QuotationRow = Awaited<ReturnType<typeof quotationsRepository.findBy
 export type QuotationInsert = Insertable<DB['quotation']>;
 
 export const quotationsRepository = {
-  /** viewerId: bản DRAFT/READY chỉ người tạo và người được cấp quyền thấy (issue #110). */
+  /**
+   * viewerId: bản DRAFT/READY chỉ người tạo và người được cấp quyền thấy (issue #110).
+   * ownOnly (seller): mọi trạng thái đều chỉ người tạo / người được cấp thấy.
+   */
   async list(
     db: Executor,
     q: QuotationListQuery & {
@@ -93,6 +96,7 @@ export const quotationsRepository = {
       viewerId?: number;
       managedById?: number;
       reviewer?: boolean;
+      ownOnly?: boolean;
     },
   ) {
     let base = headerQuery(db).where('q.deletedAt', 'is', null);
@@ -103,7 +107,7 @@ export const quotationsRepository = {
     if (viewerId !== undefined)
       base = base.where((eb) =>
         eb.or([
-          eb('q.status', 'not in', ['DRAFT', 'READY']),
+          ...(q.ownOnly ? [] : [eb('q.status', 'not in', ['DRAFT', 'READY'])]),
           eb('q.createdBy', '=', viewerId),
           collaboratorOf(viewerId),
           // Người duyệt thấy nháp đã gửi duyệt (hàng chờ duyệt của Tổng quản).

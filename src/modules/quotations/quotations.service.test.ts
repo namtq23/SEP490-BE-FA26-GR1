@@ -414,6 +414,15 @@ describe('quotations.service', () => {
       );
     });
 
+    it('seller (ownOnly) chỉ lấy báo giá mình tạo hoặc được cấp, mọi trạng thái', async () => {
+      const { service, quotations } = setup();
+      await service.list(7, { page: 1, pageSize: 20 }, false, true);
+      expect(quotations.list).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ viewerId: 7, ownOnly: true }),
+      );
+    });
+
     it('access=mine lấy báo giá tôi tạo hoặc được cấp', async () => {
       const { service, quotations } = setup();
       await service.list(7, { page: 1, pageSize: 20, access: 'mine' });
