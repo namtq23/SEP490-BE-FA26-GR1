@@ -2,6 +2,7 @@
 
 Một bộ dữ liệu **hư cấu** chung để cả team test cùng một nền. Chỉ dùng trên DB local (Docker, cổng 5433).
 Đặc tả và các quyết định: [DATASET_SPEC.md](DATASET_SPEC.md).
+Hướng dẫn từng bước cho cả nhóm (cài đặt, nạp, test, quay về dữ liệu chuẩn, lỗi thường gặp): [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md).
 
 ## Dùng nhanh
 
