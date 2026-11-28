@@ -13,6 +13,13 @@ import { suggestServiceQuantity } from './tour-quotation-suggestion.js';
 import type { QuoteFromTour } from './tour-quotation.schemas.js';
 import { isVisa } from './visa-policy.js';
 
+/**
+ * Số khách trả tiền khi ước tính = số người lớn. Chính sách trẻ em: dưới 3 tuổi miễn phí, 3–6 tuổi ngủ chung
+ * giường 50% giá đoàn, 6–12 tuổi ngủ chung giường 65%, trẻ chiếm giường tính như người lớn → báo giá chỉ
+ * tính số khách, không tính số trẻ em (Sale cộng trẻ chiếm giường vào số khách khi đã rõ).
+ */
+export const payingGuests = (input: Pick<TourEstimateInput, 'adultCount'>) => Math.max(0, input.adultCount);
+
 /** FOC đoàn khi ước tính: 1 khách miễn phí cho mỗi 15 khách trả tiền (spec BE-AIR §6.3). */
 export const FOC_EVERY = 15;
 export const focFor = (paying: number) => Math.floor(paying / FOC_EVERY);
@@ -32,6 +39,7 @@ export interface TourEstimateInput {
   marketSegmentId: number;
   startDate: string;
   adultCount: number;
+  /** Chỉ để tham khảo: chính sách trẻ em tính theo % giá đoàn nên trẻ em không vào số khách trả tiền. */
   childCount: number;
   /** VND/USD; bỏ trống → tỷ giá của kỳ đang hiệu lực (Cấu hình › Tỷ giá). */
   exchangeRate?: number;
@@ -88,7 +96,7 @@ export function createTourPriceEstimateService(deps: { db: Kysely<DB>; repo?: To
 
   /** Dữ liệu tạo báo giá mà form FE sẽ gửi cho cùng yêu cầu (không chọn tay giá nào). */
   async function quoteInput(input: TourEstimateInput, markup: number, rate: number) {
-    const paying = input.adultCount + input.childCount;
+    const paying = payingGuests(input);
     const foc = focFor(paying);
     const persons = paying + foc;
     const days = await tours.days(deps.db, input.tourId);
@@ -138,7 +146,7 @@ export function createTourPriceEstimateService(deps: { db: Kysely<DB>; repo?: To
   return {
     quoteInput,
     async estimate(actorId: number, input: TourEstimateInput): Promise<EstimateOutcome> {
-      const paying = input.adultCount + input.childCount;
+      const paying = payingGuests(input);
       if (paying < 1) return fail('Thiếu số khách');
       const segment = await repo.segment(deps.db, input.marketSegmentId);
       if (!segment) return fail('Thiếu phân khúc thị trường');
