@@ -68,6 +68,8 @@ export function createSurveysService({ db, runInTx }: SurveyServiceDeps) {
       const baseCriteria = await surveysRepository.listCriteria(db);
       const latestMap = new Map<number, (typeof rows)[number]>();
       for (const r of rows) {
+        // Phiếu nháp chưa nộp: chưa phải đánh giá chính thức (Kho giá, hồ sơ NCC) — lấy phiếu đã nộp gần nhất.
+        if (r.status === 'draft') continue;
         if (!latestMap.has(r.supplierId)) {
           latestMap.set(r.supplierId, r);
         }
