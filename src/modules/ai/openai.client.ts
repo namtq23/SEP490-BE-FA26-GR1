@@ -11,6 +11,8 @@ export function createOpenAiClient(apiKey: string): AiClient {
     async chat(req) {
       const res = await sdk.chat.completions.create({
         model: req.model,
+        // Trích xuất / trả lời theo nguồn: cần ổn định, không cần sáng tạo (mặc định 1.0 → mỗi lần một kiểu).
+        temperature: 0,
         messages: [
           { role: 'system', content: req.system },
           {

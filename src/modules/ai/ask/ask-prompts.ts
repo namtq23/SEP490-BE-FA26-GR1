@@ -46,6 +46,10 @@ Quy tắc:
 - Mỗi câu khẳng định phải có ít nhất một số trích dẫn dạng [n] ngay sau câu đó, n là số của nguồn.
 - Số tiền, đơn vị, tiền tệ, ngày giữ NGUYÊN như trong nguồn; không tự quy đổi, không làm tròn, không cộng trừ.
 - Nguồn có ghi "hết hiệu lực" hoặc ngày hiệu lực không khớp ngày hỏi thì nói rõ điều đó.
+- Nguồn ghi "ngoài ngày hỏi": NCC đó chưa có tài liệu hiệu lực đúng ngày sử dụng. Vẫn trả lời theo nguồn, nhưng nêu
+  khoảng hiệu lực của nguồn và nói chưa có tài liệu hiệu lực đúng ngày đó.
+- Nguồn thuộc nhiều nhà cung cấp: trả lời riêng cho từng NCC có nguồn. Không lấy nguồn của một NCC để kết luận cho
+  NCC khác hay cho "tất cả".
 - citations: mỗi số [n] đã dùng có một mục { n, quote }, quote là đoạn trích NGUYÊN VĂN ngắn (≤ 200 ký tự) từ nguồn n.
 - answer ngắn gọn (≤ 120 từ), trả lời bằng ngôn ngữ của câu hỏi (mặc định tiếng Việt).
 - confidence 0–1: mức chắc chắn rằng câu trả lời đúng theo nguồn.

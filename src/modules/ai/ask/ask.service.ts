@@ -7,6 +7,8 @@ import type { AiCore } from '../ai-core.js';
 import { aiConversationRepository as conversations } from '../ai-conversation.repository.js';
 import type { KnowledgeService } from '../knowledge.service.js';
 import { redact } from '../redact.js';
+import { questionDate } from './ask-date.js';
+import { retrieve } from './ask-retrieval.js';
 import * as P from './ask-prompts.js';
 import { resolveScope, suggestContact, type AskScopeInput } from './ask-scope.js';
 import { askScopeRepository } from './ask-scope.repository.js';
@@ -37,7 +39,6 @@ export interface AskDeps {
   today?: () => string;
 }
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TOP_K = 8;
 
 /** BE-AQA-04 — POST /ai/ask (spec BE-AQA §5): phạm vi → viết lại → tìm lai + Kho giá → trả lời → lưu. */
@@ -92,7 +93,7 @@ export function createAskService(deps: AskDeps) {
         searched: { chunks: 0, sources: {} },
       };
     } else {
-      result = await answer(user, rw, scope);
+      result = await answer(user, rw, scope, [question, ...history.map((h) => h.question)].join('\n'));
     }
 
     const saved = await deps.runInTx(user.id, async (trx) => {
@@ -112,32 +113,47 @@ export function createAskService(deps: AskDeps) {
     return { ...saved, ...result };
   }
 
-  async function answer(user: Asker, rw: P.Rewrite, scope: Awaited<ReturnType<typeof resolveScope>>) {
+  async function answer(
+    user: Asker,
+    rw: P.Rewrite,
+    scope: Awaited<ReturnType<typeof resolveScope>>,
+    /** Câu người dùng gõ (kèm câu hỏi trước trong hội thoại): kiểm ngày có ghi năm không — không tin model. */
+    asked: string,
+  ) {
     const intent = rw.intent as Exclude<P.AskIntent, 'OUT_OF_SCOPE'>;
     const categories = await categoriesOf(user.id);
     let supplierIds = scope.supplierIds;
     if (!supplierIds.length && rw.supplierNames.length)
       supplierIds = (await askScopeRepository.suppliersByName(db, rw.supplierNames)).map((s) => s.id);
-    // Ngày ghi rõ trong câu hỏi ("đêm 15/12/2026") thắng ngày của phạm vi (ngày đi báo giá / yêu cầu tour).
-    const questionDate = rw.date && ISO_DATE.test(rw.date) ? rw.date : null;
-    const date = questionDate ?? scope.date;
+    // Ngày trong câu hỏi thắng ngày của phạm vi (ngày đi báo giá); thiếu năm thì lấy năm theo chuyến đi.
+    const date =
+      questionDate(rw.date, !!rw.date && asked.includes(rw.date.slice(0, 4)), scope.date) ?? scope.date;
     const sourceTypes = Src.SOURCES_BY_INTENT[intent].filter(
       (t) => t !== 'FEEDBACK_COMMENT' || user.canSeeFeedback,
     );
 
-    const hits = await deps.knowledge.search({
-      query: rw.question,
-      sourceTypes,
+    const search = (validOn: string | null) =>
+      deps.knowledge.search({
+        query: rw.question,
+        sourceTypes,
+        // Nhiều NCC: lấy rộng rồi chia đều theo NCC, kẻo một NCC chiếm hết TOP_K đoạn.
+        k: supplierIds.length > 1 ? TOP_K * 3 : TOP_K,
+        userId: user.id,
+        requestRef: 'ask:search',
+        serviceCategories: categories,
+        ...(supplierIds.length
+          ? { anyMetadata: supplierIds.flatMap((id) => [{ supplierId: id }, { supplierIds: [id] }]) }
+          : {}),
+        ...(scope.includeExpired
+          ? {}
+          : { excludeMetadata: { expired: true }, ...(validOn ? { validOn } : {}) }),
+      });
+    const { hits, outside } = await retrieve({
+      search,
+      date,
+      supplierIds,
+      includeExpired: scope.includeExpired,
       k: TOP_K,
-      userId: user.id,
-      requestRef: 'ask:search',
-      serviceCategories: categories,
-      ...(supplierIds.length
-        ? { anyMetadata: supplierIds.flatMap((id) => [{ supplierId: id }, { supplierIds: [id] }]) }
-        : {}),
-      ...(scope.includeExpired
-        ? {}
-        : { excludeMetadata: { expired: true }, ...(date ? { validOn: date } : {}) }),
     });
     const tools =
       intent === 'PRICE_FACT'
@@ -148,7 +164,9 @@ export function createAskService(deps: AskDeps) {
             marketSegmentId: scope.marketSegmentId,
           })
         : [];
-    const sources = Src.numberSources(hits, tools);
+    const sources = Src.numberSources(hits, tools).map((s) =>
+      s.chunkId !== null && outside.has(s.chunkId) ? { ...s, outsideDate: true } : s,
+    );
     const searched = { chunks: hits.length, sources: Src.countBySource(sources) };
     const notFound = async () => {
       const [contact, suppliers] = await Promise.all([
@@ -188,6 +206,7 @@ export function createAskService(deps: AskDeps) {
     const warnings = [
       ...(supplierIds.length > 1 || !supplierIds.length ? ['mayBeIncomplete'] : []),
       ...(unverifiedAmounts(text, sources).length ? ['unverifiedNumbers'] : []),
+      ...(citations.some((c) => sources.find((s) => s.n === c.n)?.outsideDate) ? ['outsideValidity'] : []),
     ];
     return {
       intent: rw.intent,

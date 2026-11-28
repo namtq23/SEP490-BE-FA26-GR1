@@ -62,7 +62,7 @@ function setup(opts: {
       ? { supplierNames: [], date: null, language: 'vi', question: 'q', ...opts.rewrite }
       : opts.answer,
   );
-  const search = vi.fn(async () => opts.hits ?? []);
+  const search = vi.fn(async (_q: { validOn?: string }) => opts.hits ?? []);
   const priceFacts = vi.fn(async () => opts.tools ?? []);
   const tx = fakeTxRunner();
   const service = createAskService({
@@ -337,7 +337,9 @@ describe('POST /ai/ask (BE-AQA-04)', () => {
       marketSegmentId: 2,
       supplierId: 3,
     });
-    const { service, search, priceFacts } = setup({ rewrite: { intent: 'PRICE_FACT', date: '2026-12-15' } });
+    const { service, search, priceFacts } = setup({
+      rewrite: { intent: 'PRICE_FACT', date: '2026-12-15' },
+    });
     await service.ask(user, { question: 'Giá phòng đêm 15/12/2026?', scope: { quotationItemId: 90 } });
     expect(search).toHaveBeenCalledWith(expect.objectContaining({ validOn: '2026-12-15' }));
     expect(priceFacts).toHaveBeenCalledWith(fakeDb, expect.objectContaining({ date: '2026-12-15' }));
@@ -345,5 +347,42 @@ describe('POST /ai/ask (BE-AQA-04)', () => {
     const noDate = setup({ rewrite: { intent: 'POLICY', date: 'không rõ' } });
     await noDate.service.ask(user, { question: 'Huỷ phòng thế nào?', scope: { quotationItemId: 90 } });
     expect(noDate.search).toHaveBeenCalledWith(expect.objectContaining({ validOn: '2027-01-09' }));
+  });
+
+  it('ngày không ghi năm trong báo giá → lấy năm theo ngày đi; lọc ngày không ra thì tìm lại, cảnh báo hiệu lực', async () => {
+    vi.mocked(scopeRepo.quotation).mockResolvedValue({
+      id: 57,
+      quotationNumber: 'BG-57',
+      startDate: '2027-04-20',
+      marketSegmentId: 2,
+    });
+    vi.mocked(scopeRepo.quotationSupplierIds).mockResolvedValue([3]);
+    const seasonHit = hit({
+      sourceType: 'SERVICE_CONDITION',
+      content: 'Dịp Giáng sinh: bắt buộc Gala dinner đêm 24/12 giá 2.500.000 VND/người lớn',
+      metadata: { supplierId: 3, validFrom: '2027-01-01', validTo: '2027-04-30', expired: false },
+    });
+    const { service, search, callModel } = setup({
+      rewrite: { intent: 'POLICY', date: '2026-12-24' },
+      hits: [seasonHit],
+      answer: {
+        answer: 'Có, bắt buộc Gala dinner đêm 24/12 [1].',
+        citations: [{ n: 1, quote: 'bắt buộc Gala dinner đêm 24/12' }],
+        notFound: false,
+        confidence: 0.8,
+        followUps: [],
+      },
+    });
+    search.mockImplementationOnce(async () => []);
+    const res = await service.ask(user, {
+      question: 'Có phụ thu bắt buộc đêm 24/12 không?',
+      scope: { quotationId: 57 },
+    });
+    expect(search.mock.calls.map(([q]) => q.validOn)).toEqual(['2027-12-24', undefined]);
+    const answerCall = callModel.mock.calls.find(([c]) => c.schemaName === 'AskAnswer')![0];
+    expect(answerCall.user).toContain('hiệu lực từ 2027-01-01 đến 2027-04-30');
+    expect(answerCall.user).toContain('ngoài ngày hỏi');
+    expect(res.notFound).toBe(false);
+    expect(res.warnings).toEqual(['outsideValidity']);
   });
 });

@@ -29,8 +29,12 @@ export interface AskSource {
   title: string;
   page: number | null;
   content: string;
+  /** Ngày bắt đầu hiệu lực (đoạn tài liệu); nguồn tool không có. */
+  validFrom?: string | null;
   validTo: string | null;
   expired: boolean;
+  /** NCC chưa có đoạn hiệu lực đúng ngày hỏi — đoạn này lấy ở khoảng hiệu lực khác (ask-retrieval). */
+  outsideDate?: boolean;
   ocr: boolean;
   open: OpenTarget;
 }
@@ -50,6 +54,28 @@ function openOf(h: SearchHit): OpenTarget {
   return { kind: 'RECORD', sourceType: h.sourceType, sourceId: h.sourceId };
 }
 
+/**
+ * Giữ tối đa k đoạn theo thứ hạng liên quan, mỗi NCC tối đa `perSupplier` đoạn: hỏi trong báo giá nhiều NCC thì
+ * một NCC (vd khách sạn có 12 giá cùng điều kiện) không chiếm hết chỗ của NCC khác. Đoạn không gắn NCC không giới hạn.
+ */
+export function capPerSupplier(hits: SearchHit[], k: number, perSupplier = 3): SearchHit[] {
+  const used = new Map<string, number>();
+  const out: SearchHit[] = [];
+  for (const h of hits) {
+    if (out.length >= k) break;
+    const key = meta(h).supplierId;
+    if (key == null) {
+      out.push(h);
+      continue;
+    }
+    const n = used.get(String(key)) ?? 0;
+    if (n >= perSupplier) continue;
+    used.set(String(key), n + 1);
+    out.push(h);
+  }
+  return out;
+}
+
 /** Đánh số: đoạn tìm được trước, nguồn tool sau. */
 export function numberSources(hits: SearchHit[], tools: ToolSource[]): AskSource[] {
   const fromHits: AskSource[] = hits.map((h, i) => {
@@ -63,6 +89,7 @@ export function numberSources(hits: SearchHit[], tools: ToolSource[]): AskSource
       title: h.title,
       page: num(m.page),
       content: h.content,
+      validFrom: str(m.validFrom),
       validTo: str(m.validTo),
       expired: m.expired === true,
       ocr: m.ocr === true,
@@ -86,7 +113,11 @@ export function formatSources(sources: AskSource[]): string {
     .map((s) => {
       const head = [`[${s.n}] ${s.title}`];
       if (s.page) head.push(`trang ${s.page}`);
-      if (s.validTo) head.push(`hiệu lực đến ${s.validTo}${s.expired ? ' (hết hiệu lực)' : ''}`);
+      if (s.validFrom || s.validTo)
+        head.push(
+          `hiệu lực${s.validFrom ? ` từ ${s.validFrom}` : ''}${s.validTo ? ` đến ${s.validTo}` : ''}${s.expired ? ' (hết hiệu lực)' : ''}`,
+        );
+      if (s.outsideDate) head.push('ngoài ngày hỏi');
       if (s.ocr) head.push('trích từ bản scan');
       return `${head.join(' · ')}\n${s.content.trim()}`;
     })
