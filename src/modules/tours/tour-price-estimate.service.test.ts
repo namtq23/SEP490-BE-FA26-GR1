@@ -52,6 +52,13 @@ function setup(overrides: Partial<Record<keyof TourPriceEstimateRepository, unkn
 }
 
 describe('tour-price-estimate.service estimate()', () => {
+  it('chỉ có trẻ em (không người lớn) thì coi như thiếu số khách', async () => {
+    const { service, repo } = setup();
+    const result = await service.estimate(7, { ...baseInput, adultCount: 0, childCount: 3 });
+    expect(result).toEqual({ estimate: null, error: 'Thiếu số khách' });
+    expect(repo.segment).not.toHaveBeenCalled();
+  });
+
   it('thiếu số khách thì báo lỗi ngay, không gọi repo', async () => {
     const { service, repo } = setup();
     const result = await service.estimate(7, { ...baseInput, adultCount: 0, childCount: 0 });
@@ -88,7 +95,7 @@ describe('tour-price-estimate.service estimate()', () => {
     expect(repo.latestUsdRate).not.toHaveBeenCalled();
   });
 
-  it('tính giá ước tính thành công: FOC, markup, tỷ giá và số dòng chưa khớp giá', async () => {
+  it('tính giá ước tính thành công: số khách chỉ gồm người lớn, FOC, markup, tỷ giá, số dòng chưa khớp giá', async () => {
     days.mockResolvedValue([
       {
         dayNumber: 1,
@@ -100,7 +107,9 @@ describe('tour-price-estimate.service estimate()', () => {
       },
     ]);
     vehicleChoices.mockResolvedValue([{ seats: 29 }, { seats: 16 }]);
-    const create = vi.fn().mockResolvedValue({ pricePerPerson: 61.6, totalAmount: 1232, unpricedItemIds: [] });
+    const create = vi
+      .fn()
+      .mockResolvedValue({ pricePerPerson: 61.6, totalAmount: 1232, unpricedItemIds: [] });
     vi.mocked(createTourQuotationService).mockReturnValue({ create } as unknown as ReturnType<
       typeof createTourQuotationService
     >);
@@ -113,7 +122,7 @@ describe('tour-price-estimate.service estimate()', () => {
       pricePerPerson: 61.6,
       totalAmount: 1232,
       currency: 'USD',
-      paying: 20,
+      paying: 18,
       foc: 1,
       markupPercent: 10,
       exchangeRate: 24000,
@@ -124,20 +133,24 @@ describe('tour-price-estimate.service estimate()', () => {
     expect(actorId).toBe(7);
     expect(tourId).toBe(1);
     expect(body).toMatchObject({
-      payingGuestCount: 20,
+      payingGuestCount: 18,
       focGuestCount: 1,
       currencyCode: 'USD',
       exchangeRate: 24000,
       markupPercent: 10,
     });
-    // Dòng visa bị loại khỏi báo giá (UC-D09); xe chọn loại ghế nhỏ nhất đủ chỗ (21 khách + 1 HDV = 22).
+    // Dòng visa bị loại khỏi báo giá (UC-D09); xe chọn loại ghế nhỏ nhất đủ chỗ (18 khách + 1 FOC + 1 HDV = 20).
     expect(body.items).toHaveLength(2);
-    expect(body.items.find((i: { tourItemId: number }) => i.tourItemId === 101)).toMatchObject({ quantity: 1 });
+    expect(body.items.find((i: { tourItemId: number }) => i.tourItemId === 101)).toMatchObject({
+      quantity: 1,
+    });
   });
 
   it('báo giá có dòng chưa khớp giá thì missingPriceCount phản ánh đúng', async () => {
     days.mockResolvedValue([]);
-    const create = vi.fn().mockResolvedValue({ pricePerPerson: 40, totalAmount: 800, unpricedItemIds: [5, 6] });
+    const create = vi
+      .fn()
+      .mockResolvedValue({ pricePerPerson: 40, totalAmount: 800, unpricedItemIds: [5, 6] });
     vi.mocked(createTourQuotationService).mockReturnValue({ create } as unknown as ReturnType<
       typeof createTourQuotationService
     >);

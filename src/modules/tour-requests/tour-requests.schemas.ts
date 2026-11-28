@@ -92,7 +92,7 @@ export const TourRequestSchema = z
     startDate: z.string().nullable(),
     adultCount: z.number().int().nullable(),
     childCount: z.number().int().nullable(),
-    /** adultCount + childCount — số khách để gợi ý khi lập tour / báo giá. */
+    /** adultCount + childCount — tổng số người (hiển thị). Số khách báo giá chỉ gồm người lớn: trẻ em tính theo % giá đoàn. */
     guestCount: z.number().int(),
     requirements: z.string().nullable(),
     sourceText: z.string().nullable(),
