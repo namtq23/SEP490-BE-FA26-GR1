@@ -174,7 +174,7 @@ describe('E2E: optional quotation approval', () => {
   it('submit → locked while pending → Tổng quản approves (not Quản lý) → editing drops the approval', async () => {
     await as('director')(api().post(`${q()}/approval/approve`))
       .send({})
-      .expect(422); // Tổng quản thấy cả nháp (#110), nhưng chưa gửi duyệt thì chưa duyệt được
+      .expect(404); // nháp chưa gửi duyệt là của riêng sale: Tổng quản không thấy
     await as('sale')(api().post(`${q()}/approval/submit`)).expect(200);
     expect(await approvalStatus()).toBe('PENDING');
     await as('sale')(api().patch(q()))

@@ -8,7 +8,8 @@ import { quotationsRepository } from './quotations.repository.js';
 /**
  * Phân quyền báo giá giữa các seller (issue #110):
  * - Người tạo + người được cấp (quotation_collaborator, theo mã báo giá): xem và thao tác, mọi trạng thái.
- * - Tổng quản (`quotation.approve`): xem mọi báo giá của mọi seller, kể cả nháp.
+ * - Tổng quản (`quotation.approve`): xem mọi báo giá đã gửi; nháp của seller khác chỉ khi đã gửi duyệt
+ *   (approval_status ≠ NONE: chờ duyệt / đã duyệt / bị trả về). Nháp chưa gửi duyệt là của riêng seller.
  * - Báo giá đã chốt (CONFIRMED): ai có quyền xem báo giá cũng xem được (dữ liệu cho AI).
  * - Seller khác (`quotation.manage`): ngoài các trường hợp trên thì 404, kể cả bản đã gửi.
  * - Người chỉ xem còn lại (Quản lý…): xem bản đã gửi; DRAFT/READY coi như không tồn tại (404).
@@ -23,6 +24,8 @@ interface AccessHeader {
   quotationNumber: string;
   createdBy: number;
   status: string;
+  /** NONE | PENDING | APPROVED | REJECTED — nháp đã gửi duyệt thì Tổng quản xem được. */
+  approvalStatus?: string;
 }
 
 /** Seller (có quyền lập báo giá): chỉ thấy báo giá mình tạo, được chia sẻ, hoặc đã chốt. */
@@ -37,8 +40,12 @@ export async function canManageQuotation(db: Executor, q: AccessHeader, actorId:
 
 const isPublic = (status: string) => (PUBLIC_STATUSES as readonly string[]).includes(status);
 
+/** Nháp đã vào luồng duyệt (gửi duyệt, đã duyệt, bị trả về) — Tổng quản cần mở để duyệt / xem lại. */
+const inApprovalFlow = (q: AccessHeader) => (q.approvalStatus ?? 'NONE') !== 'NONE';
+
 /**
- * isReviewer: `quotation.approve` (mặc định Tổng quản) → thấy tất cả, kể cả nháp.
+ * isReviewer: `quotation.approve` (mặc định Tổng quản) → thấy mọi bản đã gửi + nháp đã gửi duyệt; nháp chưa
+ * gửi duyệt của người khác thì 404.
  * ownOnly: seller → bản đã gửi của người khác cũng riêng tư (chỉ bản đã chốt là công khai).
  */
 export async function assertQuotationVisible(
@@ -48,8 +55,8 @@ export async function assertQuotationVisible(
   isReviewer = false,
   ownOnly = false,
 ) {
-  if (isReviewer || isPublic(q.status)) return;
-  const hidden = ownOnly || isPrivate(q.status);
+  if (isPublic(q.status)) return;
+  const hidden = isReviewer ? isPrivate(q.status) && !inApprovalFlow(q) : ownOnly || isPrivate(q.status);
   if (hidden && !(await canManageQuotation(db, q, actorId))) throw new NotFoundError('báo giá', q.id);
 }
 
