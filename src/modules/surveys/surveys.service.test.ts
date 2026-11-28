@@ -40,8 +40,9 @@ beforeEach(() => {
 });
 
 describe('listLatestBySupplier', () => {
-  it('dedups by supplier keeping the first (latest) row, blends weighted+unweighted scores, computes verdict', async () => {
+  it('dedups by supplier keeping the latest submitted row (drafts skipped), computes score + verdict', async () => {
     (repo.findAllSurveys as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: 12, supplierId: 1, surveyDate: new Date('2026-03-01'), status: 'draft' },
       { id: 10, supplierId: 1, surveyDate: new Date('2026-02-01'), status: 'reviewed' },
       { id: 9, supplierId: 1, surveyDate: new Date('2026-01-01'), status: 'reviewed' },
       { id: 11, supplierId: 2, surveyDate: new Date('2026-02-05'), status: 'draft' },
@@ -56,13 +57,13 @@ describe('listLatestBySupplier', () => {
     const { service } = setup();
     const result = await service.listLatestBySupplier();
 
-    expect(repo.findScoresBySurveyIds).toHaveBeenCalledWith(fakeDb, [10, 11]);
+    expect(repo.findScoresBySurveyIds).toHaveBeenCalledWith(fakeDb, [10]);
     expect(result['1']!.id).toBe('10');
     expect(result['1']!.date).toBe('2026-02-01');
     expect(result['1']!.score).toBe(4.33);
     expect(result['1']!.verdict).toBe('recommended');
-    expect(result['2']!.score).toBeNull();
-    expect(result['2']!.verdict).toBeNull();
+    // NCC chỉ có phiếu nháp → chưa có đánh giá.
+    expect(result['2']).toBeUndefined();
   });
 
   it('treats a non-base criterionId as a custom criterion with zero weight', async () => {

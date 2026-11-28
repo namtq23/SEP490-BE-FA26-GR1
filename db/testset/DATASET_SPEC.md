@@ -215,6 +215,10 @@ Tour 01 → YC-01, 02 → YC-02, 03 → YC-03, 04 → YC-04, 05 → YC-05. Mỗi
 2. ✅ Thu quyền gửi thẳng của SALE-02 (đã làm).
 3. ✅ Quy tắc giá: `api/45_pricing_rules.mjs`, nạp trước báo giá (15 quy tắc, xem README).
 
+### Khảo sát & đánh giá NCC (`api/60_surveys.mjs`) ✅
+
+11 phiếu cho 10 NCC, tạo qua API (`POST /surveys` → `/submit` → `/review`) bằng nhân viên giá và Quản lý của bộ phận phụ trách. Đủ 3 trạng thái (nháp / chờ Quản lý / đã nhận xét), đủ 3 kết luận (đề xuất / có điều kiện / không đề xuất), một NCC có 2 lần khảo sát để thấy xu hướng. Nhà hàng, cảnh điểm, xe để trống tiêu chí không áp dụng (Phòng, Ăn sáng; xe bỏ cả Vị trí) và thêm tiêu chí riêng. Gỡ: `sql/60_surveys_down.sql`. Chi tiết từng phiếu ở README.
+
 ## 5. Xoá dữ liệu hiện có (`00_wipe.sql`)
 
 **Trước khi xoá:** chụp snapshot DB local bằng `pg_dump -Fc`, lưu vào `db/testset/.backups/<ngày>.dump` (thư mục này đưa vào `.gitignore`). Muốn quay lại thì `pg_restore --clean`.

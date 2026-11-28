@@ -196,7 +196,7 @@ ${partyA(s)}
       ? 'Hợp đồng này là hợp đồng nguyên tắc. Giá được chốt theo từng <b>phụ lục offer</b> cho từng khoảng thời gian, kèm bảng giá chi tiết.'
       : 'Giá áp dụng theo <b>bảng giá từng mùa</b> do Bên A gửi và Bên B xác nhận. Bảng giá là phụ lục không tách rời của hợp đồng.'
   } Giá dành cho Bên B có thể khác nhau theo thị trường khách.</p>
-<h2>Điều 5. Chính sách đoàn, huỷ và thay đổi</h2><p>${esc(c.note ?? '')}. ${POLICY[cat.key]}</p>
+<h2>Điều 5. Chính sách đoàn, huỷ và thay đổi</h2><p>${esc(c.note ?? '')}. ${POLICY[cat.key]}${c.terms ? ` ${esc(c.terms)}.` : ''}</p>
 <h2>Điều 6. Thanh toán</h2><p>Bên B chuyển khoản trong vòng 15 ngày kể từ ngày sử dụng dịch vụ, theo hoá đơn của Bên A.</p>
 ${signs(s)}`);
 }
@@ -309,6 +309,13 @@ async function buildCategory(db, cat) {
            LEFT JOIN bbk_travel.contract_kind k ON k.code = a.kind WHERE a.price_contract_id = $1 ORDER BY a.id`,
         [c.id],
       );
+      // Điều kiện riêng NCC (vd Gala Giáng sinh – Năm mới) nằm trong điều kiện ô giá: in lại ở Điều 5 của HĐ.
+      const { rows: notes } = await db.query(
+        `SELECT DISTINCT x.note FROM bbk_travel.price_sheet_cell x
+           JOIN bbk_travel.price_sheet p ON p.id = x.price_sheet_id WHERE p.price_contract_id = $1`,
+        [c.id],
+      );
+      c.terms = notes.map((n) => n.note?.match(/Dịp Giáng sinh – Năm mới:.*/)?.[0]).find(Boolean);
       s.contracts.push({ ...c, addenda: adds });
       if (c.document_url) printDoc(c.document_url, contractHtml(cat, s, c, items));
       for (const a of adds) if (a.document_url) printDoc(a.document_url, addendumHtml(s, c, a));
