@@ -48,8 +48,9 @@ Script tự dùng `postgres://bbk:bbk_dev_password@localhost:5433/bbk_travel`. M
 | 3 | `sql/40_transport.sql` | 5 nhà xe `TS-XE-01..05`: 17 tuyến (mỗi tuyến một cỡ xe 16/29/45 chỗ), 9 bảng giá VND/chuyến có km phát sinh |
 | Quy tắc | `api/45_pricing_rules.mjs` (gọi API) | 9 quy tắc chung `QT-0001..0009` (Tổng quản) + 6 quy tắc riêng NCC `QT-0010..0015` (Quản lý từng bộ phận) |
 | 4+5 | `api/50_sales.mjs` (gọi API) | 5 đối tác `TS-AG-01..05`, 6 yêu cầu tour `TS-YC-01..06`, 5 tour (+ bản sao app tự tạo khi lập báo giá), 10 báo giá (11 bản, Q7 có v2), 1 đoàn, 1 dự toán |
+| Khảo sát | `api/60_surveys.mjs` (gọi API) | 11 phiếu đánh giá NCC của nhân viên giá cho 10 NCC: 8 đã được Quản lý nhận xét, 2 chờ nhận xét, 1 nháp |
 
-Tổng: 22 NCC, 20 hợp đồng, 34 bảng giá, 211 giá trong kho, 67 PDF. Quy tắc giá và bộ 4+5 tạo **qua API thật** nên cần API chạy (mặc định `http://localhost:3000/api/v1`, đổi bằng `TESTSET_API_URL`); số báo giá và mã tour do app tự sinh. `_helpers.sql` chứa các hàm dùng chung (tạo NCC, bảng giá, duyệt như app, gỡ NCC), được script tự nạp.
+Tổng: 22 NCC, 20 hợp đồng, 34 bảng giá, 211 giá trong kho, 67 PDF. Quy tắc giá, bộ 4+5 và khảo sát tạo **qua API thật** nên cần API chạy (mặc định `http://localhost:3000/api/v1`, đổi bằng `TESTSET_API_URL`); số báo giá và mã tour do app tự sinh. `_helpers.sql` chứa các hàm dùng chung (tạo NCC, bảng giá, duyệt như app, gỡ NCC), được script tự nạp.
 
 ### Kịch bản test
 
@@ -110,6 +111,25 @@ Quản lý chỉ tạo/sửa được quy tắc thuộc bộ phận mình (`QL-L
 - Yêu cầu **TS-YC-01** có email gốc tiếng Trung (`sourceText`), để test AI đọc yêu cầu. **TS-YC-06** (Phú Quốc) chưa có tour, để test tạo tour từ yêu cầu.
 - Đối tác **TS-AG-05** (Macao) không có giao dịch, để test xoá đối tác.
 - **Giá vé cảnh điểm** theo mô hình hiện tại của app (từ commit `ed0e697`): giá áp **mọi thị trường**, nhập thẳng vào Kho giá, có thể gắn HĐ + mùa, không qua duyệt. Bảng giá vé chia phân khúc là mô hình cũ, FE không còn tạo, lập báo giá không dùng, nên testset không dựng.
+
+### Kịch bản test khảo sát & đánh giá NCC
+
+Người khảo sát là nhân viên giá của bộ phận phụ trách (`NV-LT` lưu trú, `NV-NH` nhà hàng + cảnh điểm, `NV-XV` xe), người nhận xét là Quản lý bộ phận đó. Điểm có trọng số và kết luận do app tự tính.
+
+| NCC | Ngày | Trạng thái | Kết luận (app tính) | Để test |
+|---|---|---|---|---|
+| `TS-KS-01` Biển Ngọc | 14/10/2025 → 08/10/2026 | 2 phiếu đã nhận xét | Có điều kiện → Đề xuất | Lịch sử khảo sát, xu hướng điểm tăng |
+| `TS-KS-03` Ngọc Trai Vịnh | 20/09/2026 | Đã nhận xét | Đề xuất (4,8) | Tiêu chí riêng "Bãi đỗ xe 45 chỗ" |
+| `TS-KS-04` Sen Phố Cổ | 20/11/2026 | **Chờ Quản lý** (`QL-LT`) | Có điều kiện | Quản lý nhận xét phiếu |
+| `TS-KS-05` Coral | 25/11/2026 | **Nháp** (`NV-LT`) | — | Nhân viên làm tiếp, nộp phiếu |
+| `TS-KS-07` Hương Cau (ngừng hợp tác) | 15/08/2026 | Đã nhận xét | Không đề xuất | Lý do ngừng hợp tác |
+| `TS-NH-04` Vịnh Ngọc | 05/10/2026 | Đã nhận xét | Có điều kiện | Tiêu chí Phòng / Ăn sáng để trống (không áp dụng) |
+| `TS-NH-01` Mây Biển | 18/11/2026 | **Chờ Quản lý** (`QL-NH`) | Đề xuất | Quản lý nhà hàng nhận xét |
+| `TS-CD-02` Du thuyền Ngọc Vịnh | 28/09/2026 | Đã nhận xét | Đề xuất | Cảnh điểm có tiêu chí riêng |
+| `TS-XE-01` Sông Hàn | 20/10/2026 | Đã nhận xét | Đề xuất | Tiêu chí riêng "Đời xe", "Tài xế" |
+| `TS-XE-05` Hạ Long Limousine (ngừng hợp tác) | 30/07/2026 | Đã nhận xét | Không đề xuất | Lý do ngừng hợp tác |
+
+Phiếu đã nộp được xếp việc index cho AI hỏi tài liệu (nguồn "Khảo sát"), nên hỏi được kiểu "Hương Cau bị đánh giá thế nào?".
 
 ## PDF ở 3 nơi
 
