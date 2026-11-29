@@ -11,7 +11,7 @@ API DB thật, không đổi schema. Các route đã đăng ký qua module partn
 | DELETE | `/api/v1/partners/:id` | Quản trị người dùng; chỉ bản ghi chưa sử dụng                  |
 
 - Dùng các permission code sẵn có; chưa bổ sung permission riêng cho Partner.
-- Từ 0055, sale chỉ thấy mã khách mình phụ trách (xem cuối file). Đây không phải CRM hoặc cổng cho đối tác.
+- Từ 0056, sale chỉ thấy mã khách mình phụ trách (xem cuối file). Đây không phải CRM hoặc cổng cho đối tác.
 - Input: `code`, `name` bắt buộc; `country`, `contactName`, `phone`, `email` có thể null.
 - Mã chuẩn hoá viết hoa, duy nhất; PATCH chỉ thay các trường được gửi. Không nhận trường ngoài schema.
 - List: `search` tìm mã/tên/người liên hệ; `country` khớp chính xác; `page`/`pageSize` theo pagination dùng chung.
@@ -22,7 +22,7 @@ API DB thật, không đổi schema. Các route đã đăng ký qua module partn
 
 Kiểm chứng: `test/e2e/partners.e2e.test.ts` dùng DB dev thật, tạo rồi dọn đối tác/request kiểm thử. Tài khoản staff thử nghiệm được khoá sau test và giữ lại để bảo toàn audit login; không xoá lịch sử audit.
 
-## Sale phụ trách mã khách (0055, specs/truong-bp-sale)
+## Sale phụ trách mã khách (0056, specs/truong-bp-sale)
 
 | Method | Path                                   | Quyền            |
 | ------ | -------------------------------------- | ---------------- |

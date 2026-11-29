@@ -4,7 +4,7 @@ import type { Executor } from '../../db/database.js';
 const fullName = (alias: string) =>
   sql<string>`concat_ws(' ', ${sql.ref(`${alias}.last_name`)}, ${sql.ref(`${alias}.middle_name`)}, ${sql.ref(`${alias}.first_name`)})`;
 
-/** Sale phụ trách mã khách (migration 0055, specs/truong-bp-sale). */
+/** Sale phụ trách mã khách (migration 0056, specs/truong-bp-sale). */
 export const partnerOwnerRepository = {
   lockPartner: (db: Executor, id: number) =>
     db

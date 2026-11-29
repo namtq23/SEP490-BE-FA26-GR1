@@ -127,7 +127,7 @@ describe('users.service', () => {
     expect(tx.actors).toEqual([1]);
   });
 
-  it('refuses to deactivate a sale who still owns partners (0055), the account stays as is', async () => {
+  it('refuses to deactivate a sale who still owns partners (0056), the account stays as is', async () => {
     const { service, repo } = setup({}, vi.fn().mockResolvedValue(3));
     await expect(service.deactivate(1, 7)).rejects.toThrow(/còn 3 mã khách/);
     expect(repo.update).not.toHaveBeenCalled();

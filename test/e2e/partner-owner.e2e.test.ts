@@ -4,7 +4,7 @@ import { withTransaction } from '../../src/db/transaction.js';
 import { createE2EContext, login, uniqueSuffix, type E2EContext } from './setup.js';
 
 /**
- * Sale phụ trách mã khách (0055, specs/truong-bp-sale §6): Trưởng BP Thị trường (TBPS-01) gán / chuyển,
+ * Sale phụ trách mã khách (0056, specs/truong-bp-sale §6): Trưởng BP Thị trường (TBPS-01) gán / chuyển,
  * Sale không tự gán được; chuyển giao bắt buộc lý do, ghi lịch sử, chia sẻ báo giá còn mở cho sale mới.
  */
 describe('E2E: partner owner assignment', () => {

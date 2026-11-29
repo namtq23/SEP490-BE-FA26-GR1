@@ -2,14 +2,14 @@
  * Mã quyền — phải khớp bảng bbk_travel.permission
  * (db/migrations/0002_reference_data.sql, 0006_price_sheet_permissions.sql, 0012_pricing_rules.sql,
  * 0021_supplier_delete_permission.sql, 0048_quotation_approval.sql,
- * 0050_price_sheet_submit_direct.sql, 0052_exchange_rate_period.sql, 0055_sales_dept_head.sql).
+ * 0050_price_sheet_submit_direct.sql, 0052_exchange_rate_period.sql, 0056_sales_dept_head.sql).
  */
 export const Permission = {
   QuotationManage: 'quotation.manage',
   QuotationView: 'quotation.view',
   /** Gửi báo giá cho khách không cần duyệt (mặc định Sale). */
   QuotationSendDirect: 'quotation.send_direct',
-  /** Duyệt / trả về báo giá trước khi gửi (mặc định Trưởng BP Thị trường, 0055). */
+  /** Duyệt / trả về báo giá trước khi gửi (mặc định Trưởng BP Thị trường, 0056). */
   QuotationApprove: 'quotation.approve',
   PriceManage: 'price.manage',
   PriceView: 'price.view',

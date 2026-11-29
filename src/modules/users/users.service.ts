@@ -18,7 +18,7 @@ export interface UsersServiceDeps {
   logger: Logger;
   mailer: Mailer;
   frontendUrl: string;
-  /** Số mã khách user đang phụ trách (0055): còn thì không ngưng hoạt động / bỏ vai trò Sale được. */
+  /** Số mã khách user đang phụ trách (0056): còn thì không ngưng hoạt động / bỏ vai trò Sale được. */
   ownedPartnerCount?: (db: Executor, userId: number) => Promise<number>;
 }
 

@@ -191,7 +191,7 @@ describe('E2E: optional quotation approval', () => {
       .expect(403); // Quản lý không duyệt báo giá
     await as('director')(api().post(`${q()}/approval/approve`))
       .send({})
-      .expect(403); // Tổng quản không duyệt nữa (0055)
+      .expect(403); // Tổng quản không duyệt nữa (0056)
     const queue = await as('salesHead')(api().get('/api/v1/quotations'))
       .query({ approvalStatus: 'PENDING', pageSize: 100 })
       .expect(200);

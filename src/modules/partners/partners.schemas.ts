@@ -50,7 +50,7 @@ export const PartnerSchema = z
     contactName: z.string().nullable(),
     phone: z.string().nullable(),
     email: z.string().nullable(),
-    /** Sale phụ trách (0055); null = chưa phân công. */
+    /** Sale phụ trách (0056); null = chưa phân công. */
     owner: z.object({ id: z.number().int(), fullName: z.string() }).nullable(),
     quotationCount: z.number().int(),
     requestCount: z.number().int(),

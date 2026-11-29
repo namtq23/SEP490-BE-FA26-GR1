@@ -72,6 +72,8 @@ const RENAMED = [
   // E1-06: phụ thu phòng đơn trùng số 0045/0046 với migration trên main (dịch vụ, AI) → 0048/0049.
   ['0046_quotation_item_single_supplement_override', '0049_quotation_item_single_supplement_override'],
   ['0045_quotation_item_single_supplement', '0048_quotation_item_single_supplement'],
+  // Trưởng BP Thị trường trùng số 0055 với 0055_tour_request_source_text_12000 trên main → 0056.
+  ['0055_sales_dept_head', '0056_sales_dept_head'],
 ];
 
 /**
@@ -119,6 +121,8 @@ async function validateCompletedPrefix(url) {
       // DB đã chạy phụ thu phòng đơn (E1-06) từ nhánh riêng trước 0045–0047 của main; không đụng chung đối tượng.
       '0048_quotation_item_single_supplement',
       '0049_quotation_item_single_supplement_override',
+      // DB dev đã chạy Trưởng BP Thị trường từ nhánh riêng trước 0055 của main; không đụng chung đối tượng.
+      '0056_sales_dept_head',
     ]);
   } finally {
     await client.end();
