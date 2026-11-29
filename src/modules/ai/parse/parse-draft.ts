@@ -1,4 +1,15 @@
-import type { TourRequestExtraction } from './extraction.schema.js';
+import { MEAL_CODES, type TourRequestExtraction } from './extraction.schema.js';
+
+/** Một ngày trong lịch trình khách gửi (đã làm sạch) — saler xem/sửa trong form, lưu ở extraction.itinerary. */
+export interface ItineraryDay {
+  dayNumber: number;
+  title: string;
+  places: string[];
+  province: string | null;
+  hotel: string | null;
+  hotelStars: number | null;
+  meals: (typeof MEAL_CODES)[number][];
+}
 
 export interface MappedRefs {
   partnerCandidates: { id: number; code: string; name: string }[];
@@ -21,6 +32,70 @@ export interface TourRequestDraft {
   budgetPerPerson: number | null;
   budgetCurrency: string | null;
   requirements: string | null;
+  itinerary: ItineraryDay[];
+}
+
+const HOME = /溫暖的家|温暖的家|甜蜜的家|về nhà|home sweet home/i;
+const CJK = /[\u3400-\u9fff\uf900-\ufaff]+/g;
+
+/**
+ * Tên khách sạn cho saler Việt: "X／或Y／或同級" → "X / Y hoặc tương đương"; bỏ tên dịch tiếng Trung khi còn
+ * tên La-tinh; nơi nghỉ "溫暖的家" (về nước) → null.
+ */
+export function cleanHotel(raw: string | null | undefined): string | null {
+  const v = (raw ?? '').trim();
+  if (!v || HOME.test(v) || /^null$/i.test(v)) return null;
+  const similar = /(或)?(同級|同级)|or similar/i.test(v);
+  const parts = v
+    .replace(/(或)?(同級|同级)|or similar|hoặc tương đương/gi, '')
+    .split(/\s*(?:[／/]\s*或?|、|\s或\s*|\bor\b)\s*/i)
+    .map((p) => {
+      const latin = p.replace(CJK, ' ').replace(/\s+/g, ' ').trim();
+      return /[A-Za-zÀ-ỹ]{3,}/.test(latin) ? latin : p.trim();
+    })
+    .map((p) => p.replace(/^[,，\s]+|[,，\s]+$/g, ''))
+    .filter(Boolean);
+  if (!parts.length) return similar ? 'hoặc tương đương' : null;
+  return `${parts.join(' / ')}${similar ? ' hoặc tương đương' : ''}`;
+}
+
+/** Ô bữa ăn ghi "không có bữa": XXX, —, /, trống, tự túc (自理), không bao gồm (不含), ăn trên máy bay (機上). */
+const NO_MEAL =
+  /^(x+|-+|—+|–+|\/|／|無|无|none|n\/a|không|không có)$|自理|自備|自备|不含|不包|未含|tự túc|không bao gồm|機上|机上|máy bay|not included/i;
+
+/** Bữa có trong chương trình: model chép nguyên văn ô bữa, BE quy ra B/L/D (model hay đánh dấu đủ 3 bữa). */
+export function mealsFromNotes(notes: TourRequestExtraction['itinerary'][number]['mealNotes'] | undefined) {
+  const has = (v: string | null | undefined) => !!v && !!v.trim() && !NO_MEAL.test(v.trim());
+  return MEAL_CODES.filter((m) =>
+    has(m === 'B' ? notes?.breakfast : m === 'L' ? notes?.lunch : notes?.dinner),
+  );
+}
+
+const clip = (v: string | null | undefined, max: number) => {
+  const t = (v ?? '').replace(/\s+/g, ' ').trim();
+  return t ? t.slice(0, max) : null;
+};
+
+/**
+ * Lịch trình từ model → dạng gọn cho form: theo thứ tự ngày, mỗi ngày một lần, cắt chuỗi quá dài,
+ * bỏ ngày rỗng. Tối đa 60 ngày, 10 điểm/ngày.
+ */
+export function normalizeItinerary(days: TourRequestExtraction['itinerary'] | undefined): ItineraryDay[] {
+  const seen = new Set<number>();
+  return [...(days ?? [])]
+    .filter((d) => Number.isInteger(d.dayNumber) && d.dayNumber >= 1 && d.dayNumber <= 60)
+    .sort((a, b) => a.dayNumber - b.dayNumber)
+    .filter((d) => !seen.has(d.dayNumber) && seen.add(d.dayNumber))
+    .map((d) => ({
+      dayNumber: d.dayNumber,
+      title: clip(d.title, 200) ?? '',
+      places: d.places.flatMap((p) => clip(p, 120) ?? []).slice(0, 10),
+      province: clip(d.province, 100),
+      hotel: clip(cleanHotel(d.hotel), 300),
+      hotelStars: d.hotelStars && d.hotelStars >= 1 && d.hotelStars <= 5 ? d.hotelStars : null,
+      meals: mealsFromNotes(d.mealNotes),
+    }))
+    .filter((d) => d.title || d.places.length || d.hotel);
 }
 
 const DIETARY_LABEL: Record<string, string> = {
@@ -130,6 +205,7 @@ export function buildDraft(x: TourRequestExtraction, mapped: MappedRefs, today: 
     budgetPerPerson: x.budget.amountPerPerson,
     budgetCurrency: x.budget.amountPerPerson !== null ? currency : null,
     requirements: requirementsText(x),
+    itinerary: normalizeItinerary(x.itinerary),
   };
   return { draft, warnings };
 }

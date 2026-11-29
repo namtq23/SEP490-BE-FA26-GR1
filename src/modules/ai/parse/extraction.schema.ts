@@ -16,6 +16,8 @@ export const DIETARY_TYPES = [
   'OTHER',
 ] as const;
 
+export const MEAL_CODES = ['B', 'L', 'D'] as const;
+
 const confidence = z.number().min(0).max(1);
 const evidence = z.string().nullable();
 
@@ -42,6 +44,23 @@ export function extractionSchema(provinces: readonly string[]) {
     }),
     destinations: z.array(z.object({ mention: z.string(), province, evidence })),
     hotelStars: z.number().int().min(1).max(5).nullable(),
+    itinerary: z
+      .array(
+        z.object({
+          dayNumber: z.number().int().min(1).max(60),
+          title: z.string(),
+          places: z.array(z.string()),
+          province,
+          hotel: z.string().nullable(),
+          hotelStars: z.number().int().min(1).max(5).nullable(),
+          mealNotes: z.object({
+            breakfast: z.string().nullable(),
+            lunch: z.string().nullable(),
+            dinner: z.string().nullable(),
+          }),
+        }),
+      )
+      .describe('Lịch trình từng ngày khách gửi (tiếng Việt); không có lịch trình thì mảng rỗng.'),
     budget: z.object({
       amountPerPerson: z.number().min(0).nullable(),
       currency: z.string().nullable(),
@@ -95,6 +114,19 @@ Quy tắc:
   nhập 2025) chứa điểm đó (vd 下龍灣 → Quảng Ninh, Sapa → Lào Cai, 三島 → Phú Thọ, Hội An → Đà Nẵng,
   Phú Quốc → An Giang), null nếu không chắc. 河內 là Hà Nội; "胡志明陵寢" là Lăng Bác ở Hà Nội, không phải TP.HCM.
 - hotelStars: hạng sao khách sạn yêu cầu (四星 = 4).
+- itinerary: khi văn bản có lịch trình theo ngày (第一天/第1天/Day 1/Ngày 1…), mỗi ngày một phần tử theo đúng thứ tự;
+  không có lịch trình từng ngày thì mảng rỗng, không tự dựng lịch trình.
+  title: tuyến ghi ở đầu ngày, viết bằng tiếng Việt, ngắn; bỏ nơi xuất phát/về ở nước ngoài
+  (vd "高雄(河內(老街" → "Hà Nội – Lào Cai"; "河內～市區觀光(高雄" → "Hà Nội – tham quan thành phố").
+  places: điểm tham quan/hoạt động chính của ngày, mỗi điểm một mục ngắn (tối đa 10), LUÔN viết bằng tiếng Việt
+  (dịch cả tên tiếng Trung lẫn tiếng Anh: "Cat Cat Village" → "Bản Cát Cát", "還劍湖" → "Hồ Hoàn Kiếm").
+  province: tỉnh/thành Việt Nam khách nghỉ đêm (hoặc nơi chính của ngày nếu không nghỉ đêm), null nếu không chắc.
+  hotel: tên khách sạn nghỉ đêm đúng như văn bản ghi (giữ tên riêng chữ La-tinh, bỏ tên dịch tiếng Trung; nhiều lựa
+  chọn thì nối bằng " / "; "或同級/or similar" → thêm "hoặc tương đương"). null khi không ghi, khi không nghỉ đêm
+  hoặc nơi nghỉ là "溫暖的家/甜蜜的家/về nhà" (về nước).
+  hotelStars: chỉ điền khi đúng dòng khách sạn của đêm đó ghi hạng sao (★★★★★, 五★, 5 sao); không suy từ đêm khác.
+  mealNotes: chép NGUYÊN VĂN ô bữa sáng (早餐) / trưa (午餐) / tối (晚餐) của đúng ngày đó, kể cả khi ô ghi "XXX",
+  "敬請自理", "機上"; văn bản không có dòng bữa ăn của ngày thì null. Không tự suy bữa ăn.
 - budget: số tiền mỗi khách và mã tiền tệ ISO 4217 (USD, CNY, TWD, KRW, VND…). Tổng ngân sách thì chia cho số khách
   nếu biết số khách, nếu không để null.
 - market: mã quốc gia ISO 3166-1 alpha-2 của khách (台灣/Đài Loan → TW, 韓國/Hàn Quốc → KR, 中國 → CN).

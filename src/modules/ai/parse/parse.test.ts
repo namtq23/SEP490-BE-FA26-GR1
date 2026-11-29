@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeDb } from '../../../../test/helpers/fakes.js';
-import { buildDraft, hasDateEvidence, requirementsText } from './parse-draft.js';
+import {
+  buildDraft,
+  cleanHotel,
+  hasDateEvidence,
+  mealsFromNotes,
+  normalizeItinerary,
+  requirementsText,
+} from './parse-draft.js';
 import type { ParseMappingRepository } from './parse-mapping.repository.js';
 import { createParseService } from './parse.service.js';
 import { sampleExtraction } from '../../../../test/helpers/ai-fixtures.js';
@@ -66,6 +73,7 @@ describe('parse service', () => {
       budgetPerPerson: 180,
       budgetCurrency: 'USD',
       requirements: '3 khách ăn chay. Không shopping. Khách sạn 4★.',
+      itinerary: [],
     });
     expect(r.warnings).toEqual(['Chưa xác định đối tác: chọn trong danh sách.']);
     expect(repo.segmentByCountry).toHaveBeenCalledWith(fakeDb, 'TW');
@@ -197,5 +205,90 @@ describe('buildDraft', () => {
     x.noShopping = true;
     x.otherRequests = ['Muốn không có điểm mua sắm', 'Muốn ngắm hoàng hôn'];
     expect(requirementsText(x)).toBe('Không shopping. Muốn ngắm hoàng hôn.');
+  });
+});
+
+describe('normalizeItinerary — lịch trình khách gửi', () => {
+  const day = (n: number, extra: Partial<ReturnType<typeof sampleExtraction>['itinerary'][number]> = {}) => ({
+    dayNumber: n,
+    title: `Ngày ${n}`,
+    places: [],
+    province: null,
+    hotel: null,
+    hotelStars: null,
+    mealNotes: { breakfast: null, lunch: null, dinner: null } as Record<
+      'breakfast' | 'lunch' | 'dinner',
+      string | null
+    >,
+    ...extra,
+  });
+
+  it('sắp theo ngày, bỏ ngày trùng/sai số và ngày rỗng, giữ thứ tự bữa B-L-D', () => {
+    const out = normalizeItinerary([
+      day(2, {
+        hotel: '  Mường Thanh Luxury  Hạ Long ',
+        hotelStars: 4,
+        mealNotes: { breakfast: '酒店內', lunch: 'XXX', dinner: '沙壩紅瑤族火鍋風味' },
+      }),
+      day(1, { places: ['Lăng Bác', ' ', 'Phố cổ'], province: 'Hà Nội' }),
+      day(2, { title: 'trùng ngày 2' }),
+      day(0),
+      day(3, { title: '  ', places: [] }),
+    ]);
+    expect(out).toEqual([
+      {
+        dayNumber: 1,
+        title: 'Ngày 1',
+        places: ['Lăng Bác', 'Phố cổ'],
+        province: 'Hà Nội',
+        hotel: null,
+        hotelStars: null,
+        meals: [],
+      },
+      {
+        dayNumber: 2,
+        title: 'Ngày 2',
+        places: [],
+        province: null,
+        hotel: 'Mường Thanh Luxury Hạ Long',
+        hotelStars: 4,
+        meals: ['B', 'D'],
+      },
+    ]);
+  });
+
+  it('kết quả cũ không có itinerary thì trả mảng rỗng', () => {
+    expect(normalizeItinerary(undefined)).toEqual([]);
+  });
+});
+
+describe('mealsFromNotes — bữa ăn từ ô nguyên văn', () => {
+  it('XXX, tự túc, trên máy bay, để trống là không có bữa', () => {
+    expect(mealsFromNotes({ breakfast: 'XXX', lunch: '藍園餐廳合菜', dinner: '老街薩利飯店合菜' })).toEqual([
+      'L',
+      'D',
+    ]);
+    expect(mealsFromNotes({ breakfast: '酒店內', lunch: '敬請自理', dinner: '機上' })).toEqual(['B']);
+    expect(mealsFromNotes({ breakfast: ' ', lunch: null, dinner: '—' })).toEqual([]);
+    expect(mealsFromNotes({ breakfast: '酒店内', lunch: '不含', dinner: '/' })).toEqual(['B']);
+    expect(mealsFromNotes(undefined)).toEqual([]);
+  });
+});
+
+describe('cleanHotel — tên khách sạn từ brochure tiếng Trung', () => {
+  it('nối lựa chọn bằng " / ", đổi 或同級 thành "hoặc tương đương", bỏ tên dịch tiếng Trung', () => {
+    expect(
+      cleanHotel(
+        'Aristo International Hotel凱源國際大飯店／或Muong Thanh Grand Lao Hotel孟青老街大飯店／或同級',
+      ),
+    ).toBe('Aristo International Hotel / Muong Thanh Grand Lao Hotel hoặc tương đương');
+    expect(cleanHotel('VENUS TAM DAO HOTEL / 同級')).toBe('VENUS TAM DAO HOTEL hoặc tương đương');
+  });
+
+  it('chỉ có tên tiếng Trung thì giữ nguyên; về nhà / "null" thì không có khách sạn', () => {
+    expect(cleanHotel('富国岛海岛五星酒店')).toBe('富国岛海岛五星酒店');
+    expect(cleanHotel('温暖的家')).toBeNull();
+    expect(cleanHotel('null')).toBeNull();
+    expect(cleanHotel(null)).toBeNull();
   });
 });

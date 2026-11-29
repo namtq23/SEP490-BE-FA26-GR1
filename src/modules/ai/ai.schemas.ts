@@ -12,7 +12,7 @@ export const ReindexResultSchema = z.object({ queued: z.number().int() }).openap
 // BE-AIR-04 — POST /ai/tour-requests/parse
 export const ParseBodySchema = z
   .strictObject({
-    /** Văn bản đối tác gửi (email/WeChat/Zalo), 20–8000 ký tự — kiểm ở service để trả 422. */
+    /** Văn bản đối tác gửi (email/WeChat/Zalo), 20–12000 ký tự — kiểm ở service để trả 422. */
     text: z.string().max(100_000),
     /** Saler đã biết đối tác thì gửi kèm: bỏ qua bước đoán đối tác. */
     partnerAgentId: z.number().int().positive().nullable().optional(),
@@ -47,6 +47,18 @@ export const ParseResultSchema = z
       budgetPerPerson: z.number().nullable(),
       budgetCurrency: z.string().nullable(),
       requirements: z.string().nullable(),
+      /** Lịch trình từng ngày khách gửi (rỗng nếu văn bản không có). */
+      itinerary: z.array(
+        z.object({
+          dayNumber: z.number().int(),
+          title: z.string(),
+          places: z.array(z.string()),
+          province: z.string().nullable(),
+          hotel: z.string().nullable(),
+          hotelStars: nullableInt,
+          meals: z.array(z.enum(['B', 'L', 'D'])),
+        }),
+      ),
     }),
     warnings: z.array(z.string()),
   })

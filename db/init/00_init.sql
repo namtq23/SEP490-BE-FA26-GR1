@@ -1819,7 +1819,7 @@ CREATE INDEX IF NOT EXISTS ai_call_log_user_idx ON bbk_travel.ai_call_log (user_
 
 -- Yêu cầu tour cho trợ lý AI (migration 0047_tour_request_ai, BE-AIR §7).
 ALTER TABLE bbk_travel.tour_request
-  ADD COLUMN IF NOT EXISTS source_text TEXT CHECK (char_length(source_text) <= 8000),
+  ADD COLUMN IF NOT EXISTS source_text TEXT CHECK (char_length(source_text) <= 12000),
   ADD COLUMN IF NOT EXISTS extraction JSONB,
   ADD COLUMN IF NOT EXISTS end_date DATE,
   ADD COLUMN IF NOT EXISTS nights SMALLINT CHECK (nights BETWEEN 0 AND 60),

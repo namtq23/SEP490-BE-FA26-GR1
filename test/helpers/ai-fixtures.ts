@@ -14,6 +14,7 @@ export const sampleExtraction = (): TourRequestExtraction => ({
     { mention: '寧平', province: 'Ninh Bình', evidence: null },
   ],
   hotelStars: 4,
+  itinerary: [],
   budget: { amountPerPerson: 180, currency: 'USD', evidence: '預算每人約180美元' },
   market: 'TW',
   dietary: [{ type: 'VEGETARIAN', count: 3, note: null }],
