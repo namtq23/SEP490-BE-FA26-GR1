@@ -164,7 +164,17 @@ export async function loadPricing(
     stored.set(row.quotationItemId, list);
   });
   const decisionsOf = (itemId: number) =>
-    new Map((stored.get(itemId) ?? []).map((a) => [a.ruleId, a] as const));
+    new Map(
+      (stored.get(itemId) ?? []).map((a) => [
+        a.ruleId,
+        {
+          isEnabled: a.isEnabled,
+          disabledReason: a.disabledReason,
+          decidedBy: a.decidedBy,
+          decidedAt: a.decidedAt,
+        },
+      ] as const),
+    );
   return {
     header: row,
     sent: q.sentAt !== null,
