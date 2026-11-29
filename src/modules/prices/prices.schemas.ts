@@ -189,6 +189,9 @@ export const PriceRepositoryRowSchema = ServicePriceSchema.extend({
   serviceCategory: ServiceCategorySchema,
   serviceName: z.string().nullable().openapi({ example: 'Biển Xanh Resort – Deluxe Twin' }),
   starTierId: z.number().int().nullable().openapi({ description: 'Hạng sao của KS (chỉ dòng lưu trú)' }),
+  menuMealType: z.string().nullable().optional().openapi({ description: 'Bữa của suất ăn (chỉ nhà hàng)' }),
+  menuMinimumGuests: z.number().int().nullable().optional(),
+  menuContent: z.string().nullable().optional().openapi({ description: 'Nội dung menu (chỉ nhà hàng)' }),
   priceSheetId: z
     .number()
     .int()

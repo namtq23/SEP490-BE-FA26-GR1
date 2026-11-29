@@ -180,6 +180,10 @@ export const pricesRepository = {
       h.name || ' – ' || rt.name, vr.name, vs.name, r.name || ' – ' || mp.name, a.name || ' – ' || tt.name)`;
     const starTierId = sql<number | null>`(select st.id from bbk_travel.star_tier st
       where st.stars = h.star_rating and st.equivalent_tier = coalesce(h.equivalent_tier, 'STANDARD') limit 1)`;
+    // Nội dung menu trống thì ghép tên món trong menu_items.
+    const menuContent = sql<string | null>`coalesce(nullif(btrim(mp.menu_content), ''),
+      (select string_agg(m ->> 'name', ', ') from jsonb_array_elements(
+        case when jsonb_typeof(mp.menu_items -> 'items') = 'array' then mp.menu_items -> 'items' else '[]'::jsonb end) m))`;
     const [rows, count] = await Promise.all([
       base
         // UC-K03: bảng giá đã duyệt cùng HĐ × phụ lục × mùa — ưu tiên bản có hiệu lực từ trước ngày giá.
@@ -203,6 +207,13 @@ export const pricesRepository = {
         .select(['sheet.id as priceSheetId', 'sheet.version as sheetVersion'])
         .select(serviceName.as('serviceName'))
         .select(starTierId.as('starTierId'))
+        // Suất ăn: bữa · khách tối thiểu · nội dung menu (như tab Dịch vụ của NCC nhà hàng).
+        .select(menuContent.as('menuContent'))
+        .select('mp.mealType as menuMealType')
+        .select(
+          sql<number | null>`coalesce(mp.minimum_guests, case when jsonb_typeof(mp.menu_items -> 'minPax') = 'number'
+            then (mp.menu_items ->> 'minPax')::int end)`.as('menuMinimumGuests'),
+        )
         .select([
           'sup.countryId',
           'sup.vehicleRegionId',
