@@ -295,4 +295,20 @@ describe('driftOf', () => {
     const result = fresh([itemResult({ itemId: 1, adjustments: [adjustment({ ruleId: 9, unitDelta: 0 })] })]);
     expect(driftOf(stored, result)).toEqual([]);
   });
+
+  it('reports RULE_CHANGED when ruleName or ruleCode changes', () => {
+    const stored = [
+      itemResult({
+        itemId: 1,
+        adjustments: [adjustment({ ruleId: 9, ruleName: 'Old name', ruleCode: 'R-01' })],
+      }),
+    ];
+    const renamed = fresh([
+      itemResult({
+        itemId: 1,
+        adjustments: [adjustment({ ruleId: 9, ruleName: 'New name', ruleCode: 'R-01' })],
+      }),
+    ]);
+    expect(driftOf(stored, renamed)).toMatchObject([{ itemId: 1, reason: 'RULE_CHANGED', ruleId: 9 }]);
+  });
 });
