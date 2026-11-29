@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeDb, fakeTxRunner } from '../../../test/helpers/fakes.js';
-import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
+import { BusinessRuleError, ForbiddenError, NotFoundError } from '../../shared/errors/index.js';
 import type { QuotationItemsRepository } from './quotation-items.repository.js';
 import type { QuotationVersioningRepository } from './quotation-versioning.repository.js';
 import type { QuotationsRepository } from './quotations.repository.js';
@@ -82,6 +82,9 @@ const header = {
   currencyCode: 'USD',
 };
 
+/** Mặc định người tạo phụ trách mã khách; test riêng thay bằng hàm từ chối. */
+let assertCanQuoteFor = vi.fn();
+
 function setup(h: object = header) {
   const quotations = {
     findById: vi.fn().mockResolvedValue(h),
@@ -115,6 +118,7 @@ function setup(h: object = header) {
     versioning,
     now: () => new Date('2026-10-12T00:00:00Z'),
     rateFor: async () => 25400,
+    assertCanQuoteFor,
   });
   return { service, quotations, items, versioning, tx };
 }
@@ -185,6 +189,21 @@ describe('quotations.service', () => {
     expect(tx.actors).toEqual([42]);
   });
 
+  it('rejects creating or duplicating for a partner owned by another sale', async () => {
+    assertCanQuoteFor = vi.fn().mockRejectedValue(new ForbiddenError('Mã khách này do sale khác phụ trách.'));
+    try {
+      const { service, quotations } = setup({ ...header, createdBy: 42 });
+      await expect(
+        service.create(42, { partnerAgentId: 9 } as Parameters<typeof service.create>[1]),
+      ).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(service.duplicate(42, 10)).rejects.toBeInstanceOf(ForbiddenError);
+      expect(quotations.insert).not.toHaveBeenCalled();
+      expect(assertCanQuoteFor).toHaveBeenCalledWith(expect.anything(), 9, 42);
+    } finally {
+      assertCanQuoteFor = vi.fn();
+    }
+  });
+
   it('locks the configured VND/USD rate of the creation day, ignoring the client value', async () => {
     const rateFor = vi.fn().mockResolvedValue(25400);
     const quotations = { insert: vi.fn().mockResolvedValue(11), findById: vi.fn().mockResolvedValue(header) };
@@ -197,6 +216,7 @@ describe('quotations.service', () => {
       versioning: {} as never,
       now: () => new Date('2026-10-12T20:00:00Z'),
       rateFor,
+      assertCanQuoteFor: vi.fn(),
     });
     await service
       .create(42, {
@@ -344,7 +364,9 @@ describe('quotations.service', () => {
   it('chặn gửi khi Sale không có quyền gửi thẳng và báo giá chưa duyệt', async () => {
     supplement({ auto: 0, manual: null });
     const { service, quotations } = setup();
-    await expect(service.send({ id: 42, canSendDirect: false }, 10)).rejects.toThrow(/Tổng quản duyệt/);
+    await expect(service.send({ id: 42, canSendDirect: false }, 10)).rejects.toThrow(
+      /Trưởng BP Thị trường duyệt/,
+    );
     expect(quotations.send).not.toHaveBeenCalled();
   });
 

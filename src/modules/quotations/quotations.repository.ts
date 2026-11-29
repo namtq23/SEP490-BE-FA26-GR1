@@ -19,7 +19,7 @@ const HEADER_COLUMNS = [
   'pa.name as partnerName',
   'q.marketSegmentId',
   'q.createdBy',
-  // Họ tên kiểu Việt: họ · đệm · tên — Tổng quản thấy ai tạo báo giá mình đang duyệt.
+  // Họ tên kiểu Việt: họ · đệm · tên — Trưởng BP Thị trường thấy ai tạo báo giá mình đang duyệt.
   sql<string>`concat_ws(' ', creator.last_name, creator.middle_name, creator.first_name)`.as('createdByName'),
   'q.startDate',
   'q.endDate',
@@ -87,7 +87,7 @@ export type QuotationInsert = Insertable<DB['quotation']>;
 export const quotationsRepository = {
   /**
    * viewerId: bản DRAFT/READY chỉ người tạo và người được cấp quyền thấy (issue #110).
-   * reviewer (Tổng quản): mọi bản đã gửi + nháp đã gửi duyệt (approval_status ≠ NONE); nháp chưa gửi duyệt của
+   * reviewer (Trưởng BP Thị trường): mọi bản đã gửi + nháp đã gửi duyệt (approval_status ≠ NONE); nháp chưa gửi duyệt của
    * người khác thì không. ownOnly (seller): ngoài bản đã chốt, chỉ người tạo / người được cấp thấy.
    */
   async list(
@@ -105,7 +105,7 @@ export const quotationsRepository = {
       sql<boolean>`exists (select 1 from bbk_travel.quotation_collaborator c
         where c.quotation_number = q.quotation_number and c.user_id = ${userId})`;
     const viewerId = q.viewerId;
-    // Lọc theo quyền xem (quotation-access.ts). Tổng quản (reviewer): như người chỉ xem + nháp đã gửi duyệt.
+    // Lọc theo quyền xem (quotation-access.ts). Trưởng BP Thị trường (reviewer): như người chỉ xem + nháp đã gửi duyệt.
     if (viewerId !== undefined)
       base = base.where((eb) =>
         eb.or([

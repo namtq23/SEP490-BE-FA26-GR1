@@ -18,6 +18,10 @@ import { quotationHistoryRepository as history, versionSummary } from './quotati
 import { repriceQuotation } from './quotation-repricing.js';
 import { sendQuotationInTx, type Sender } from './quotation-send.js';
 import { tripDocJobs } from '../ai/trips/trip-doc-jobs.js';
+import {
+  assertCanQuoteFor as defaultAssertCanQuoteFor,
+  type AssertCanQuoteFor,
+} from '../partners/partner-access.js';
 
 /** Trường header làm đổi kết quả quy tắc giá → tính lại cả báo giá (SPEC §6.6). */
 const PRICING_HEADER_FIELDS = [
@@ -38,6 +42,8 @@ export interface QuotationsServiceDeps extends QuotationRepos {
   now?: () => Date;
   /** Tỷ giá VND/USD của kỳ chứa ngày lập (mặc định đọc Cấu hình › Tỷ giá). */
   rateFor?: (db: Executor, date: string) => Promise<number>;
+  /** Báo giá MỚI (tạo / nhân bản) chỉ cho mã khách người tạo phụ trách (specs/truong-bp-sale §5). */
+  assertCanQuoteFor?: AssertCanQuoteFor;
 }
 
 /** Số báo giá tự sinh: BG-YYYYMMDD-XXXX (XXXX ngẫu nhiên; ràng buộc UNIQUE ở DB là chốt cuối). */
@@ -51,6 +57,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
   const repos: QuotationRepos = { quotations: deps.quotations, items: deps.items };
   const now = deps.now ?? (() => new Date());
   const rateFor = deps.rateFor ?? requireQuoteRate;
+  const assertCanQuoteFor = deps.assertCanQuoteFor ?? defaultAssertCanQuoteFor;
 
   /**
    * Tỷ giá chốt vào báo giá mới: USD/VND lấy kỳ Tổng quản cấu hình chứa ngày lập (giờ VN), bỏ qua số client
@@ -120,6 +127,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
 
     create: (actorId: number, input: CreateQuotationBody) =>
       runInTx(actorId, async (trx) => {
+        await assertCanQuoteFor(trx, input.partnerAgentId, actorId);
         const exchangeRate = await quoteRate(trx, input);
         const id = await deps.quotations.insert(trx, {
           ...input,
@@ -225,6 +233,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
         const source = await requireQuotation(trx, repos, id);
         if (source.createdBy !== actorId)
           throw new ForbiddenError('Chỉ người tạo được nhân bản báo giá này.');
+        await assertCanQuoteFor(trx, source.partnerAgentId, actorId);
         const newId = await cloneQuotation(trx, deps, actorId, id, {
           quotationNumber: generateQuotationNumber(now()),
           versionNumber: 1,

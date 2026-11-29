@@ -5,7 +5,7 @@ import { addDays, createE2EContext, login, uniqueSuffix, type E2EContext } from 
 
 /**
  * Duyệt báo giá tùy chọn (specs/gui-bao-gia-truc-tiep): Quản trị bớt quyền `quotation.send_direct`
- * của SALE-02 → phải gửi duyệt, Tổng quản (TQ-01) duyệt / trả về; Quản lý (QL-LT) không duyệt được, sửa bản đã duyệt thì mất duyệt.
+ * của SALE-02 → phải gửi duyệt, Trưởng BP Thị trường (TBPS-01) duyệt / trả về; Tổng quản (TQ-01) và Quản lý (QL-LT) không duyệt được, sửa bản đã duyệt thì mất duyệt.
  */
 describe('E2E: optional quotation approval', () => {
   let ctx: E2EContext;
@@ -13,7 +13,7 @@ describe('E2E: optional quotation approval', () => {
   const s: Record<string, number> = {};
   const tokens: Record<string, string> = {};
   let saleOverrides: { code: string; effect: string }[] = [];
-  const as = (who: 'admin' | 'staff' | 'sale' | 'manager' | 'director') => (r: request.Test) =>
+  const as = (who: 'admin' | 'staff' | 'sale' | 'manager' | 'director' | 'salesHead') => (r: request.Test) =>
     r.set('authorization', `Bearer ${tokens[who]}`);
   const api = () => request(ctx.app);
   const start = addDays(60);
@@ -29,6 +29,7 @@ describe('E2E: optional quotation approval', () => {
     tokens.sale = await login(ctx.app, 'SALE-02');
     tokens.manager = await login(ctx.app, 'QL-LT');
     tokens.director = await login(ctx.app, 'TQ-01');
+    tokens.salesHead = await login(ctx.app, 'TBPS-01');
 
     const seg = await as('admin')(api().post('/api/v1/catalog/market-segments'))
       .send({ code: `AP_${sfx}`, name: `Approval ${sfx}`, countries: ['KR'] })
@@ -70,12 +71,13 @@ describe('E2E: optional quotation approval', () => {
     await withTransaction(ctx.database.db, saleId, async (trx) => {
       const partner = await trx
         .insertInto('partnerAgent')
-        .values({
+        .values((eb) => ({
+          ownerUserId: eb.selectFrom('appUser').select('id').where('employeeCode', '=', 'SALE-02'),
           code: `APP-${sfx}`,
           name: 'Approval Travel',
           contactName: 'Anh Lâm',
           email: `agent-ap-${sfx}@example.com`,
-        })
+        }))
         .returning('id')
         .executeTakeFirstOrThrow();
       const tour = await trx
@@ -168,13 +170,13 @@ describe('E2E: optional quotation approval', () => {
     expect(check.body.canSend).toBe(false);
     expect(check.body.blockers.map((b: { code: string }) => b.code)).toContain('APPROVAL_REQUIRED');
     const res = await as('sale')(api().post(`${q()}/send`)).expect(422);
-    expect(JSON.stringify(res.body)).toMatch(/Tổng quản duyệt/);
+    expect(JSON.stringify(res.body)).toMatch(/Trưởng BP Thị trường duyệt/);
   });
 
-  it('submit → locked while pending → Tổng quản approves (not Quản lý) → editing drops the approval', async () => {
-    await as('director')(api().post(`${q()}/approval/approve`))
+  it('submit → locked while pending → Trưởng BP Sale approves (not Tổng quản / Quản lý) → editing drops the approval', async () => {
+    await as('salesHead')(api().post(`${q()}/approval/approve`))
       .send({})
-      .expect(404); // nháp chưa gửi duyệt là của riêng sale: Tổng quản không thấy
+      .expect(404); // nháp chưa gửi duyệt là của riêng sale: Trưởng BP Sale không thấy
     await as('sale')(api().post(`${q()}/approval/submit`)).expect(200);
     expect(await approvalStatus()).toBe('PENDING');
     await as('sale')(api().patch(q()))
@@ -187,11 +189,14 @@ describe('E2E: optional quotation approval', () => {
     await as('manager')(api().post(`${q()}/approval/approve`))
       .send({})
       .expect(403); // Quản lý không duyệt báo giá
-    const queue = await as('director')(api().get('/api/v1/quotations'))
+    await as('director')(api().post(`${q()}/approval/approve`))
+      .send({})
+      .expect(403); // Tổng quản không duyệt nữa (0055)
+    const queue = await as('salesHead')(api().get('/api/v1/quotations'))
       .query({ approvalStatus: 'PENDING', pageSize: 100 })
       .expect(200);
     expect(queue.body.data.map((x: { id: number }) => x.id)).toContain(s.quotationId);
-    await as('director')(api().post(`${q()}/approval/approve`))
+    await as('salesHead')(api().post(`${q()}/approval/approve`))
       .send({ comment: 'OK' })
       .expect(200);
     expect(await approvalStatus()).toBe('APPROVED');
@@ -206,17 +211,17 @@ describe('E2E: optional quotation approval', () => {
 
   it('reject needs a reason, the seller resubmits, then sends the approved quotation', async () => {
     await as('sale')(api().post(`${q()}/approval/submit`)).expect(200);
-    await as('director')(api().post(`${q()}/approval/reject`))
+    await as('salesHead')(api().post(`${q()}/approval/reject`))
       .send({ comment: '' })
       .expect(400);
-    await as('director')(api().post(`${q()}/approval/reject`))
+    await as('salesHead')(api().post(`${q()}/approval/reject`))
       .send({ comment: 'Tăng markup' })
       .expect(200);
     expect(await approvalStatus()).toBe('REJECTED');
     await as('sale')(api().post(`${q()}/send`)).expect(422);
 
     await as('sale')(api().post(`${q()}/approval/submit`)).expect(200);
-    await as('director')(api().post(`${q()}/approval/approve`))
+    await as('salesHead')(api().post(`${q()}/approval/approve`))
       .send({})
       .expect(200);
     const sent = await as('sale')(api().post(`${q()}/send`)).expect(200);

@@ -32,7 +32,12 @@ describe('E2E: quyền báo giá giữa các seller', () => {
     await withTransaction(ctx.database.db, s.ownerId!, async (trx) => {
       const partner = await trx
         .insertInto('partnerAgent')
-        .values({ code: `PA-C-${sfx}`, name: 'Collab Travel', country: 'Taiwan' })
+        .values((eb) => ({
+          ownerUserId: eb.selectFrom('appUser').select('id').where('employeeCode', '=', 'SALE-01'),
+          code: `PA-C-${sfx}`,
+          name: 'Collab Travel',
+          country: 'Taiwan',
+        }))
         .returning('id')
         .executeTakeFirstOrThrow();
       const tour = await trx

@@ -18,12 +18,12 @@ const visible = (status: string, actorId: number, who: { reviewer: boolean; ownO
 describe('assertQuotationVisible', () => {
   beforeEach(() => vi.mocked(quotationCollaboratorsRepository.isCollaborator).mockResolvedValue(false));
 
-  it('Tổng quản thấy mọi bản đã gửi, kể cả khi cũng có quyền lập báo giá', async () => {
+  it('Người duyệt (Trưởng BP Thị trường) thấy mọi bản đã gửi, kể cả khi cũng có quyền lập báo giá', async () => {
     for (const status of ['SENT', 'UNDER_REVIEW', 'CONFIRMED', 'CANCELLED'])
       await expect(visible(status, 3, { reviewer: true, ownOnly: true })).resolves.toBeUndefined();
   });
 
-  it('Tổng quản: nháp của seller khác chỉ thấy khi đã gửi duyệt', async () => {
+  it('Người duyệt: nháp của seller khác chỉ thấy khi đã gửi duyệt', async () => {
     const director = { reviewer: true, ownOnly: false };
     for (const status of ['DRAFT', 'READY'])
       await expect(visible(status, 3, director)).rejects.toThrow(NotFoundError);
@@ -31,7 +31,7 @@ describe('assertQuotationVisible', () => {
       await expect(
         assertQuotationVisible(db, { ...header('DRAFT'), approvalStatus }, 3, true, false),
       ).resolves.toBeUndefined();
-    // Nháp của chính Tổng quản vẫn thấy.
+    // Nháp của chính người duyệt vẫn thấy.
     await expect(visible('DRAFT', 1, director)).resolves.toBeUndefined();
   });
 

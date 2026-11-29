@@ -15,7 +15,10 @@ const row = {
   email: 'a@b.c',
 };
 
-function setup(overrides: Partial<Record<keyof UsersRepository, unknown>> = {}) {
+function setup(
+  overrides: Partial<Record<keyof UsersRepository, unknown>> = {},
+  ownedPartnerCount = vi.fn().mockResolvedValue(0),
+) {
   const repo = {
     findById: vi.fn().mockResolvedValue(row),
     listRoles: vi.fn().mockResolvedValue([{ userId: 5, id: 4, code: 'SALE', name: 'Sale' }]),
@@ -42,8 +45,9 @@ function setup(overrides: Partial<Record<keyof UsersRepository, unknown>> = {}) 
     logger,
     mailer,
     frontendUrl: 'http://localhost:5173',
+    ownedPartnerCount,
   });
-  return { service, repo, tx, hash };
+  return { service, repo, tx, hash, ownedPartnerCount };
 }
 
 describe('users.service', () => {
@@ -121,6 +125,23 @@ describe('users.service', () => {
     await service.remove(1, 5);
     expect(repo.delete).toHaveBeenCalledWith(expect.anything(), 5);
     expect(tx.actors).toEqual([1]);
+  });
+
+  it('refuses to deactivate a sale who still owns partners (0055), the account stays as is', async () => {
+    const { service, repo } = setup({}, vi.fn().mockResolvedValue(3));
+    await expect(service.deactivate(1, 7)).rejects.toThrow(/còn 3 mã khách/);
+    expect(repo.update).not.toHaveBeenCalled();
+    await expect(service.lock(1, 7)).resolves.toBeDefined(); // khoá tạm vẫn được
+  });
+
+  it('refuses to drop the Sale role while the user still owns partners', async () => {
+    const owned = setup({}, vi.fn().mockResolvedValue(1));
+    await expect(owned.service.setRoles(1, 5, [9])).rejects.toThrow(/bỏ vai trò Sale/);
+    expect(owned.repo.replaceRoles).not.toHaveBeenCalled();
+    await owned.service.setRoles(1, 5, [4, 9]); // giữ Sale: không kiểm tra
+    const free = setup();
+    await free.service.setRoles(1, 5, [9]);
+    expect(free.repo.replaceRoles).toHaveBeenCalledWith(expect.anything(), 5, [9]);
   });
 
   it('refuses to change the roles of another admin', async () => {
