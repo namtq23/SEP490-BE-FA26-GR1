@@ -28,7 +28,6 @@ export const BulkTransferBodySchema = z
 export const BulkTransferResultSchema = z
   .object({
     transferredCount: z.number().int(),
-    sharedQuotationCount: z.number().int(),
   })
   .openapi('BulkTransferPartnerOwnerResult');
 

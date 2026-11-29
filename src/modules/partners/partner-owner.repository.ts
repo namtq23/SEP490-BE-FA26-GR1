@@ -4,9 +4,6 @@ import type { Executor } from '../../db/database.js';
 const fullName = (alias: string) =>
   sql<string>`concat_ws(' ', ${sql.ref(`${alias}.last_name`)}, ${sql.ref(`${alias}.middle_name`)}, ${sql.ref(`${alias}.first_name`)})`;
 
-/** Báo giá còn làm tiếp được: sale mới được thêm làm người cùng sửa khi nhận mã khách. */
-const OPEN_QUOTATION_STATUSES = ['DRAFT', 'READY', 'SENT'] as const;
-
 /** Sale phụ trách mã khách (migration 0055, specs/truong-bp-sale). */
 export const partnerOwnerRepository = {
   lockPartner: (db: Executor, id: number) =>
@@ -19,6 +16,17 @@ export const partnerOwnerRepository = {
 
   ownerOf: (db: Executor, id: number) =>
     db.selectFrom('partnerAgent').select(['id', 'ownerUserId']).where('id', '=', id).executeTakeFirst(),
+
+  /** Sale đang phụ trách mã khách của báo giá (quyền với báo giá đi theo mã khách, specs/truong-bp-sale). */
+  ownerOfQuotation: async (db: Executor, quotationId: number) => {
+    const row = await db
+      .selectFrom('quotation as q')
+      .innerJoin('partnerAgent as p', 'p.id', 'q.partnerAgentId')
+      .select('p.ownerUserId')
+      .where('q.id', '=', quotationId)
+      .executeTakeFirst();
+    return row?.ownerUserId ?? null;
+  },
 
   exists: async (db: Executor, id: number) =>
     !!(await db.selectFrom('partnerAgent').select('id').where('id', '=', id).executeTakeFirst()),
@@ -82,30 +90,6 @@ export const partnerOwnerRepository = {
     if (!rows.length) return [];
     const ids = await db.insertInto('partnerAgentOwnerHistory').values(rows).returning('id').execute();
     return ids.map((r) => r.id);
-  },
-
-  /** Mã báo giá (mọi phiên bản dùng chung) còn mở của các mã khách, không tính bản do chính `userId` tạo. */
-  openQuotationNumbers: async (db: Executor, partnerIds: number[], userId: number) => {
-    if (!partnerIds.length) return [];
-    const rows = await db
-      .selectFrom('quotation')
-      .select('quotationNumber')
-      .distinct()
-      .where('partnerAgentId', 'in', partnerIds)
-      .where('status', 'in', OPEN_QUOTATION_STATUSES)
-      .where('deletedAt', 'is', null)
-      .where('createdBy', '<>', userId)
-      .execute();
-    return rows.map((r) => r.quotationNumber);
-  },
-
-  async shareQuotations(db: Executor, quotationNumbers: string[], userId: number, grantedBy: number) {
-    if (!quotationNumbers.length) return;
-    await db
-      .insertInto('quotationCollaborator')
-      .values(quotationNumbers.map((quotationNumber) => ({ quotationNumber, userId, grantedBy })))
-      .onConflict((oc) => oc.columns(['quotationNumber', 'userId']).doNothing())
-      .execute();
   },
 
   /** Sale đang hoạt động (vai trò SALE) để chọn làm người phụ trách, kèm số mã khách đang giữ. */

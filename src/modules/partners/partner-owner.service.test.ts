@@ -16,7 +16,7 @@ const users: Record<number, User> = {
   [PRICER]: { id: PRICER, status: 'ACTIVE', fullName: 'Nhân viên giá', isSale: false },
 };
 
-function setup(ownerUserId: number | null, opts: { owned?: number[]; openQuotes?: string[] } = {}) {
+function setup(ownerUserId: number | null, opts: { owned?: number[] } = {}) {
   const partner = { id: 10, code: 'ABC', name: 'ABC Travel', ownerUserId };
   const repo = {
     lockPartner: vi.fn(async (_db: Executor, id: number) => (id === 10 ? partner : undefined)),
@@ -27,8 +27,6 @@ function setup(ownerUserId: number | null, opts: { owned?: number[]; openQuotes?
     findUser: vi.fn(async (_db: Executor, id: number) => users[id]),
     setOwner: vi.fn(),
     logHistory: vi.fn(async (_db: Executor, rows: unknown[]) => rows.map((_, i) => 100 + i)),
-    openQuotationNumbers: vi.fn(async () => opts.openQuotes ?? []),
-    shareQuotations: vi.fn(),
     history: vi.fn(async () => []),
   } as unknown as PartnerOwnerRepository;
   const notify = vi.fn();
@@ -67,11 +65,13 @@ describe('partner owner (sale phụ trách mã khách)', () => {
     expect(repo.setOwner).not.toHaveBeenCalled();
   });
 
-  it('transfer shares open quotations with the new sale and notifies both sales', async () => {
-    const { service, repo, notify } = setup(SALE_A, { openQuotes: ['BG-1', 'BG-2'] });
+  it('transfer moves the owner, logs from → to with the reason and notifies both sales', async () => {
+    const { service, repo, notify } = setup(SALE_A);
     await service.assign(HEAD, 10, { userId: SALE_B, reason: 'Sale A nghỉ việc' });
-    expect(repo.openQuotationNumbers).toHaveBeenCalledWith({}, [10], SALE_B);
-    expect(repo.shareQuotations).toHaveBeenCalledWith({}, ['BG-1', 'BG-2'], SALE_B, HEAD);
+    expect(repo.setOwner).toHaveBeenCalledWith({}, [10], SALE_B);
+    expect(repo.logHistory).toHaveBeenCalledWith({}, [
+      { partnerAgentId: 10, fromUserId: SALE_A, toUserId: SALE_B, reason: 'Sale A nghỉ việc', actorId: HEAD },
+    ]);
     const kinds = notify.mock.calls[0]![1].map((r: { recipientId: number; kind: string }) => [
       r.recipientId,
       r.kind,
@@ -100,13 +100,13 @@ describe('partner owner (sale phụ trách mã khách)', () => {
   });
 
   it('bulk transfer moves every partner of the old sale in one go', async () => {
-    const { service, repo, notify } = setup(null, { owned: [10, 11, 12], openQuotes: ['BG-9'] });
+    const { service, repo, notify } = setup(null, { owned: [10, 11, 12] });
     const res = await service.bulkTransfer(HEAD, {
       fromUserId: SALE_A,
       toUserId: SALE_B,
       reason: 'Nghỉ việc',
     });
-    expect(res).toEqual({ transferredCount: 3, sharedQuotationCount: 1 });
+    expect(res).toEqual({ transferredCount: 3 });
     expect(repo.setOwner).toHaveBeenCalledWith({}, [10, 11, 12], SALE_B);
     expect(notify.mock.calls[0]![1]).toHaveLength(1);
   });
@@ -118,7 +118,7 @@ describe('partner owner (sale phụ trách mã khách)', () => {
     ).rejects.toThrow(BusinessRuleError);
     const empty = setup(null, { owned: [] });
     const res = await empty.service.bulkTransfer(HEAD, { fromUserId: SALE_A, toUserId: SALE_B, reason: 'x' });
-    expect(res).toEqual({ transferredCount: 0, sharedQuotationCount: 0 });
+    expect(res).toEqual({ transferredCount: 0 });
     expect(empty.repo.setOwner).not.toHaveBeenCalled();
   });
 

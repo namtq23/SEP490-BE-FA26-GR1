@@ -1,60 +1,66 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Executor } from '../../db/database.js';
-import { NotFoundError } from '../../shared/errors/index.js';
+import { ForbiddenError, NotFoundError } from '../../shared/errors/index.js';
 import { Permission } from '../../shared/permissions.js';
-import { assertQuotationVisible, isOwnOnlyViewer } from './quotation-access.js';
-import { quotationCollaboratorsRepository } from './quotation-collaborators.repository.js';
+import { partnerOwnerRepository } from '../partners/partner-owner.repository.js';
+import { assertQuotationManager, assertQuotationVisible, isOwnOnlyViewer } from './quotation-access.js';
 
-vi.mock('./quotation-collaborators.repository.js', () => ({
-  quotationCollaboratorsRepository: { isCollaborator: vi.fn() },
+vi.mock('../partners/partner-owner.repository.js', () => ({
+  partnerOwnerRepository: { ownerOfQuotation: vi.fn() },
 }));
 
 const db = {} as Executor;
-const header = (status: string) => ({ id: 10, quotationNumber: 'BG-1', createdBy: 1, status });
+/** Sale 1 đang phụ trách mã khách của báo giá; sale 2 là sale khác. */
+const OWNER = 1;
+const header = (status: string) => ({ id: 10, status });
 const SELLER = { reviewer: false, ownOnly: true };
 const visible = (status: string, actorId: number, who: { reviewer: boolean; ownOnly: boolean }) =>
   assertQuotationVisible(db, header(status), actorId, who.reviewer, who.ownOnly);
 
-describe('assertQuotationVisible', () => {
-  beforeEach(() => vi.mocked(quotationCollaboratorsRepository.isCollaborator).mockResolvedValue(false));
+describe('assertQuotationVisible (theo sale phụ trách mã khách)', () => {
+  beforeEach(() => vi.mocked(partnerOwnerRepository.ownerOfQuotation).mockResolvedValue(OWNER));
 
-  it('Người duyệt (Trưởng BP Thị trường) thấy mọi bản đã gửi, kể cả khi cũng có quyền lập báo giá', async () => {
+  it('Trưởng BP Thị trường thấy mọi bản đã gửi', async () => {
     for (const status of ['SENT', 'UNDER_REVIEW', 'CONFIRMED', 'CANCELLED'])
-      await expect(visible(status, 3, { reviewer: true, ownOnly: true })).resolves.toBeUndefined();
+      await expect(visible(status, 3, { reviewer: true, ownOnly: false })).resolves.toBeUndefined();
   });
 
-  it('Người duyệt: nháp của seller khác chỉ thấy khi đã gửi duyệt', async () => {
-    const director = { reviewer: true, ownOnly: false };
-    for (const status of ['DRAFT', 'READY'])
-      await expect(visible(status, 3, director)).rejects.toThrow(NotFoundError);
+  it('Trưởng BP: nháp chỉ thấy khi đã gửi duyệt', async () => {
+    const head = { reviewer: true, ownOnly: false };
+    for (const status of ['DRAFT', 'READY']) await expect(visible(status, 3, head)).rejects.toThrow(NotFoundError);
     for (const approvalStatus of ['PENDING', 'APPROVED', 'REJECTED'])
       await expect(
         assertQuotationVisible(db, { ...header('DRAFT'), approvalStatus }, 3, true, false),
       ).resolves.toBeUndefined();
-    // Nháp của chính người duyệt vẫn thấy.
-    await expect(visible('DRAFT', 1, director)).resolves.toBeUndefined();
   });
 
-  it('báo giá đã chốt: seller nào cũng xem được', async () => {
-    await expect(visible('CONFIRMED', 2, SELLER)).resolves.toBeUndefined();
-  });
-
-  it('seller khác: 404 với nháp, bản đã gửi, bản đã huỷ của người khác', async () => {
-    for (const status of ['DRAFT', 'READY', 'SENT', 'CANCELLED'])
+  it('sale khác: 404 ở mọi trạng thái, kể cả bản đã chốt', async () => {
+    for (const status of ['DRAFT', 'READY', 'SENT', 'CONFIRMED', 'CANCELLED'])
       await expect(visible(status, 2, SELLER)).rejects.toThrow(NotFoundError);
   });
 
-  it('người tạo và người được cấp thấy mọi trạng thái', async () => {
-    await expect(visible('DRAFT', 1, SELLER)).resolves.toBeUndefined();
-    vi.mocked(quotationCollaboratorsRepository.isCollaborator).mockResolvedValue(true);
-    await expect(visible('DRAFT', 2, SELLER)).resolves.toBeUndefined();
-    await expect(visible('SENT', 2, SELLER)).resolves.toBeUndefined();
+  it('sale phụ trách mã khách thấy mọi trạng thái (kể cả báo giá do sale trước tạo)', async () => {
+    for (const status of ['DRAFT', 'SENT', 'CONFIRMED'])
+      await expect(visible(status, OWNER, SELLER)).resolves.toBeUndefined();
   });
 
-  it('người chỉ xem khác (Quản lý): thấy bản đã gửi, không thấy nháp', async () => {
+  it('mã khách chưa phân công: không sale nào thấy', async () => {
+    vi.mocked(partnerOwnerRepository.ownerOfQuotation).mockResolvedValue(null);
+    await expect(visible('SENT', OWNER, SELLER)).rejects.toThrow(NotFoundError);
+  });
+
+  it('người chỉ xem khác (Quản lý, Tổng quản): thấy bản đã gửi, không thấy nháp', async () => {
     const manager = { reviewer: false, ownOnly: false };
     await expect(visible('SENT', 4, manager)).resolves.toBeUndefined();
     await expect(visible('DRAFT', 4, manager)).rejects.toThrow(NotFoundError);
+  });
+});
+
+describe('assertQuotationManager', () => {
+  it('chỉ sale đang phụ trách mã khách được thao tác', async () => {
+    vi.mocked(partnerOwnerRepository.ownerOfQuotation).mockResolvedValue(OWNER);
+    await expect(assertQuotationManager(db, { id: 10 }, OWNER)).resolves.toBeUndefined();
+    await expect(assertQuotationManager(db, { id: 10 }, 2)).rejects.toThrow(ForbiddenError);
   });
 });
 

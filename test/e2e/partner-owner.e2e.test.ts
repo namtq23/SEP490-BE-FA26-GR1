@@ -12,8 +12,9 @@ describe('E2E: partner owner assignment', () => {
   const sfx = uniqueSuffix();
   const tokens: Record<string, string> = {};
   const ids = { sale1: 0, sale2: 0, pricer: 0, partner: 0, head: 0, own: 0 };
-  /** Đối tác demo có báo giá còn mở — mượn để kiểm tra chia sẻ, trả lại owner cũ sau test. */
+  /** Đối tác demo có báo giá còn mở — mượn để kiểm tra quyền sau chuyển giao, trả lại owner cũ sau test. */
   let borrowed: {
+    id: number;
     partnerId: number;
     ownerUserId: number | null;
     quotationNumber: string;
@@ -45,7 +46,7 @@ describe('E2E: partner owner assignment', () => {
     const open = await ctx.database.db
       .selectFrom('quotation as q')
       .innerJoin('partnerAgent as p', 'p.id', 'q.partnerAgentId')
-      .select(['p.id as partnerId', 'p.ownerUserId', 'q.quotationNumber', 'q.createdBy'])
+      .select(['q.id', 'p.id as partnerId', 'p.ownerUserId', 'q.quotationNumber', 'q.createdBy'])
       .where('q.status', 'in', ['DRAFT', 'READY', 'SENT'])
       .where('q.deletedAt', 'is', null)
       .where('q.createdBy', 'in', [ids.sale1, ids.sale2])
@@ -142,7 +143,7 @@ describe('E2E: partner owner assignment', () => {
     expect(p.body.owner).toMatchObject({ id: ids.sale1 });
   });
 
-  it('the new owner becomes collaborator of open quotations; created_by stays', async () => {
+  it('after a transfer the new owner sees the quotations of the old sale, who loses them; created_by stays', async () => {
     if (!borrowed) return; // DB test không có báo giá mở nào của SALE-01/02
     const target = borrowed.createdBy === ids.sale1 ? ids.sale2 : ids.sale1;
     const current = await ctx.database.db
@@ -153,18 +154,16 @@ describe('E2E: partner owner assignment', () => {
     // Đưa về người tạo trước (nếu cần) để lần chuyển sau chắc chắn là chuyển giao sang sale khác.
     if (current.ownerUserId !== borrowed.createdBy)
       await as('head')(api().put(owner(borrowed.partnerId)))
-        .send({ userId: borrowed.createdBy, reason: 'Kiểm thử chia sẻ' })
+        .send({ userId: borrowed.createdBy, reason: 'Kiểm thử chuyển giao' })
         .expect(200);
     await as('head')(api().put(owner(borrowed.partnerId)))
-      .send({ userId: target, reason: 'Kiểm thử chia sẻ' })
+      .send({ userId: target, reason: 'Kiểm thử chuyển giao' })
       .expect(200);
-    const shared = await ctx.database.db
-      .selectFrom('quotationCollaborator')
-      .select('userId')
-      .where('quotationNumber', '=', borrowed.quotationNumber)
-      .where('userId', '=', target)
-      .executeTakeFirst();
-    expect(shared).toBeTruthy();
+    // Quyền đi theo mã khách: sale mới thấy báo giá của sale cũ, sale cũ (người tạo) mất quyền.
+    const target_ = target === ids.sale1 ? 'sale1' : 'sale2';
+    const creator_ = target === ids.sale1 ? 'sale2' : 'sale1';
+    await as(target_)(api().get(`/api/v1/quotations/${borrowed.id}`)).expect(200);
+    await as(creator_)(api().get(`/api/v1/quotations/${borrowed.id}`)).expect(404);
     const q = await ctx.database.db
       .selectFrom('quotation')
       .select('createdBy')

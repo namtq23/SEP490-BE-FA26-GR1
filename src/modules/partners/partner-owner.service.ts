@@ -19,8 +19,8 @@ const ref = (id: number | null, name: string | null) => (id ? { id, fullName: na
 
 /**
  * Gán / chuyển sale phụ trách mã khách (Trưởng BP Thị trường, quyền partner.assign).
- * Chuyển giao: lý do bắt buộc, ghi lịch sử (có audit), sale mới thành người cùng sửa các báo giá còn mở
- * (created_by giữ nguyên), báo cho sale mới và sale cũ.
+ * Chuyển giao: lý do bắt buộc, ghi lịch sử (có audit), báo cho sale mới và sale cũ. Quyền với báo giá đi theo
+ * mã khách (quotation-access.ts) nên sale mới tự thấy mọi báo giá của mã, sale cũ mất quyền; created_by giữ nguyên.
  */
 export function createPartnerOwnerService({
   db,
@@ -37,7 +37,7 @@ export function createPartnerOwnerService({
     return user;
   }
 
-  /** Đổi owner cho các mã khách (đã khoá), ghi lịch sử, chia sẻ báo giá còn mở. Trả số báo giá được chia sẻ. */
+  /** Đổi owner cho các mã khách (đã khoá) và ghi lịch sử. */
   async function transfer(
     trx: Executor,
     actorId: number,
@@ -51,9 +51,7 @@ export function createPartnerOwnerService({
       trx,
       partners.map((p) => ({ partnerAgentId: p.id, fromUserId: p.ownerUserId, toUserId, reason, actorId })),
     );
-    const numbers = await repo.openQuotationNumbers(trx, ids, toUserId);
-    await repo.shareQuotations(trx, numbers, toUserId, actorId);
-    return { historyIds, sharedQuotationCount: numbers.length };
+    return { historyIds };
   }
 
   return {
@@ -102,14 +100,8 @@ export function createPartnerOwnerService({
         if (!from) throw new NotFoundError('người dùng', body.fromUserId);
         await assertTargetSale(trx, body.toUserId);
         const partners = await repo.lockOwnedBy(trx, body.fromUserId);
-        if (!partners.length) return { transferredCount: 0, sharedQuotationCount: 0 };
-        const { historyIds, sharedQuotationCount } = await transfer(
-          trx,
-          actorId,
-          partners,
-          body.toUserId,
-          body.reason,
-        );
+        if (!partners.length) return { transferredCount: 0 };
+        const { historyIds } = await transfer(trx, actorId, partners, body.toUserId, body.reason);
         await notify(trx, [
           {
             recipientId: body.toUserId,
@@ -119,7 +111,7 @@ export function createPartnerOwnerService({
             dedupeKey: `partner_owner_bulk:${body.fromUserId}:${historyIds[0]}`,
           },
         ]);
-        return { transferredCount: partners.length, sharedQuotationCount };
+        return { transferredCount: partners.length };
       }),
 
     async candidates() {

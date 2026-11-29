@@ -33,10 +33,11 @@ Kiểm chứng: `test/e2e/partners.e2e.test.ts` dùng DB dev thật, tạo rồi
 
 - Output đối tác có thêm `owner { id, fullName } | null` (null = chưa phân công).
 - Chỉ giao cho tài khoản SALE đang ACTIVE. Gán lần đầu không cần lý do; chuyển giao bắt buộc lý do (DB cũng CHECK).
-- Chuyển giao: ghi `partner_agent_owner_history` (audit), sale mới thành collaborator của báo giá DRAFT/READY/SENT
-  của mã khách (`created_by` giữ nguyên), thông báo `partner_owner_assigned` / `partner_owner_revoked`.
+- Chuyển giao: ghi `partner_agent_owner_history` (audit), thông báo `partner_owner_assigned` / `partner_owner_revoked`.
+  Quyền với báo giá đi theo mã khách (`quotations/quotation-access.ts`): sale mới tiếp quản mọi báo giá, sale cũ mất
+  quyền; `created_by` giữ nguyên. Đã bỏ chia sẻ báo giá (collaborator) giữa các sale.
 - Sale (có `quotation.manage`, không có `partner.view_all`) chỉ thấy mã mình phụ trách: list bị lọc, GET/PATCH mã
   của người khác → 404. Người xem tất cả lọc được bằng `?owner=me|unassigned|<id>`.
 - Sale tạo mã khách mới → tự phụ trách (có dòng lịch sử). Quản trị tạo → chưa phân công.
 - Tạo yêu cầu tour / báo giá mới (tạo, nhân bản, lập từ tour mẫu) cho mã khách không do mình phụ trách → 403
-  (`partners/partner-access.ts`). Phiên bản mới của báo giá có sẵn vẫn theo quyền người tạo / collaborator.
+  (`partners/partner-access.ts`). Mọi thao tác trên báo giá có sẵn: chỉ sale đang phụ trách mã khách.

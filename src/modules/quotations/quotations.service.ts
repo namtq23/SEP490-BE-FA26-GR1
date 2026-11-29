@@ -2,9 +2,9 @@ import { randomBytes } from 'node:crypto';
 import { requireQuoteRate, vnToday } from '../catalog/exchange-rates.service.js';
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
-import { BusinessRuleError, ForbiddenError, NotFoundError } from '../../shared/errors/index.js';
+import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
 import { toPage } from '../../shared/http/pagination.js';
-import { assertQuotationManager, assertQuotationOwner } from './quotation-access.js';
+import { assertQuotationManager } from './quotation-access.js';
 import {
   loadQuotationDetail,
   requireEditableQuotation,
@@ -179,12 +179,12 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
       }),
     /**
      * Xoá báo giá nháp (xoá mềm qua deleted_at — guard_quotation chỉ cho bản DRAFT/READY chưa gửi,
-     * chưa có dự toán). Chỉ người tạo; bản đã gửi thì dùng Huỷ / Lưu trữ.
+     * chưa có dự toán). Chỉ sale đang phụ trách mã khách; bản đã gửi thì dùng Huỷ / Lưu trữ.
      */
     remove: (actorId: number, id: number) =>
       runInTx(actorId, async (trx) => {
         const q = await requireEditableQuotation(trx, repos, id);
-        assertQuotationOwner(q, actorId, 'Chỉ người tạo được xoá báo giá nháp này.');
+        await assertQuotationManager(trx, q, actorId);
         await deps.quotations.update(trx, id, { deletedAt: now() });
       }),
 
@@ -226,13 +226,11 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
     /**
      * Nhân bản thành báo giá MỚI (mã mới, v1, DRAFT) để làm cho đoàn khác: sao chép như tạo phiên bản,
      * nhưng không chung lịch sử phiên bản, mốc tính giá là hôm nay, hạn báo giá giữ số ngày hiệu lực
-     * của bản gốc. Bản nguồn ở trạng thái nào cũng được (kể cả đã gửi/huỷ). Chỉ người tạo bản nguồn.
+     * của bản gốc. Bản nguồn ở trạng thái nào cũng được (kể cả đã gửi/huỷ). Chỉ sale đang phụ trách mã khách.
      */
     duplicate: (actorId: number, id: number) =>
       runInTx(actorId, async (trx) => {
         const source = await requireQuotation(trx, repos, id);
-        if (source.createdBy !== actorId)
-          throw new ForbiddenError('Chỉ người tạo được nhân bản báo giá này.');
         await assertCanQuoteFor(trx, source.partnerAgentId, actorId);
         const newId = await cloneQuotation(trx, deps, actorId, id, {
           quotationNumber: generateQuotationNumber(now()),
