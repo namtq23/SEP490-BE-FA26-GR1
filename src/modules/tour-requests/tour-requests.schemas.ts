@@ -34,7 +34,7 @@ const base = z.strictObject({
   sourceText: z
     .string()
     .trim()
-    .max(8000)
+    .max(12000)
     .transform((v) => v || null)
     .nullable()
     .optional(),

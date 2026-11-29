@@ -13,7 +13,7 @@ describe('loadEnv — AI', () => {
     expect(env).toMatchObject({
       AI_ENABLED: false,
       OPENAI_EMBEDDING_MODEL: 'text-embedding-3-small',
-      AI_MAX_INPUT_CHARS: 8000,
+      AI_MAX_INPUT_CHARS: 12000,
       AI_DAILY_TOKEN_BUDGET: 2_000_000,
       AI_WORKER_ENABLED: true,
     });

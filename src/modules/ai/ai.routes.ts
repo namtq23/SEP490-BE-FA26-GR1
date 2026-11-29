@@ -43,7 +43,7 @@ export const aiModule: AppModule = {
         summary: 'Tách yêu cầu tour từ văn bản đối tác (không ghi DB)',
         description:
           'Che dữ liệu cá nhân → model (Structured Outputs) → map đối tác/tỉnh/phân khúc/hạng sao bằng SQL. ' +
-          '422 văn bản < 20 hoặc > 8000 ký tự; 502 model lỗi/sai schema; 429 hết hạn mức; 503 AI tắt.',
+          '422 văn bản < 20 hoặc > 12000 ký tự; 502 model lỗi/sai schema; 429 hết hạn mức; 503 AI tắt.',
         permissions: [Permission.QuotationManage],
         middlewares: guard,
         request: { body: S.ParseBodySchema },
