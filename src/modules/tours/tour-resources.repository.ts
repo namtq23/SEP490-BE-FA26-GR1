@@ -3,8 +3,6 @@ import { BusinessRuleError } from '../../shared/errors/index.js';
 import type { z } from '../../docs/zod.js';
 import type { ResourceInputSchema } from './tour-resources.schemas.js';
 import { isVisa, rejectVisa } from './visa-policy.js';
-import { parseMenuItems } from '../dining/menu-items.js';
-type ResourceMenu = { mealType: string | null; minimumGuests: number | null; content: string | null };
 export type ResourceInput = z.infer<typeof ResourceInputSchema>;
 export const tourResourcesRepository = {
   async list(db: Executor, supplierId: number) {
@@ -17,7 +15,7 @@ export const tourResourcesRepository = {
     // UC-D09: NCC visa không còn ghép vào chương trình tour / báo giá.
     rejectVisa(isVisa(supplier.serviceCategory));
     const category = supplier.serviceCategory;
-    let rows: { id: number; name: string; menu?: ResourceMenu }[] = [];
+    let rows: { id: number; name: string }[] = [];
     if (category === 'ACCOMMODATION')
       rows = await db
         .selectFrom('roomType as rt')
@@ -31,34 +29,12 @@ export const tourResourcesRepository = {
       rows = await db
         .selectFrom('menuPackage as mp')
         .innerJoin('restaurant as r', 'r.id', 'mp.restaurantId')
-        .select([
-          'mp.id',
-          'mp.name',
-          'r.name as parentName',
-          'mp.mealType',
-          'mp.minimumGuests',
-          'mp.menuContent',
-          'mp.menuItems',
-        ])
+        .select(['mp.id', 'mp.name', 'r.name as parentName'])
         .where('r.supplierId', '=', supplierId)
         .where('r.status', '=', 'ACTIVE')
         .where('mp.isActive', '=', true)
         .execute()
-        .then((data) =>
-          data.map((r) => {
-            // Cùng nguồn với tab Dịch vụ của NCC: bữa, khách tối thiểu, nội dung menu.
-            const items = parseMenuItems(r.menuItems);
-            return {
-              id: r.id,
-              name: `${r.parentName} · ${r.name}`,
-              menu: {
-                mealType: r.mealType,
-                minimumGuests: r.minimumGuests ?? items?.minPax ?? null,
-                content: r.menuContent?.trim() || items?.items.map((i) => i.name).join(', ') || null,
-              },
-            };
-          }),
-        );
+        .then((data) => data.map((r) => ({ id: r.id, name: `${r.parentName} · ${r.name}` })));
     if (category === 'ATTRACTION')
       rows = await db
         .selectFrom('ticketType as tt')
