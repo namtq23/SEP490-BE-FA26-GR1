@@ -18,6 +18,7 @@ import { quotationHistoryRepository as history, versionSummary } from './quotati
 import { repriceQuotation } from './quotation-repricing.js';
 import { sendQuotationInTx, type Sender } from './quotation-send.js';
 import { tripDocJobs } from '../ai/trips/trip-doc-jobs.js';
+import { draftsTrackingRepository } from '../ai/ait/drafts-tracking.repository.js';
 
 /** Trường header làm đổi kết quả quy tắc giá → tính lại cả báo giá (SPEC §6.6). */
 const PRICING_HEADER_FIELDS = [
@@ -32,6 +33,7 @@ const PRICING_HEADER_FIELDS = [
 ] as const;
 
 export interface QuotationsServiceDeps extends QuotationRepos {
+  aitEnabled?: boolean;
   db: Executor;
   runInTx: TxRunner;
   versioning: QuotationVersioningRepository;
@@ -165,6 +167,7 @@ export function createQuotationsService(deps: QuotationsServiceDeps) {
         const q = await requireQuotation(trx, repos, id);
         await history.lock(trx, q.quotationNumber);
         await deps.quotations.confirm(trx, id);
+        if (deps.aitEnabled) await draftsTrackingRepository.confirmed(trx, id);
         await history.select(trx, q.quotationNumber, q.versionNumber, actorId);
         // BE-AIR-05: chương trình đã chốt vào kho tìm chuyến giống (cùng transaction).
         await tripDocJobs.quotation(trx, id);

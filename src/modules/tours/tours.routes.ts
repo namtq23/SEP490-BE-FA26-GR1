@@ -28,6 +28,7 @@ export const toursModule: AppModule = {
         runInTx: ctx.runInTx,
         repo: toursRepository,
         dayRepo: tourDaysRepository,
+        aitEnabled: ctx.env.AIT_ENABLED,
       }),
     );
     // Quản trị xem được tour (danh sách chỉ hiện tour dùng chung của người khác) để gỡ chia sẻ khi cần.

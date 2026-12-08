@@ -25,17 +25,20 @@ import { tripDocJobs } from '../ai/trips/trip-doc-jobs.js';
 import { tourRequestsRepository } from '../tour-requests/tour-requests.repository.js';
 import { requestDraftRepository } from './request-draft.repository.js';
 import { buildRequestDraft } from './request-draft.js';
+import { draftsTrackingRepository } from '../ai/ait/drafts-tracking.repository.js';
 
 export function createToursService({
   db,
   runInTx,
   repo,
   dayRepo,
+  aitEnabled = false,
 }: {
   db: Executor;
   runInTx: TxRunner;
   repo: ToursRepository;
   dayRepo: typeof tourDaysRepository;
+  aitEnabled?: boolean;
 }) {
   /** Tour Nháp của người khác coi như không tồn tại (404), giống tour không có. */
   async function get(viewerId: number, id: number, executor = db) {
@@ -58,8 +61,24 @@ export function createToursService({
     return tour;
   }
   /** BE-AIR-05: tour đang dùng chung đổi nội dung → nhúng lại tài liệu chuyến (cùng transaction). */
-  async function reindex(executor: Executor, tour: { id: number; status: string }) {
+  async function reindex(
+    executor: Executor,
+    tour: {
+      id: number;
+      status: string;
+      createdBy: number;
+      days?: Awaited<ReturnType<ToursRepository['days']>>;
+    },
+  ) {
     if (tour.status === 'ACTIVE') await tripDocJobs.tour(executor, tour.id);
+    if (aitEnabled && tour.days)
+      await draftsTrackingRepository.record(
+        executor,
+        tour.createdBy,
+        tour.id,
+        tour.days,
+        await repo.days(executor, tour.id),
+      );
   }
   return {
     get: (actorId: number, id: number) => get(actorId, id),
