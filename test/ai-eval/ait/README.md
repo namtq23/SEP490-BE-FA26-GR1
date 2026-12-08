@@ -1,12 +1,40 @@
-# AIT evaluation
+# AIT evaluation (spec BE-AIT §10.2)
 
-Manual command: `npm run ai:eval -- --suite=ait --out=ait-report.json`.
-This calls the configured live model and spends tokens. Do not run it in CI/unit tests.
+Calls the configured live model and spends tokens on the OpenAI account of `OPENAI_API_KEY`.
+Do not run it in CI or unit tests; those always use the fake client.
 
-The bundled 3-language examples are **synthetic smoke cases**, not real feedback or quality evidence.
-The command exits nonzero while fewer than 150 real labeled opinions exist, even if examples pass.
-`--no-fail` allows exploratory runs. `--file=...` supplies a JSON array in the examples format.
+```
+npm run ai:eval -- --suite=ait [--set=opinions,plans,ranking] [--file=...] [--limit=n] [--out=report.json] [--no-fail]
+npm run ai:eval -- --suite=ait --draft-cases [--out=test/ai-eval/ait/drafts]
+```
 
-Outstanding corpus: 150 redacted real opinions, 30 plans with Sale-approved reference itineraries,
-and 20 requests with real chosen tours. Plan/ranking evaluation is not yet implemented; the report
-does not claim those targets have passed. COMPOSE cases belong to stage 2.
+Needs `AI_ENABLED=true`, `AIT_ENABLED=true` and a valid key. Every plans/ranking case runs inside a
+transaction that is rolled back, so drafts and suggestion caches are not left in the database.
+The command exits nonzero unless every set meets its target **and** has a full real corpus;
+`--no-fail` allows exploratory runs. `--file` needs exactly one `--set`.
+
+## Sets
+
+| Set | Folder | Case format | Target |
+|---|---|---|---|
+| opinions | `opinions/*.json` | see `opinions/examples.json` (text + trip context + expected aspect/polarity/targetRef) | aspect ≥ 85%, polarity ≥ 90%, entity ≥ 80%, wrong entity ≤ 5%; 150 real cases |
+| plans | `plans/*.json` | `{ id, synthetic, tourRequestId, mode: FROM_CUSTOMER\|FROM_TEMPLATE, baseTourId?, referenceTourId, actor? }` | 0 hard errors after ≤ 2 repair rounds in ≥ 95%; Sale kept ≥ 70% of proposed services; p95 < 25 s; 10 real cases per mode |
+| ranking | `ranking/*.json` | `{ id, synthetic, tourRequestId, chosenTourId, actor? }` | chosen tour in top 3 ≥ 75%; 20 real cases whose market has STRONG feedback for the tour |
+
+Plans and ranking cases only hold IDs of real requests and tours in the database the command runs
+against, so the JSON files contain no customer data. `referenceTourId` is the program Sale actually
+sent (the `QG-…` tour of a SENT/CONFIRMED quotation). "Kept" = share of the services the draft
+proposes (hotel, restaurant, attraction, vehicle route) that are also in the reference tour.
+COMPOSE cases belong to stage 2.
+
+## Building the corpus
+
+`--draft-cases` reads the database (no model call) and writes `drafts/plans.json` and
+`drafts/ranking.json`:
+
+- ranking: requests where Sale accepted a suggestion (`tour_request_suggestion.accepted_at`);
+- plans: requests with a tour whose quotation was SENT/CONFIRMED; FROM_TEMPLATE when Sale accepted a
+  suggestion, FROM_CUSTOMER when the request has a customer itinerary.
+
+Review every drafted case (mode, reference tour, STRONG market) before moving it into `plans/` or
+`ranking/`. The bundled `opinions/examples.json` are synthetic smoke cases, not quality evidence.

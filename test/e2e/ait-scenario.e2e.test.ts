@@ -17,6 +17,10 @@ import { createTourQuotationService } from '../../src/modules/tours/tour-quotati
 import type { ItineraryPlan, PlanCandidate } from '../../src/modules/ai/ait/planning.types.js';
 import { createFakeAiClient } from '../helpers/fake-ai-client.js';
 import { createE2EContext, type E2EContext } from './setup.js';
+import { runAitEvaluation } from '../ai-eval/ait/run.js';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 /**
  * Spec BE-AIT §17 — the five E2E steps on the §2 scenario (4 CN groups, 3 IN groups, seafood R7,
@@ -276,6 +280,7 @@ describe('AIT §17 scenario: India vs China on template A', () => {
     expect((a.scoreParts as unknown as { feedback: number }).feedback).toBeLessThan(0.5);
     // Citations are limited to the evidence BE sent; the note survives only then.
     expect(a.marketNote).toBeTruthy();
+    expect((a.marketFit as { marketSegment?: { id: number } }).marketSegment?.id).toBe(india);
     // Reopening returns the stored market data without recomputing.
     const saved = await suggestions().saved(id);
     const again = saved.candidates.find(
@@ -405,5 +410,62 @@ describe('AIT §17 scenario: India vs China on template A', () => {
       true,
     );
     expect(lineage.every((o) => o.marketSegmentId === india)).toBe(true);
+  });
+
+  it('6. BE-AIT-10 eval runner scores plans and ranking from DB cases (fake model, rolled back)', async () => {
+    const copy = await db()
+      .selectFrom('tour')
+      .select('id')
+      .where('code', 'like', `${templateCode}-BS%`)
+      .orderBy('id', 'desc')
+      .executeTakeFirstOrThrow();
+    const planRequest = await request(india, 'EVAL-P');
+    const rankRequest = await request(india, 'EVAL-R');
+    const dir = mkdtempSync(join(tmpdir(), 'ait-eval-'));
+    const write = (name: string, value: unknown) => {
+      writeFileSync(join(dir, name), JSON.stringify(value));
+      return join(dir, name);
+    };
+    const plans = write('plans.json', [
+      {
+        id: 'p1',
+        synthetic: true,
+        tourRequestId: planRequest,
+        mode: 'FROM_TEMPLATE',
+        baseTourId: templateId,
+        referenceTourId: copy.id,
+      },
+    ]);
+    const ranking = write('ranking.json', [
+      { id: 'r1', synthetic: true, tourRequestId: rankRequest, chosenTourId: templateId },
+    ]);
+    const draftsBefore = await db()
+      .selectFrom('itineraryDraft')
+      .select((e) => e.fn.countAll().as('n'))
+      .executeTakeFirstOrThrow();
+    const knowledge = {
+      search: async () => [{ sourceType: 'TOUR_TEMPLATE', sourceId: templateId, cosine: 0.9 }] as never,
+    };
+    const run = async (set: string, file: string) => {
+      const out = join(dir, `${set}-report.json`);
+      await runAitEvaluation(db(), [`--set=${set}`, `--file=${file}`, `--out=${out}`, '--no-fail'], {
+        core: core(),
+        knowledge,
+      });
+      return JSON.parse(readFileSync(out, 'utf8'));
+    };
+    const planReport = (await run('plans', plans)).plans;
+    expect(planReport.rows[0]).toMatchObject({ id: 'p1', hardErrors: 0, passedHardChecks: true });
+    expect(planReport.rows[0].retention).toBeGreaterThan(0.7);
+    expect(planReport.summary).toMatchObject({ cases: 1, errors: 0, corpusReady: false });
+    const rankReport = (await run('ranking', ranking)).ranking;
+    expect(rankReport.rows[0]).toMatchObject({ id: 'r1', rank: 1, top3: true, fitConfidence: 'STRONG' });
+    expect(rankReport.summary).toMatchObject({ top3Rate: 1, corpusReady: false });
+    // Drafts created while evaluating are rolled back.
+    const draftsAfter = await db()
+      .selectFrom('itineraryDraft')
+      .select((e) => e.fn.countAll().as('n'))
+      .executeTakeFirstOrThrow();
+    expect(Number(draftsAfter.n)).toBe(Number(draftsBefore.n));
   });
 });
