@@ -48,3 +48,40 @@ export function draftPlanCases(
     ];
   });
 }
+
+const CODE_FIELDS = {
+  tourRequestCode: ['tourRequestId', 'requests'],
+  baseTourCode: ['baseTourId', 'tours'],
+  referenceTourCode: ['referenceTourId', 'tours'],
+  chosenTourCode: ['chosenTourId', 'tours'],
+} as const;
+type CodeKind = 'requests' | 'tours';
+
+/** Mã cần tra trong các ca thô (`tourRequestCode`, `baseTourCode`, `referenceTourCode`, `chosenTourCode`). */
+export function caseCodes(raw: unknown[]): Record<CodeKind, string[]> {
+  const out: Record<CodeKind, Set<string>> = { requests: new Set(), tours: new Set() };
+  for (const c of raw as Record<string, unknown>[])
+    for (const [field, [, kind]] of Object.entries(CODE_FIELDS))
+      if (typeof c?.[field] === 'string') out[kind].add(c[field] as string);
+  return { requests: [...out.requests], tours: [...out.tours] };
+}
+
+/**
+ * Đổi mã sang id trước khi kiểm schema. Ca đã có id thì giữ nguyên; mã không có trong DB → lỗi rõ ràng
+ * (thường do chưa nạp seed tương ứng, vd `db/demo/11_seed_ait_eval.sql`).
+ */
+export function resolveCaseCodes(raw: unknown[], ids: Record<CodeKind, Map<string, number>>): unknown[] {
+  return (raw as Record<string, unknown>[]).map((c) => {
+    const out: Record<string, unknown> = { ...c };
+    for (const [field, [idField, kind]] of Object.entries(CODE_FIELDS)) {
+      const code = c?.[field];
+      if (typeof code !== 'string') continue;
+      const id = ids[kind].get(code);
+      if (id === undefined)
+        throw new Error(`Ca ${String(c.id)}: không tìm thấy ${field} = ${code} trong DB.`);
+      delete out[field];
+      out[idField] ??= id;
+    }
+    return out;
+  });
+}

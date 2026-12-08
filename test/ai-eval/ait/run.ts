@@ -23,7 +23,12 @@ import {
   summarizeAitOpinions,
 } from '../../../src/modules/ai/eval/ait-eval.js';
 import { aitCasesRepository } from '../../../src/modules/ai/eval/ait-cases.repository.js';
-import { draftPlanCases, draftRankingCases } from '../../../src/modules/ai/eval/ait-cases.js';
+import {
+  caseCodes,
+  draftPlanCases,
+  draftRankingCases,
+  resolveCaseCodes,
+} from '../../../src/modules/ai/eval/ait-cases.js';
 import {
   AitPlanCaseSchema,
   AitRankingCaseSchema,
@@ -55,7 +60,13 @@ function rollbackRunner(db: Kysely<DB>): TxRunner {
   };
 }
 
-function loadSet<T extends z.ZodTypeAny>(set: SetName, schema: T, file?: string): z.infer<T>[] {
+/** Đọc ca thô; ca plans/ranking có thể dùng mã thay id (đổi sang id theo DB đang chạy). */
+async function loadSet<T extends z.ZodTypeAny>(
+  db: Kysely<DB>,
+  set: SetName,
+  schema: T,
+  file?: string,
+): Promise<z.infer<T>[]> {
   const directory = `test/ai-eval/ait/${set}`;
   const files = file
     ? [file]
@@ -65,16 +76,19 @@ function loadSet<T extends z.ZodTypeAny>(set: SetName, schema: T, file?: string)
           .sort()
           .map((f) => join(directory, f))
       : [];
-  const cases = files.flatMap((f) => {
-    const parsed = schema.array().safeParse(JSON.parse(readFileSync(f, 'utf8')));
+  const raw = files.map((f) => ({ f, rows: JSON.parse(readFileSync(f, 'utf8')) as unknown[] }));
+  const all = raw.flatMap((r) => r.rows);
+  const ids = set === 'opinions' ? null : await aitCasesRepository.idsByCode(db, caseCodes(all));
+  const cases = raw.flatMap(({ f, rows }) => {
+    const parsed = schema.array().safeParse(ids ? resolveCaseCodes(rows, ids) : rows);
     if (!parsed.success)
       throw new Error(`${f}: ${parsed.error.issues[0]?.path.join('.')} ${parsed.error.issues[0]?.message}`);
     return parsed.data as z.infer<T>[];
   });
-  const ids = new Set<string>();
+  const seen = new Set<string>();
   for (const c of cases as { id: string }[]) {
-    if (ids.has(c.id)) throw new Error(`${set}: trùng id ca đánh giá ${c.id}`);
-    ids.add(c.id);
+    if (seen.has(c.id)) throw new Error(`${set}: trùng id ca đánh giá ${c.id}`);
+    seen.add(c.id);
   }
   return cases;
 }
@@ -119,9 +133,13 @@ export async function runAitEvaluation(
   const limit = Number(opt('limit') ?? 0);
   const take = <T>(cases: T[]) => (limit > 0 ? cases.slice(0, limit) : cases);
   const cases = {
-    opinions: sets.includes('opinions') ? take(loadSet('opinions', AitOpinionCaseSchema, opt('file'))) : [],
-    plans: sets.includes('plans') ? take(loadSet('plans', AitPlanCaseSchema, opt('file'))) : [],
-    ranking: sets.includes('ranking') ? take(loadSet('ranking', AitRankingCaseSchema, opt('file'))) : [],
+    opinions: sets.includes('opinions')
+      ? take(await loadSet(db, 'opinions', AitOpinionCaseSchema, opt('file')))
+      : [],
+    plans: sets.includes('plans') ? take(await loadSet(db, 'plans', AitPlanCaseSchema, opt('file'))) : [],
+    ranking: sets.includes('ranking')
+      ? take(await loadSet(db, 'ranking', AitRankingCaseSchema, opt('file')))
+      : [],
   };
   if (!cases.opinions.length && !cases.plans.length && !cases.ranking.length)
     throw new Error('Chưa có ca đánh giá AIT; bổ sung dữ liệu có đáp án trước khi gọi model.');

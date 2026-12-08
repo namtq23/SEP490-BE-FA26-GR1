@@ -1,0 +1,102 @@
+[
+  {
+    "id": "syn-plan-CN-TPL",
+    "synthetic": true,
+    "tourRequestCode": "AIT-EVAL-CN-TPL",
+    "mode": "FROM_TEMPLATE",
+    "baseTourCode": "DEMO-AIT-A",
+    "referenceTourCode": "DEMO-AIT-A",
+    "note": "Tổng hợp từ db/demo/11_seed_ait_eval.sql; tour tham chiếu là tour mẫu, không phải tour Sale đã gửi."
+  },
+  {
+    "id": "syn-plan-CN-CUS",
+    "synthetic": true,
+    "tourRequestCode": "AIT-EVAL-CN-CUS",
+    "mode": "FROM_CUSTOMER",
+    "referenceTourCode": "DEMO-AIT-A",
+    "note": "Tổng hợp từ db/demo/11_seed_ait_eval.sql; tour tham chiếu là tour mẫu, không phải tour Sale đã gửi."
+  },
+  {
+    "id": "syn-plan-CN-CMP",
+    "synthetic": true,
+    "tourRequestCode": "AIT-EVAL-CN-CMP",
+    "mode": "COMPOSE",
+    "referenceTourCode": "DEMO-AIT-A",
+    "note": "Tổng hợp từ db/demo/11_seed_ait_eval.sql; tour tham chiếu là tour mẫu, không phải tour Sale đã gửi."
+  },
+  {
+    "id": "syn-plan-HK-TPL",
+    "synthetic": true,
+    "tourRequestCode": "AIT-EVAL-HK-TPL",
+    "mode": "FROM_TEMPLATE",
+    "baseTourCode": "DEMO-AIT-A",
+    "referenceTourCode": "DEMO-AIT-A",
+    "note": "Tổng hợp từ db/demo/11_seed_ait_eval.sql; tour tham chiếu là tour mẫu, không phải tour Sale đã gửi."
+  },
+  {
+    "id": "syn-plan-HK-CUS",
+    "synthetic": true,
+    "tourRequestCode": "AIT-EVAL-HK-CUS",
+    "mode": "FROM_CUSTOMER",
+    "referenceTourCode": "DEMO-AIT-A",
+    "note": "Tổng hợp từ db/demo/11_seed_ait_eval.sql; tour tham chiếu là tour mẫu, không phải tour Sale đã gửi."
+  },
+  {
+    "id": "syn-plan-HK-CMP",
+    "synthetic": true,
+    "tourRequestCode": "AIT-EVAL-HK-CMP",
+    "mode": "COMPOSE",
+    "referenceTourCode": "DEMO-AIT-A",
+    "note": "Tổng hợp từ db/demo/11_seed_ait_eval.sql; tour tham chiếu là tour mẫu, không phải tour Sale đã gửi."
+  },
+  {
+    "id": "syn-plan-TW-TPL",
+    "synthetic": true,
+    "tourRequestCode": "AIT-EVAL-TW-TPL",
+    "mode": "FROM_TEMPLATE",
+    "baseTourCode": "DEMO-AIT-A",
+    "referenceTourCode": "DEMO-AIT-A",
+    "note": "Tổng hợp từ db/demo/11_seed_ait_eval.sql; tour tham chiếu là tour mẫu, không phải tour Sale đã gửi."
+  },
+  {
+    "id": "syn-plan-TW-CUS",
+    "synthetic": true,
+    "tourRequestCode": "AIT-EVAL-TW-CUS",
+    "mode": "FROM_CUSTOMER",
+    "referenceTourCode": "DEMO-AIT-A",
+    "note": "Tổng hợp từ db/demo/11_seed_ait_eval.sql; tour tham chiếu là tour mẫu, không phải tour Sale đã gửi."
+  },
+  {
+    "id": "syn-plan-TW-CMP",
+    "synthetic": true,
+    "tourRequestCode": "AIT-EVAL-TW-CMP",
+    "mode": "COMPOSE",
+    "referenceTourCode": "DEMO-AIT-A",
+    "note": "Tổng hợp từ db/demo/11_seed_ait_eval.sql; tour tham chiếu là tour mẫu, không phải tour Sale đã gửi."
+  },
+  {
+    "id": "syn-plan-SG-TPL",
+    "synthetic": true,
+    "tourRequestCode": "AIT-EVAL-SG-TPL",
+    "mode": "FROM_TEMPLATE",
+    "baseTourCode": "DEMO-AIT-A",
+    "referenceTourCode": "DEMO-AIT-A",
+    "note": "Tổng hợp từ db/demo/11_seed_ait_eval.sql; tour tham chiếu là tour mẫu, không phải tour Sale đã gửi."
+  },
+  {
+    "id": "syn-plan-SG-CUS",
+    "synthetic": true,
+    "tourRequestCode": "AIT-EVAL-SG-CUS",
+    "mode": "FROM_CUSTOMER",
+    "referenceTourCode": "DEMO-AIT-A",
+    "note": "Tổng hợp từ db/demo/11_seed_ait_eval.sql; tour tham chiếu là tour mẫu, không phải tour Sale đã gửi."
+  },
+  {
+    "id": "syn-plan-SG-CMP",
+    "synthetic": true,
+    "tourRequestCode": "AIT-EVAL-SG-CMP",
+    "mode": "COMPOSE",
+    "referenceTourCode": "DEMO-AIT-A",
+    "note": "Tổng hợp từ db/demo/11_seed_ait_eval.sql; tour tham chiếu là tour mẫu, không phải tour Sale đã gửi."
+  }
+]

@@ -1,0 +1,638 @@
+[
+  {
+    "id": "syn-zh-cn-seafood",
+    "synthetic": true,
+    "feedbackId": 901,
+    "text": "海鲜餐厅R1很新鲜，大家都很喜欢。",
+    "context": {
+      "text": "T Demo Hanoi – Ha Long – Ninh Binh 5D4N\nH1 Demo Ha Long Hotel\nR1 Nhà hàng Demo Hải Sản Vịnh\nR2 Demo An Lac Vegetarian\nA1 Demo Trang An\nA2 Demo Tam Coc\nV1 Hà Nội → Hạ Long",
+      "refs": {
+        "T": {
+          "type": "TOUR",
+          "id": 1,
+          "name": "Demo Hanoi – Ha Long – Ninh Binh 5D4N"
+        },
+        "H1": {
+          "type": "HOTEL",
+          "id": 11,
+          "name": "Demo Ha Long Hotel"
+        },
+        "R1": {
+          "type": "RESTAURANT",
+          "id": 21,
+          "name": "Nhà hàng Demo Hải Sản Vịnh"
+        },
+        "R2": {
+          "type": "RESTAURANT",
+          "id": 22,
+          "name": "Demo An Lac Vegetarian"
+        },
+        "A1": {
+          "type": "ATTRACTION",
+          "id": 31,
+          "name": "Demo Trang An"
+        },
+        "A2": {
+          "type": "ATTRACTION",
+          "id": 32,
+          "name": "Demo Tam Coc"
+        },
+        "V1": {
+          "type": "VEHICLE_ROUTE",
+          "id": 41,
+          "name": "Hà Nội → Hạ Long"
+        }
+      }
+    },
+    "expect": [
+      {
+        "aspect": "FOOD_QUALITY",
+        "polarity": "POS",
+        "targetRef": "R1"
+      }
+    ]
+  },
+  {
+    "id": "syn-zh-cn-pace",
+    "synthetic": true,
+    "feedbackId": 902,
+    "text": "长安那天走路太多了，老人家很累。",
+    "context": {
+      "text": "T Demo Hanoi – Ha Long – Ninh Binh 5D4N\nH1 Demo Ha Long Hotel\nR1 Nhà hàng Demo Hải Sản Vịnh\nR2 Demo An Lac Vegetarian\nA1 Demo Trang An\nA2 Demo Tam Coc\nV1 Hà Nội → Hạ Long",
+      "refs": {
+        "T": {
+          "type": "TOUR",
+          "id": 1,
+          "name": "Demo Hanoi – Ha Long – Ninh Binh 5D4N"
+        },
+        "H1": {
+          "type": "HOTEL",
+          "id": 11,
+          "name": "Demo Ha Long Hotel"
+        },
+        "R1": {
+          "type": "RESTAURANT",
+          "id": 21,
+          "name": "Nhà hàng Demo Hải Sản Vịnh"
+        },
+        "R2": {
+          "type": "RESTAURANT",
+          "id": 22,
+          "name": "Demo An Lac Vegetarian"
+        },
+        "A1": {
+          "type": "ATTRACTION",
+          "id": 31,
+          "name": "Demo Trang An"
+        },
+        "A2": {
+          "type": "ATTRACTION",
+          "id": 32,
+          "name": "Demo Tam Coc"
+        },
+        "V1": {
+          "type": "VEHICLE_ROUTE",
+          "id": 41,
+          "name": "Hà Nội → Hạ Long"
+        }
+      }
+    },
+    "expect": [
+      {
+        "aspect": "PACE",
+        "polarity": "NEG",
+        "targetRef": "A1"
+      }
+    ]
+  },
+  {
+    "id": "syn-zh-cn-shopping",
+    "synthetic": true,
+    "feedbackId": 903,
+    "text": "购物店停留时间太长，不喜欢。",
+    "context": {
+      "text": "T Demo Hanoi – Ha Long – Ninh Binh 5D4N\nH1 Demo Ha Long Hotel\nR1 Nhà hàng Demo Hải Sản Vịnh\nR2 Demo An Lac Vegetarian\nA1 Demo Trang An\nA2 Demo Tam Coc\nV1 Hà Nội → Hạ Long",
+      "refs": {
+        "T": {
+          "type": "TOUR",
+          "id": 1,
+          "name": "Demo Hanoi – Ha Long – Ninh Binh 5D4N"
+        },
+        "H1": {
+          "type": "HOTEL",
+          "id": 11,
+          "name": "Demo Ha Long Hotel"
+        },
+        "R1": {
+          "type": "RESTAURANT",
+          "id": 21,
+          "name": "Nhà hàng Demo Hải Sản Vịnh"
+        },
+        "R2": {
+          "type": "RESTAURANT",
+          "id": 22,
+          "name": "Demo An Lac Vegetarian"
+        },
+        "A1": {
+          "type": "ATTRACTION",
+          "id": 31,
+          "name": "Demo Trang An"
+        },
+        "A2": {
+          "type": "ATTRACTION",
+          "id": 32,
+          "name": "Demo Tam Coc"
+        },
+        "V1": {
+          "type": "VEHICLE_ROUTE",
+          "id": 41,
+          "name": "Hà Nội → Hạ Long"
+        }
+      }
+    },
+    "expect": [
+      {
+        "aspect": "SHOPPING",
+        "polarity": "NEG",
+        "targetRef": null
+      }
+    ]
+  },
+  {
+    "id": "syn-zh-tw-veg",
+    "synthetic": true,
+    "feedbackId": 904,
+    "text": "素食餐廳R2的菜很好吃，吃素的長輩很滿意。",
+    "context": {
+      "text": "T Demo Hanoi – Ha Long – Ninh Binh 5D4N\nH1 Demo Ha Long Hotel\nR1 Nhà hàng Demo Hải Sản Vịnh\nR2 Demo An Lac Vegetarian\nA1 Demo Trang An\nA2 Demo Tam Coc\nV1 Hà Nội → Hạ Long",
+      "refs": {
+        "T": {
+          "type": "TOUR",
+          "id": 1,
+          "name": "Demo Hanoi – Ha Long – Ninh Binh 5D4N"
+        },
+        "H1": {
+          "type": "HOTEL",
+          "id": 11,
+          "name": "Demo Ha Long Hotel"
+        },
+        "R1": {
+          "type": "RESTAURANT",
+          "id": 21,
+          "name": "Nhà hàng Demo Hải Sản Vịnh"
+        },
+        "R2": {
+          "type": "RESTAURANT",
+          "id": 22,
+          "name": "Demo An Lac Vegetarian"
+        },
+        "A1": {
+          "type": "ATTRACTION",
+          "id": 31,
+          "name": "Demo Trang An"
+        },
+        "A2": {
+          "type": "ATTRACTION",
+          "id": 32,
+          "name": "Demo Tam Coc"
+        },
+        "V1": {
+          "type": "VEHICLE_ROUTE",
+          "id": 41,
+          "name": "Hà Nội → Hạ Long"
+        }
+      }
+    },
+    "expect": [
+      {
+        "aspect": "FOOD_DIETARY",
+        "polarity": "POS",
+        "targetRef": "R2"
+      }
+    ]
+  },
+  {
+    "id": "syn-zh-tw-hotel",
+    "synthetic": true,
+    "feedbackId": 905,
+    "text": "下龍灣的飯店房間有點舊，冷氣很吵。",
+    "context": {
+      "text": "T Demo Hanoi – Ha Long – Ninh Binh 5D4N\nH1 Demo Ha Long Hotel\nR1 Nhà hàng Demo Hải Sản Vịnh\nR2 Demo An Lac Vegetarian\nA1 Demo Trang An\nA2 Demo Tam Coc\nV1 Hà Nội → Hạ Long",
+      "refs": {
+        "T": {
+          "type": "TOUR",
+          "id": 1,
+          "name": "Demo Hanoi – Ha Long – Ninh Binh 5D4N"
+        },
+        "H1": {
+          "type": "HOTEL",
+          "id": 11,
+          "name": "Demo Ha Long Hotel"
+        },
+        "R1": {
+          "type": "RESTAURANT",
+          "id": 21,
+          "name": "Nhà hàng Demo Hải Sản Vịnh"
+        },
+        "R2": {
+          "type": "RESTAURANT",
+          "id": 22,
+          "name": "Demo An Lac Vegetarian"
+        },
+        "A1": {
+          "type": "ATTRACTION",
+          "id": 31,
+          "name": "Demo Trang An"
+        },
+        "A2": {
+          "type": "ATTRACTION",
+          "id": 32,
+          "name": "Demo Tam Coc"
+        },
+        "V1": {
+          "type": "VEHICLE_ROUTE",
+          "id": 41,
+          "name": "Hà Nội → Hạ Long"
+        }
+      }
+    },
+    "expect": [
+      {
+        "aspect": "HOTEL_QUALITY",
+        "polarity": "NEG",
+        "targetRef": "H1"
+      }
+    ]
+  },
+  {
+    "id": "syn-zh-tw-bus",
+    "synthetic": true,
+    "feedbackId": 906,
+    "text": "河內到下龍灣的車程太久，車子也不太舒服。",
+    "context": {
+      "text": "T Demo Hanoi – Ha Long – Ninh Binh 5D4N\nH1 Demo Ha Long Hotel\nR1 Nhà hàng Demo Hải Sản Vịnh\nR2 Demo An Lac Vegetarian\nA1 Demo Trang An\nA2 Demo Tam Coc\nV1 Hà Nội → Hạ Long",
+      "refs": {
+        "T": {
+          "type": "TOUR",
+          "id": 1,
+          "name": "Demo Hanoi – Ha Long – Ninh Binh 5D4N"
+        },
+        "H1": {
+          "type": "HOTEL",
+          "id": 11,
+          "name": "Demo Ha Long Hotel"
+        },
+        "R1": {
+          "type": "RESTAURANT",
+          "id": 21,
+          "name": "Nhà hàng Demo Hải Sản Vịnh"
+        },
+        "R2": {
+          "type": "RESTAURANT",
+          "id": 22,
+          "name": "Demo An Lac Vegetarian"
+        },
+        "A1": {
+          "type": "ATTRACTION",
+          "id": 31,
+          "name": "Demo Trang An"
+        },
+        "A2": {
+          "type": "ATTRACTION",
+          "id": 32,
+          "name": "Demo Tam Coc"
+        },
+        "V1": {
+          "type": "VEHICLE_ROUTE",
+          "id": 41,
+          "name": "Hà Nội → Hạ Long"
+        }
+      }
+    },
+    "expect": [
+      {
+        "aspect": "TRANSPORT",
+        "polarity": "NEG",
+        "targetRef": "V1"
+      }
+    ]
+  },
+  {
+    "id": "syn-zh-hk-guide",
+    "synthetic": true,
+    "feedbackId": 907,
+    "text": "導遊好細心，講解好清楚。",
+    "context": {
+      "text": "T Demo Hanoi – Ha Long – Ninh Binh 5D4N\nH1 Demo Ha Long Hotel\nR1 Nhà hàng Demo Hải Sản Vịnh\nR2 Demo An Lac Vegetarian\nA1 Demo Trang An\nA2 Demo Tam Coc\nV1 Hà Nội → Hạ Long",
+      "refs": {
+        "T": {
+          "type": "TOUR",
+          "id": 1,
+          "name": "Demo Hanoi – Ha Long – Ninh Binh 5D4N"
+        },
+        "H1": {
+          "type": "HOTEL",
+          "id": 11,
+          "name": "Demo Ha Long Hotel"
+        },
+        "R1": {
+          "type": "RESTAURANT",
+          "id": 21,
+          "name": "Nhà hàng Demo Hải Sản Vịnh"
+        },
+        "R2": {
+          "type": "RESTAURANT",
+          "id": 22,
+          "name": "Demo An Lac Vegetarian"
+        },
+        "A1": {
+          "type": "ATTRACTION",
+          "id": 31,
+          "name": "Demo Trang An"
+        },
+        "A2": {
+          "type": "ATTRACTION",
+          "id": 32,
+          "name": "Demo Tam Coc"
+        },
+        "V1": {
+          "type": "VEHICLE_ROUTE",
+          "id": 41,
+          "name": "Hà Nội → Hạ Long"
+        }
+      }
+    },
+    "expect": [
+      {
+        "aspect": "GUIDE",
+        "polarity": "POS",
+        "targetRef": null
+      }
+    ]
+  },
+  {
+    "id": "syn-zh-hk-value",
+    "synthetic": true,
+    "feedbackId": 908,
+    "text": "整體價錢合理，物超所值。",
+    "context": {
+      "text": "T Demo Hanoi – Ha Long – Ninh Binh 5D4N\nH1 Demo Ha Long Hotel\nR1 Nhà hàng Demo Hải Sản Vịnh\nR2 Demo An Lac Vegetarian\nA1 Demo Trang An\nA2 Demo Tam Coc\nV1 Hà Nội → Hạ Long",
+      "refs": {
+        "T": {
+          "type": "TOUR",
+          "id": 1,
+          "name": "Demo Hanoi – Ha Long – Ninh Binh 5D4N"
+        },
+        "H1": {
+          "type": "HOTEL",
+          "id": 11,
+          "name": "Demo Ha Long Hotel"
+        },
+        "R1": {
+          "type": "RESTAURANT",
+          "id": 21,
+          "name": "Nhà hàng Demo Hải Sản Vịnh"
+        },
+        "R2": {
+          "type": "RESTAURANT",
+          "id": 22,
+          "name": "Demo An Lac Vegetarian"
+        },
+        "A1": {
+          "type": "ATTRACTION",
+          "id": 31,
+          "name": "Demo Trang An"
+        },
+        "A2": {
+          "type": "ATTRACTION",
+          "id": 32,
+          "name": "Demo Tam Coc"
+        },
+        "V1": {
+          "type": "VEHICLE_ROUTE",
+          "id": 41,
+          "name": "Hà Nội → Hạ Long"
+        }
+      }
+    },
+    "expect": [
+      {
+        "aspect": "VALUE",
+        "polarity": "POS",
+        "targetRef": null
+      }
+    ]
+  },
+  {
+    "id": "syn-en-sg-tamcoc",
+    "synthetic": true,
+    "feedbackId": 909,
+    "text": "The boat ride at Tam Coc was the highlight, very relaxing for the elderly.",
+    "context": {
+      "text": "T Demo Hanoi – Ha Long – Ninh Binh 5D4N\nH1 Demo Ha Long Hotel\nR1 Nhà hàng Demo Hải Sản Vịnh\nR2 Demo An Lac Vegetarian\nA1 Demo Trang An\nA2 Demo Tam Coc\nV1 Hà Nội → Hạ Long",
+      "refs": {
+        "T": {
+          "type": "TOUR",
+          "id": 1,
+          "name": "Demo Hanoi – Ha Long – Ninh Binh 5D4N"
+        },
+        "H1": {
+          "type": "HOTEL",
+          "id": 11,
+          "name": "Demo Ha Long Hotel"
+        },
+        "R1": {
+          "type": "RESTAURANT",
+          "id": 21,
+          "name": "Nhà hàng Demo Hải Sản Vịnh"
+        },
+        "R2": {
+          "type": "RESTAURANT",
+          "id": 22,
+          "name": "Demo An Lac Vegetarian"
+        },
+        "A1": {
+          "type": "ATTRACTION",
+          "id": 31,
+          "name": "Demo Trang An"
+        },
+        "A2": {
+          "type": "ATTRACTION",
+          "id": 32,
+          "name": "Demo Tam Coc"
+        },
+        "V1": {
+          "type": "VEHICLE_ROUTE",
+          "id": 41,
+          "name": "Hà Nội → Hạ Long"
+        }
+      }
+    },
+    "expect": [
+      {
+        "aspect": "ATTRACTION",
+        "polarity": "POS",
+        "targetRef": "A2"
+      }
+    ]
+  },
+  {
+    "id": "syn-en-sg-mixed",
+    "synthetic": true,
+    "feedbackId": 910,
+    "text": "Seafood at R1 was fresh but too oily for us.",
+    "context": {
+      "text": "T Demo Hanoi – Ha Long – Ninh Binh 5D4N\nH1 Demo Ha Long Hotel\nR1 Nhà hàng Demo Hải Sản Vịnh\nR2 Demo An Lac Vegetarian\nA1 Demo Trang An\nA2 Demo Tam Coc\nV1 Hà Nội → Hạ Long",
+      "refs": {
+        "T": {
+          "type": "TOUR",
+          "id": 1,
+          "name": "Demo Hanoi – Ha Long – Ninh Binh 5D4N"
+        },
+        "H1": {
+          "type": "HOTEL",
+          "id": 11,
+          "name": "Demo Ha Long Hotel"
+        },
+        "R1": {
+          "type": "RESTAURANT",
+          "id": 21,
+          "name": "Nhà hàng Demo Hải Sản Vịnh"
+        },
+        "R2": {
+          "type": "RESTAURANT",
+          "id": 22,
+          "name": "Demo An Lac Vegetarian"
+        },
+        "A1": {
+          "type": "ATTRACTION",
+          "id": 31,
+          "name": "Demo Trang An"
+        },
+        "A2": {
+          "type": "ATTRACTION",
+          "id": 32,
+          "name": "Demo Tam Coc"
+        },
+        "V1": {
+          "type": "VEHICLE_ROUTE",
+          "id": 41,
+          "name": "Hà Nội → Hạ Long"
+        }
+      }
+    },
+    "expect": [
+      {
+        "aspect": "FOOD_TASTE",
+        "polarity": "MIXED",
+        "targetRef": "R1"
+      }
+    ]
+  },
+  {
+    "id": "syn-vi-overall",
+    "synthetic": true,
+    "feedbackId": 911,
+    "text": "Chuyến đi tổng thể rất tốt, đoàn hài lòng.",
+    "context": {
+      "text": "T Demo Hanoi – Ha Long – Ninh Binh 5D4N\nH1 Demo Ha Long Hotel\nR1 Nhà hàng Demo Hải Sản Vịnh\nR2 Demo An Lac Vegetarian\nA1 Demo Trang An\nA2 Demo Tam Coc\nV1 Hà Nội → Hạ Long",
+      "refs": {
+        "T": {
+          "type": "TOUR",
+          "id": 1,
+          "name": "Demo Hanoi – Ha Long – Ninh Binh 5D4N"
+        },
+        "H1": {
+          "type": "HOTEL",
+          "id": 11,
+          "name": "Demo Ha Long Hotel"
+        },
+        "R1": {
+          "type": "RESTAURANT",
+          "id": 21,
+          "name": "Nhà hàng Demo Hải Sản Vịnh"
+        },
+        "R2": {
+          "type": "RESTAURANT",
+          "id": 22,
+          "name": "Demo An Lac Vegetarian"
+        },
+        "A1": {
+          "type": "ATTRACTION",
+          "id": 31,
+          "name": "Demo Trang An"
+        },
+        "A2": {
+          "type": "ATTRACTION",
+          "id": 32,
+          "name": "Demo Tam Coc"
+        },
+        "V1": {
+          "type": "VEHICLE_ROUTE",
+          "id": 41,
+          "name": "Hà Nội → Hạ Long"
+        }
+      }
+    },
+    "expect": [
+      {
+        "aspect": "OVERALL",
+        "polarity": "POS",
+        "targetRef": "T"
+      }
+    ]
+  },
+  {
+    "id": "syn-vi-no-entity",
+    "synthetic": true,
+    "feedbackId": 912,
+    "text": "Có một nhà hàng phục vụ chậm nhưng không nhớ tên.",
+    "context": {
+      "text": "T Demo Hanoi – Ha Long – Ninh Binh 5D4N\nH1 Demo Ha Long Hotel\nR1 Nhà hàng Demo Hải Sản Vịnh\nR2 Demo An Lac Vegetarian\nA1 Demo Trang An\nA2 Demo Tam Coc\nV1 Hà Nội → Hạ Long",
+      "refs": {
+        "T": {
+          "type": "TOUR",
+          "id": 1,
+          "name": "Demo Hanoi – Ha Long – Ninh Binh 5D4N"
+        },
+        "H1": {
+          "type": "HOTEL",
+          "id": 11,
+          "name": "Demo Ha Long Hotel"
+        },
+        "R1": {
+          "type": "RESTAURANT",
+          "id": 21,
+          "name": "Nhà hàng Demo Hải Sản Vịnh"
+        },
+        "R2": {
+          "type": "RESTAURANT",
+          "id": 22,
+          "name": "Demo An Lac Vegetarian"
+        },
+        "A1": {
+          "type": "ATTRACTION",
+          "id": 31,
+          "name": "Demo Trang An"
+        },
+        "A2": {
+          "type": "ATTRACTION",
+          "id": 32,
+          "name": "Demo Tam Coc"
+        },
+        "V1": {
+          "type": "VEHICLE_ROUTE",
+          "id": 41,
+          "name": "Hà Nội → Hạ Long"
+        }
+      }
+    },
+    "expect": [
+      {
+        "aspect": "FOOD_QUALITY",
+        "polarity": "NEG",
+        "targetRef": null
+      }
+    ]
+  }
+]

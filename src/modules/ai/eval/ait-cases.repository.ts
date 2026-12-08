@@ -42,4 +42,23 @@ export const aitCasesRepository = {
       programTourId: Number(r.programTourId),
     }));
   },
+  /** Mã → id, để ca eval dùng mã ổn định giữa các DB (yêu cầu theo request_code, tour theo code). */
+  async idsByCode(db: Executor, codes: { requests: string[]; tours: string[] }) {
+    const [requests, tours] = await Promise.all([
+      codes.requests.length
+        ? db
+            .selectFrom('tourRequest')
+            .select(['id', 'requestCode'])
+            .where('requestCode', 'in', codes.requests)
+            .execute()
+        : [],
+      codes.tours.length
+        ? db.selectFrom('tour').select(['id', 'code']).where('code', 'in', codes.tours).execute()
+        : [],
+    ]);
+    return {
+      requests: new Map(requests.map((r) => [r.requestCode, Number(r.id)])),
+      tours: new Map(tours.map((t) => [t.code, Number(t.id)])),
+    };
+  },
 };

@@ -1,0 +1,30 @@
+[
+  {
+    "id": "syn-ranking-CN",
+    "synthetic": true,
+    "tourRequestCode": "AIT-EVAL-CN-TPL",
+    "chosenTourCode": "DEMO-AIT-A",
+    "note": "Thị trường có feedback STRONG ở seed 10."
+  },
+  {
+    "id": "syn-ranking-HK",
+    "synthetic": true,
+    "tourRequestCode": "AIT-EVAL-HK-TPL",
+    "chosenTourCode": "DEMO-AIT-A",
+    "note": "Chưa có feedback của thị trường này; chỉ prior gần nhau/toàn thị trường."
+  },
+  {
+    "id": "syn-ranking-TW",
+    "synthetic": true,
+    "tourRequestCode": "AIT-EVAL-TW-TPL",
+    "chosenTourCode": "DEMO-AIT-A",
+    "note": "Chưa có feedback của thị trường này; chỉ prior gần nhau/toàn thị trường."
+  },
+  {
+    "id": "syn-ranking-SG",
+    "synthetic": true,
+    "tourRequestCode": "AIT-EVAL-SG-TPL",
+    "chosenTourCode": "DEMO-AIT-A",
+    "note": "Chưa có feedback của thị trường này; chỉ prior gần nhau/toàn thị trường."
+  }
+]
