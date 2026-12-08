@@ -68,7 +68,7 @@ export const ParseResultSchema = z
 export const DocumentMarkdownBodySchema = z
   .strictObject({
     fileName: z.string().trim().min(1).max(255),
-    /** Nội dung file base64 (PDF, .doc, .docx; có thể kèm tiền tố data URL), tối đa 10 MB — kiểm ở service để trả 422. */
+    /** Nội dung file base64 (PDF, .doc, .docx; có thể kèm tiền tố data URL), tối đa 30 MB — kiểm ở service để trả 422. */
     contentBase64: z.string().min(1).max(15_000_000),
   })
   .openapi('AiDocumentMarkdownInput');

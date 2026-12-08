@@ -55,7 +55,7 @@ export const aiModule: AppModule = {
         path: '/ai/documents/to-markdown',
         summary: 'Đọc file đối tác (PDF, Word .doc/.docx) thành Markdown — bước 1 của tải file, không ghi DB',
         description:
-          'File ≤ 10 MB gửi base64, nhận loại theo nội dung. PDF (≤ 40 trang): trang có chữ dựng lại từ vị trí chữ, trang ảnh ' +
+          'File ≤ 30 MB gửi base64, nhận loại theo nội dung. PDF (≤ 40 trang): trang có chữ dựng lại từ vị trí chữ, trang ảnh ' +
           'nhờ model đọc ảnh (OPENAI_VISION_MODEL) chép lại, tối đa AI_PDF_OCR_MAX_PAGES trang. Word: lấy chữ và bảng trực ' +
           'tiếp, không gọi AI. Kết quả nhớ theo mã băm file. Saler xem/sửa rồi gửi /ai/tour-requests/parse.',
         permissions: [Permission.QuotationManage],
