@@ -28,6 +28,7 @@ import { createParseService } from './parse/parse.service.js';
 import { queueReindex } from './reindex.service.js';
 import { createSuggestionsService } from './suggestions/suggestions.service.js';
 import { tourTemplateSource } from './trips/trip-sources.js';
+import { createPreferencesService } from './ait/preferences.service.js';
 
 export function createAiController(ctx: AppContext) {
   const core = createAiCore({ db: ctx.db, env: ctx.env, logger: ctx.logger });
@@ -44,6 +45,7 @@ export function createAiController(ctx: AppContext) {
     knowledge: createKnowledgeService({ db: ctx.db, core }),
     estimator: createTourPriceEstimateService({ db: ctx.db }),
     templateSource: tourTemplateSource,
+    ...(ctx.env.AIT_ENABLED ? { marketPreferences: createPreferencesService(ctx) } : {}),
   });
   const askService = createAskService({
     db: ctx.db,
