@@ -13,6 +13,8 @@ export function createToursController(service: ReturnType<typeof createToursServ
       service.get(user.id, params.id),
     create: ({ user, body }: HandlerInput<undefined, undefined, typeof S.CreateTourSchema>) =>
       service.create(user.id, body),
+    fromRequest: ({ user, params }: HandlerInput<typeof IdParamSchema, undefined, undefined>) =>
+      service.fromRequest(user.id, params.id),
     duplicate: ({
       user,
       params,

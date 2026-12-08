@@ -136,4 +136,37 @@ describe('UC-T02: partner tour requests', () => {
     await auth(api().delete(`/api/v1/tour-requests/${spare.body.id}`)).expect(204);
     await auth(api().get(`/api/v1/tour-requests/${spare.body.id}`)).expect(404);
   });
+  it('generates one personal draft with the request itinerary even when Seller retries', async () => {
+    const source = await auth(api().post('/api/v1/tour-requests'))
+      .send({
+        partnerAgentId: partnerId,
+        requestCode: `YC-D${suffix}`,
+        adultCount: 20,
+        startDate: '2026-12-06',
+        endDate: '2026-12-10',
+        nights: 4,
+        extraction: { itinerary: [
+          { dayNumber: 1, title: 'Đón khách', meals: ['D'] },
+          { dayNumber: 5, title: 'Tiễn khách', meals: ['B'] },
+        ] },
+      }).expect(201);
+    const endpoint = `/api/v1/tours/from-request/${source.body.id}`;
+    await auth(api().post(endpoint), staff).expect(403);
+    const result = await auth(api().post(endpoint)).expect(200);
+    try {
+      expect(result.body).toMatchObject({ tourRequestId: source.body.id, durationDays: 5, status: 'DRAFT' });
+      expect(result.body.days.map((day: { nights: number }) => day.nights)).toEqual([1, 1, 1, 1, 0]);
+      expect(result.body.days[0].items).toContainEqual(expect.objectContaining({
+        serviceCategory: 'DINING', meals: ['D'],
+      }));
+      expect(result.body.days[4]).toMatchObject({ title: 'Tiễn khách', items: [] });
+      const retry = await auth(api().post(endpoint)).expect(200);
+      expect(retry.body.id).toBe(result.body.id);
+      const persisted = await auth(api().get(`/api/v1/tours/${result.body.id}`)).expect(200);
+      expect(persisted.body.days).toEqual(result.body.days);
+    } finally {
+      await auth(api().delete(`/api/v1/tours/${result.body.id}`)).expect(204);
+      await auth(api().delete(`/api/v1/tour-requests/${source.body.id}`)).expect(204);
+    }
+  });
 });
