@@ -91,7 +91,7 @@ export async function planningContext(
     composed = frame.dayAreas;
     if (frame.dropped.length)
       openQuestions.push(
-        `Số ngày ít hơn số tỉnh/thành; chưa xếp ${frame.dropped
+        `Số đêm ít hơn số tỉnh/thành; chưa xếp ${frame.dropped
           .map((id) => allAreas.find((a) => a.id === id)?.name ?? id)
           .join(', ')}. Cần Sale xác nhận.`,
       );

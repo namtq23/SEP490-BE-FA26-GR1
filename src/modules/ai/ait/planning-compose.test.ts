@@ -2,9 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { composeFrame, frameSlots } from './planning-compose.js';
 import { composeHints } from './planning-hints.js';
 
-describe('composeFrame (BE-AIT-11 §9.2)', () => {
-  it('keeps request order and splits days in proportion to template days per area', () => {
-    // Trung bình 1 / 1 / 2 ngày → 6 ngày: mỗi nơi 1, dư 3 chia 0,75 / 0,75 / 1,5 → phần nguyên 0/0/1, phần dư lớn nhất cho hai nơi đầu.
+describe('composeFrame (BE-AIT-11 §9.2, chia theo đêm)', () => {
+  it('splits nights in request order; the last day stays in the last overnight area', () => {
+    // 5 ngày 4 đêm, ba khu vực ngang nhau: mỗi nơi 1 đêm, dư 1 đêm cho khu vực đầu.
+    expect(composeFrame([10, 20, 30], new Map(), 5)).toEqual({ dayAreas: [10, 10, 20, 30, 30], dropped: [] });
+  });
+  it('weights nights by template days per area, ties to the earlier area', () => {
+    // 6 ngày 5 đêm, trung bình 1 / 1 / 2: mỗi nơi 1 đêm, dư 2 chia 0,5 / 0,5 / 1 → 2 / 1 / 2 đêm.
     const r = composeFrame(
       [10, 20, 30],
       new Map([
@@ -14,14 +18,14 @@ describe('composeFrame (BE-AIT-11 §9.2)', () => {
       ]),
       6,
     );
-    expect(r.dayAreas).toEqual([10, 10, 20, 20, 30, 30]);
-    expect(r.dropped).toEqual([]);
+    expect(r.dayAreas).toEqual([10, 10, 20, 30, 30, 30]);
   });
-  it('counts an area without template days as 1 and gives ties to the earlier area', () => {
-    expect(composeFrame([1, 2], new Map(), 3).dayAreas).toEqual([1, 1, 2]);
+  it('gives every kept area at least one night', () => {
+    expect(composeFrame([1, 2], new Map([[1, 9]]), 3).dayAreas).toEqual([1, 2, 2]);
   });
-  it('keeps the first areas when there are fewer days than areas', () => {
-    expect(composeFrame([1, 2, 3], new Map(), 2)).toEqual({ dayAreas: [1, 2], dropped: [3] });
+  it('keeps the first areas when there are fewer nights than areas; a day trip keeps one area', () => {
+    expect(composeFrame([1, 2, 3], new Map(), 3)).toEqual({ dayAreas: [1, 2, 2], dropped: [3] });
+    expect(composeFrame([1, 2], new Map(), 1)).toEqual({ dayAreas: [1], dropped: [2] });
   });
   it('groups consecutive days of one area into slots', () => {
     expect(frameSlots([1, 1, 2, 1])).toEqual([
@@ -45,7 +49,12 @@ describe('composeHints (BE-AIT-11 §9.6)', () => {
     cosine,
   });
   it('filters TOUR_DAY by slot area and re-ranks by market fit, top 3 per slot', async () => {
-    const search = vi.fn(async (_input: object) => [hit(1, 1, 0.72), hit(2, 1, 0.7), hit(3, 2, 0.7), hit(4, 1, 0.6)]);
+    const search = vi.fn(async (_input: object) => [
+      hit(1, 1, 0.72),
+      hit(2, 1, 0.7),
+      hit(3, 2, 0.7),
+      hit(4, 1, 0.6),
+    ]);
     const dayFit = vi.fn(async (entities: { id: number }[]) => ({
       marketFit: entities[0]!.id === 2 ? 1 : entities[0]!.id === 1 ? -1 : 0,
     }));
