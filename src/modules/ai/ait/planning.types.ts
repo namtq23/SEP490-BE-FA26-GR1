@@ -21,6 +21,8 @@ export interface PlanCandidate {
   destination: string | null;
   vehicleTypeId: number | null;
   minimumGuests: number | null;
+  /** Loại món của nhà hàng (variety §9.4: không 3 bữa liền cùng loại). */
+  cuisine?: string | null;
 }
 export interface PlanItem {
   kind: PlanKind;

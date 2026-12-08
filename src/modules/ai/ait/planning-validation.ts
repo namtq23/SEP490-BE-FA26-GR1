@@ -61,7 +61,14 @@ export function validatePlan(plan: ItineraryPlan, candidates: PlanCandidate[], r
       if (c.kind === 'DINING' && item.meals.some((m) => m === 'L' || m === 'D'))
         for (const tag of rules.dietary)
           if (!c.tags.includes(tag))
-            issue('DIETARY', `Chưa xác nhận nhà hàng/menu phục vụ ${tag}.`, day.dayNumber, item.ref);
+            issue(
+              'DIETARY',
+              c.suggestedTags.includes(tag)
+                ? `Nhãn ${tag} của nhà hàng mới do AI gợi ý, chưa xác nhận; cần duyệt nhãn hoặc đổi nhà hàng.`
+                : `Chưa xác nhận nhà hàng/menu phục vụ ${tag}.`,
+              day.dayNumber,
+              item.ref,
+            );
       if (rules.noShopping && c.tags.includes('SHOPPING'))
         issue('NO_SHOPPING', 'Yêu cầu không mua sắm.', day.dayNumber, item.ref);
       if (c.kind === 'ATTRACTION') {
@@ -166,13 +173,23 @@ export function scorePlan(
         : Math.max(0, 1 - (price / budget - 1.05) / 0.25);
   const menus = chosen.filter((c) => c.kind === 'DINING');
   const repeats = menus.slice(1).filter((c, i) => c.targetId === menus[i]!.targetId).length;
+  // "Không 3 bữa liền cùng loại món": each run of 3 consecutive meals with one known cuisine counts once.
+  const cuisineOf = (c: PlanCandidate) => c.cuisine?.trim().toLowerCase() || null;
+  const sameCuisine = menus
+    .slice(2)
+    .filter(
+      (c, i) =>
+        cuisineOf(c) !== null &&
+        cuisineOf(c) === cuisineOf(menus[i]!) &&
+        cuisineOf(c) === cuisineOf(menus[i + 1]!),
+    ).length;
   const scoreParts = {
     customerMatch,
     marketFit,
     pace,
     budget: budgetScore,
     priceCoverage: items.length ? Math.max(0, 1 - missing / items.length) : 0,
-    variety: menus.length > 1 ? 1 - repeats / (menus.length - 1) : 1,
+    variety: menus.length > 1 ? Math.max(0, 1 - (repeats + sameCuisine) / (menus.length - 1)) : 1,
   };
   const weights = {
     customerMatch: 0.3,

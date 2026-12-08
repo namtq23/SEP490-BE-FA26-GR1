@@ -181,6 +181,26 @@ describe('BE-AIT hard planning validation', () => {
     expect(relaxed).toBe(1);
     expect(tight).toBe(0.5);
   });
+  it('§9.4 variety: three meals in a row of one cuisine are penalised like a repeated restaurant', () => {
+    const dine = (ref: string, targetId: number, cuisine: string | null) =>
+      candidate({ ref, id: targetId, targetId, cuisine });
+    const run = (cuisines: (string | null)[]) => {
+      const cs = cuisines.map((c, i) => dine(`R${i + 1}`, i + 1, c));
+      const p = plan();
+      p.days = [
+        { ...p.days[0]!, items: cs.map((c, i) => mappedItem(c, '', [(['B', 'L', 'D'] as const)[i]!])) },
+      ];
+      return scorePlan(p, cs, rules, 100, 120, 0).scoreParts.variety;
+    };
+    expect(run(['Ấn', 'Việt', 'Ấn'])).toBe(1);
+    expect(run(['Hải sản', 'hải sản ', 'Hải sản'])).toBe(0.5);
+    expect(run([null, null, null])).toBe(1);
+  });
+  it('Q6: a SUGGESTED dietary tag is still a hard DIETARY issue, with a review hint', () => {
+    const cs = [candidate({ tags: [], suggestedTags: ['VEGETARIAN_OK'] }), ...candidates.slice(1)];
+    const issue = validatePlan(plan(), cs, rules).violations.find((v) => v.code === 'DIETARY');
+    expect(issue?.message).toMatch(/AI gợi ý, chưa xác nhận/);
+  });
   it('requires one apply mode and rejects request-controlled operation payloads', () => {
     expect(DraftApplySchema.safeParse({ applyPlan: true, opIds: ['op1'] }).success).toBe(false);
     expect(DraftApplySchema.safeParse({ opIds: ['op1'], item: { roomTypeId: 42 } }).success).toBe(false);

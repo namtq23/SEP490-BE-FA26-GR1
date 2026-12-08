@@ -94,6 +94,7 @@ export async function planningContext(
     expectedAreas.push({ day, areaId, overnightAreaId: day < durationDays ? areaId : null });
   }
   const areaIds = [...new Set(expectedAreas.map((d) => d.areaId))];
+  const dietary = extraction.dietary.map((d) => dietaryTag(typeof d === 'string' ? d : d.type));
   const candidates = await repo.list(
     db,
     areaIds,
@@ -102,6 +103,7 @@ export async function planningContext(
     request.marketSegmentId,
     tier?.stars ?? null,
     request.guestCount ?? request.adultCount ?? 0,
+    dietary,
   );
   const musts: PlanRules['musts'] = [];
   if (body.mode === 'FROM_CUSTOMER')
@@ -128,7 +130,7 @@ export async function planningContext(
   const rules: PlanRules = {
     durationDays,
     noShopping: extraction.noShopping,
-    dietary: extraction.dietary.map((d) => dietaryTag(typeof d === 'string' ? d : d.type)),
+    dietary,
     maxDriveHours: Number(parameters.find((p) => p.code === 'AIT_MAX_DRIVE_HOURS')?.value ?? 6),
     maxAttractions: Number(parameters.find((p) => p.code === 'AIT_MAX_ATTRACTIONS_PER_DAY')?.value ?? 4),
     guests: request.guestCount ?? 0,

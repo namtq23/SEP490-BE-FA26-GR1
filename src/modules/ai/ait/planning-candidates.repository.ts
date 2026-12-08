@@ -19,6 +19,8 @@ export const planningCandidatesRepository = {
     market: number,
     stars: number | null,
     guests: number,
+    /** Nhãn ăn kiêng của yêu cầu: nhà hàng có nhãn được ưu tiên giữ trong danh sách gửi mô hình. */
+    dietary: string[] = [],
   ) {
     if (!areas.length) return [];
     const { rows } = await sql<Row>`
@@ -26,24 +28,24 @@ export const planningCandidatesRepository = {
         SELECT 'ACCOMMODATION' AS kind, rt.id, h.id AS target_id, h.name || ' · ' || rt.name AS name,
           ARRAY[h.name,h.name_en,h.name_zh] AS aliases, s.administrative_area_id AS area_id,
           h.star_rating AS stars, NULL::numeric AS hours, NULL::text AS origin, NULL::text AS destination,
-          NULL::bigint AS vehicle_type_id, NULL::integer AS minimum_guests
+          NULL::bigint AS vehicle_type_id, NULL::integer AS minimum_guests, NULL::text AS cuisine
         FROM room_type rt JOIN hotel h ON h.id=rt.hotel_id JOIN supplier s ON s.id=h.supplier_id
         WHERE rt.is_active AND s.status='ACTIVE' AND s.administrative_area_id=ANY(${areas}::bigint[])
           AND (${stars}::numeric IS NULL OR h.star_rating IS NULL OR abs(h.star_rating-${stars}::numeric)<=1)
         UNION ALL
         SELECT 'DINING', mp.id, r.id, r.name || ' · ' || mp.name, ARRAY[r.name,r.name_en,r.name_zh],
-          s.administrative_area_id, NULL, NULL, NULL, NULL, NULL, mp.minimum_guests
+          s.administrative_area_id, NULL, NULL, NULL, NULL, NULL, mp.minimum_guests, r.cuisine_type
         FROM menu_package mp JOIN restaurant r ON r.id=mp.restaurant_id JOIN supplier s ON s.id=r.supplier_id
         WHERE mp.is_active AND r.status='ACTIVE' AND s.status='ACTIVE' AND s.administrative_area_id=ANY(${areas}::bigint[])
           AND (mp.minimum_guests IS NULL OR mp.minimum_guests<=${guests})
         UNION ALL
         SELECT 'ATTRACTION', tt.id, a.id, a.name || ' · ' || tt.name, ARRAY[a.name,a.name_en,a.name_zh],
-          s.administrative_area_id, NULL, NULL, NULL, NULL, NULL, NULL
+          s.administrative_area_id, NULL, NULL, NULL, NULL, NULL, NULL, NULL
         FROM ticket_type tt JOIN attraction a ON a.id=tt.attraction_id JOIN supplier s ON s.id=a.supplier_id
         WHERE tt.is_active AND a.status='ACTIVE' AND s.status='ACTIVE' AND s.administrative_area_id=ANY(${areas}::bigint[])
         UNION ALL
         SELECT 'TRANSPORT', vr.id, vr.id, vr.name, ARRAY[vr.name,vr.name_en,vr.name_zh],
-          NULL, NULL, vr.standard_hours, vr.origin, vr.destination, vt.id, NULL
+          NULL, NULL, vr.standard_hours, vr.origin, vr.destination, vt.id, NULL, NULL
         FROM vehicle_route vr JOIN supplier s ON s.id=vr.supplier_id
         LEFT JOIN vehicle_type vt ON vt.seat_capacity>=${guests}
         WHERE vr.is_active AND s.status='ACTIVE'
@@ -160,8 +162,11 @@ export const planningCandidatesRepository = {
       });
     }
     const counts = new Map<string, number>();
+    // CONFIRMED dietary tag first, SUGGESTED next (soft only, §9.7/Q6), then market preference.
+    const dietRank = (c: PlanCandidate) =>
+      dietary.some((t) => c.tags.includes(t)) ? 2 : dietary.some((t) => c.suggestedTags.includes(t)) ? 1 : 0;
     return candidates
-      .sort((a, b) => b.prefScore - a.prefScore || a.id - b.id)
+      .sort((a, b) => dietRank(b) - dietRank(a) || b.prefScore - a.prefScore || a.id - b.id)
       .filter((c) => {
         const key = `${c.kind}:${c.areaId}`;
         const n = counts.get(key) ?? 0;
