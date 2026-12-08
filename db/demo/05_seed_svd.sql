@@ -1,7 +1,8 @@
 -- Dữ liệu demo luồng bảng giá: NCC Sen Vàng (SVD) + mùa + hạng phòng + 3 hợp đồng + phụ lục offer.
 -- Dừng ở trước bước "Tạo bảng giá": phần wizard → nhập ma trận → gửi duyệt → duyệt để bấm trên UI.
 -- Chạy lại được nhiều lần (idempotent). Gỡ bằng 05_seed_svd_down.sql.
-SET search_path = bbk_travel;
+-- Giữ public như kết nối mặc định (src/db/database.ts): pool dùng lại phiên này vẫn thấy toán tử vector.
+SET search_path = bbk_travel, public;
 
 BEGIN;
 

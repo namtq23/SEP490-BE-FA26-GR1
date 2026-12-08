@@ -1,6 +1,7 @@
 -- Gỡ dữ liệu demo 07_seed_quote_features.sql: chỉ đụng NCC mã DEMO-QF-*.
 -- Báo giá đã dùng giá demo vẫn giữ dòng (giá đã chụp vào dòng báo giá); chỉ bỏ liên kết tới giá bị xoá.
-SET search_path = bbk_travel;
+-- Giữ public như kết nối mặc định (src/db/database.ts): pool dùng lại phiên này vẫn thấy toán tử vector.
+SET search_path = bbk_travel, public;
 
 BEGIN;
 
