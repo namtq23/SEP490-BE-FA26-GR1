@@ -3,6 +3,7 @@ import type { Executor } from '../../../db/database.js';
 import { AppError } from '../../../shared/errors/index.js';
 import type { AiCore } from '../ai-core.js';
 import type { KnowledgeSource } from '../knowledge.types.js';
+import type { MarketSuggestion } from './suggestion-market.js';
 
 /** Model CHỈ viết lý do + điểm khác biệt (spec §6.3 bước 5) — không có trường thứ hạng, điểm hay giá. */
 export const ReasonsSchema = z.object({
@@ -11,6 +12,8 @@ export const ReasonsSchema = z.object({
       tourId: z.number().int(),
       reason: z.string().max(400),
       differences: z.array(z.string().max(300)).max(8),
+      marketNote: z.string().max(600).nullable().optional(),
+      citations: z.array(z.number().int()).optional(),
     }),
   ),
 });
@@ -37,28 +40,43 @@ Quy tắc:
 
 export interface ReasonInput {
   request: string;
-  tours: { tourId: number; facts: string; document: string }[];
+  tours: { tourId: number; facts: string; document: string; marketEvidence?: MarketSuggestion }[];
 }
 
 export function reasonsUserPrompt(input: ReasonInput) {
   const tours = input.tours
     .map(
       (t) =>
-        `### tourId ${t.tourId}\nDữ kiện đã so (luôn đúng):\n${t.facts}\nTài liệu tour:\n<<<\n${t.document}\n>>>`,
+        `### tourId ${t.tourId}\nDữ kiện đã so (luôn đúng):\n${t.facts}\nTài liệu tour:\n<<<\n${t.document}\n>>>\n${t.marketEvidence ? JSON.stringify(t.marketEvidence) : ''}`,
     )
     .join('\n\n');
   return `Yêu cầu của đối tác:\n<<<\n${input.request}\n>>>\n\nCác tour cần nhận xét:\n\n${tours}`;
 }
 
 /** Chỉ nhận nhận xét cho đúng các tour đã gửi; model trả thiếu/thừa/sai id thì bỏ qua phần đó. */
-export function pickReasons(reasons: Reasons, tourIds: number[]) {
+export interface WrittenReason {
+  reason: string;
+  differences: string[];
+  marketNote?: string | null;
+  citations?: number[];
+}
+export function pickReasons(reasons: Reasons, tourIds: number[], evidence?: Map<number, MarketSuggestion>) {
   const allowed = new Set(tourIds);
-  const out = new Map<number, { reason: string; differences: string[] }>();
+  const out = new Map<number, WrittenReason>();
   for (const c of reasons.candidates) {
     if (!allowed.has(c.tourId) || out.has(c.tourId)) continue;
     out.set(c.tourId, {
       reason: c.reason.trim(),
       differences: c.differences.map((d) => d.trim()).filter(Boolean),
+      ...(evidence?.has(c.tourId)
+        ? {
+            marketNote:
+              c.citations?.length && c.citations.every((id) => evidence.get(c.tourId)!.citations.includes(id))
+                ? (c.marketNote?.trim() ?? null)
+                : null,
+            citations: (c.citations ?? []).filter((id) => evidence.get(c.tourId)!.citations.includes(id)),
+          }
+        : {}),
     });
   }
   return out;
@@ -71,7 +89,12 @@ export async function writeReasons(
     core: Pick<AiCore, 'callModel'>;
     templateSource: Pick<KnowledgeSource, 'build'>;
   },
-  input: { userId: number; requestId: number; request: string; tours: { id: number; facts: string }[] },
+  input: {
+    userId: number;
+    requestId: number;
+    request: string;
+    tours: { id: number; facts: string; marketEvidence?: MarketSuggestion }[];
+  },
 ) {
   const { db } = deps;
   const { userId, requestId, request } = input;
@@ -80,20 +103,31 @@ export async function writeReasons(
   for (const t of input.tours) {
     const doc = await deps.templateSource.build(db, t.id);
     if (doc)
-      docs.push({ tourId: t.id, facts: t.facts, document: doc.sections.map((s) => s.text).join('\n') });
+      docs.push({
+        tourId: t.id,
+        facts: t.facts,
+        document: doc.sections.map((s) => s.text).join('\n'),
+        marketEvidence: t.marketEvidence,
+      });
   }
-  if (!docs.length) return new Map<number, { reason: string; differences: string[] }>();
+  if (!docs.length) return new Map<number, WrittenReason>();
   try {
     const out = await deps.core.callModel({
       feature: 'AIR_SUGGEST',
       userId,
       requestRef: `tour_request:${requestId}`,
-      system: REASONS_SYSTEM_PROMPT,
+      system:
+        REASONS_SYSTEM_PROMPT +
+        '\nNếu có marketEvidence: viết marketNote dựa duy nhất trên bằng chứng, kèm citations là các feedbackId đã cung cấp. Luôn ghi số đoàn; không khái quát hoá thị trường. Không có bằng chứng thì marketNote=null, citations=[].',
       user: reasonsUserPrompt({ request, tours: docs }),
       schemaName: 'TourSuggestionReasons',
       schema: ReasonsSchema,
     });
-    return pickReasons(out, tourIds);
+    return pickReasons(
+      out,
+      tourIds,
+      new Map(input.tours.flatMap((t) => (t.marketEvidence ? [[t.id, t.marketEvidence] as const] : []))),
+    );
   } catch (err) {
     if (err instanceof AppError && (err.statusCode === 502 || err.statusCode === 429)) return new Map();
     throw err;

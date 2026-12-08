@@ -112,6 +112,7 @@ const parts = z.object({
   stars: z.number(),
   market: z.number(),
   semantic: z.number(),
+  feedback: z.number().optional(),
 });
 export const SuggestionsResultSchema = z
   .object({
@@ -140,6 +141,22 @@ export const SuggestionsResultSchema = z
         reason: z.string().nullable(),
         differences: z.array(z.string()),
         confirmedCount: z.number().int(),
+        marketFit: z
+          .object({
+            value: z.number(),
+            normalized: z.number(),
+            confidence: z.string(),
+            groupCount: z.number(),
+          })
+          .optional(),
+        risks: z.array(z.unknown()).optional(),
+        strengths: z.array(z.unknown()).optional(),
+        crossMarket: z.array(z.unknown()).optional(),
+        fixes: z.array(z.unknown()).optional(),
+        scoreIfFixed: z.number().nullable().optional(),
+        recommendFixed: z.boolean().optional(),
+        marketNote: z.string().nullable().optional(),
+        citations: z.array(z.number().int()).optional(),
       }),
     ),
     excluded: z.object({ tooFewMatches: z.boolean(), note: z.string().nullable() }),

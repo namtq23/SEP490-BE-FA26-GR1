@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
 import type { Executor } from '../../../db/database.js';
 import type { ScoreParts } from './scoring.js';
+import type { MarketSuggestion } from './suggestion-market.js';
 
 /** Thông tin hiển thị lưu kèm phần điểm (bảng chỉ có các cột của spec §7). */
 export interface StoredMeta {
@@ -22,6 +23,8 @@ export interface SuggestionRow {
   missingPriceCount: number;
   reason: string | null;
   differences: string[] | null;
+  marketFit?: MarketSuggestion | null;
+  marketNote?: string | null;
 }
 
 /** Gợi ý giữ 7 ngày (spec §6.3 bước 6). */
@@ -41,7 +44,7 @@ export const suggestionsRepository = {
     ).map((r) => Number(r.administrativeAreaId)),
 
   /** Kết quả đã lưu còn dùng được: đúng phiên bản yêu cầu và chưa quá 7 ngày. */
-  async cached(db: Executor, requestId: number, version: Date | string) {
+  async cached(db: Executor, requestId: number, version: Date | string, includeMarket = false) {
     const rows = await db
       .selectFrom('tourRequestSuggestion')
       .select([
@@ -54,6 +57,7 @@ export const suggestionsRepository = {
         'reason',
         'differences',
         'createdAt',
+        ...(includeMarket ? (['marketFit', 'marketNote'] as const) : []),
       ])
       .where('tourRequestId', '=', requestId)
       .where('requestVersion', '=', new Date(version))
@@ -87,6 +91,12 @@ export const suggestionsRepository = {
           reason: r.reason,
           differences: r.differences ? JSON.stringify(r.differences) : null,
           requestVersion: new Date(version),
+          ...(r.marketFit !== undefined
+            ? {
+                marketFit: r.marketFit ? JSON.stringify(r.marketFit) : null,
+                marketNote: r.marketNote ?? null,
+              }
+            : {}),
         })),
       )
       .execute();
