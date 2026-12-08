@@ -9,6 +9,7 @@ import { knowledgeSources } from './knowledge-sources.js';
 import { createPageOcr } from './sources/page-ocr.js';
 import { createSupplierSources } from './sources/supplier-sources.js';
 import { createIndexer, type Indexer } from './indexer.js';
+import { createAitWorker } from './ait/ait-worker.js';
 
 /** Mỗi 10 s lấy tối đa 20 việc (spec BE-AIR §5.5). */
 export const WORKER_INTERVAL_MS = 10_000;
@@ -27,6 +28,12 @@ export function startAiWorker(deps: {
   today?: () => string;
 }) {
   const core = createAiCore({ db: deps.db, env: deps.env, logger: deps.logger });
+  const aitWorker = createAitWorker({
+    db: deps.db,
+    core,
+    model: deps.env.AI_OPINION_MODEL ?? deps.env.OPENAI_CHAT_MODEL,
+    warn: (data, message) => deps.logger.warn(data, message),
+  });
   const indexer =
     deps.indexer ??
     createIndexer({
@@ -75,6 +82,7 @@ export function startAiWorker(deps: {
     running = true;
     try {
       await purgeDaily();
+      if (deps.env.AI_ENABLED && deps.env.AIT_ENABLED) await aitWorker.runBatch();
       const r = await indexer.runBatch(WORKER_BATCH);
       if (r.claimed) deps.logger.info(r, 'AI index batch');
     } catch (err) {

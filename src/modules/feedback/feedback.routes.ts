@@ -39,9 +39,13 @@ export const feedbackModule: AppModule = {
   },
   basePath: API_PREFIX,
   routes: (ctx) => {
-    const s = createFeedbackService({ db: ctx.db, runInTx: ctx.runInTx });
+    const s = createFeedbackService({ db: ctx.db, runInTx: ctx.runInTx, aitEnabled: ctx.env.AIT_ENABLED });
     const report = createFeedbackReportService({ db: ctx.db });
-    const publicForm = createPublicFeedbackService({ db: ctx.db, listQuestions: () => s.listQuestions() });
+    const publicForm = createPublicFeedbackService({
+      db: ctx.db,
+      listQuestions: () => s.listQuestions(),
+      aitEnabled: ctx.env.AIT_ENABLED,
+    });
     // Cả đoàn hay dùng chung wifi xe/khách sạn (một IP) → giới hạn theo IP + link form, đủ rộng cho ~60 khách.
     const submitLimiter = rateLimit({
       windowMs: 10 * 60_000,

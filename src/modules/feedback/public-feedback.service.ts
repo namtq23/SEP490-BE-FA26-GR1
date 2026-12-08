@@ -7,6 +7,8 @@ import { feedbackRepository } from './feedback.repository.js';
 import { feedbackSettingsRepository } from './feedback-settings.repository.js';
 import type { PublicFeedbackBody } from './public-feedback.schemas.js';
 import { publicFeedbackRepository as repo } from './public-feedback.repository.js';
+import { opinionsRepository } from '../ai/ait/opinions.repository.js';
+import { supplierDocJobs } from '../ai/sources/supplier-doc-jobs.js';
 
 /** Khách gửi được khi đoàn đang chạy (HDV phát QR ngày cuối) hoặc chờ feedback; hoàn tất / huỷ → đóng form. */
 export const FEEDBACK_OPEN_STATUSES: ReadonlySet<string> = new Set(['RUNNING', 'AWAITING_FEEDBACK']);
@@ -21,9 +23,11 @@ const notFound = () => new NotFoundError('form feedback');
 export function createPublicFeedbackService({
   db,
   listQuestions,
+  aitEnabled = false,
 }: {
   db: Kysely<DB>;
   listQuestions: () => Promise<{ code: string; kind: 'field' | 'rating' }[]>;
+  aitEnabled?: boolean;
 }) {
   return {
     async form(token: string) {
@@ -73,6 +77,10 @@ export function createPublicFeedbackService({
           trx,
           ratings.map(([criterionCode, rating]) => ({ feedbackId: inserted.id, criterionCode, rating })),
         );
+        if (aitEnabled) {
+          await supplierDocJobs.feedback(trx, [inserted.id]);
+          await opinionsRepository.queue(trx, 'FEEDBACK_OPINION', g.quotationId);
+        }
         return { ok: true };
       });
     },
