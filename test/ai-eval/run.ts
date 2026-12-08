@@ -12,6 +12,7 @@
 // Cần: DATABASE_URL, AI_ENABLED=true, OPENAI_API_KEY, OPENAI_CHAT_MODEL (đọc từ .env như API).
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { runAitEvaluation } from './ait/run.js';
 import { loadEnv } from '../../src/config/env.js';
 import { createDatabase, type DB } from '../../src/db/database.js';
 import type { TxRunner } from '../../src/db/transaction.js';
@@ -34,7 +35,7 @@ import type { Kysely } from 'kysely';
 
 const CASES_DIR = 'test/ai-eval/qa/cases';
 const args = process.argv.slice(2);
-const suite = args.find((a) => !a.startsWith('--'));
+const suite = args.find((a) => a.startsWith('--suite='))?.slice(8) ?? args.find((a) => !a.startsWith('--'));
 const opt = (name: string) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const flag = (name: string) => args.includes(`--${name}`);
 
@@ -166,7 +167,8 @@ async function exportRated(db: Kysely<DB>) {
 const env = loadEnv();
 const database = createDatabase({ connectionString: env.DATABASE_URL, max: 2 });
 try {
-  if (suite === 'qa') await runQa(database.db);
+  if (suite === 'ait') await runAitEvaluation(database.db, args);
+  else if (suite === 'qa') await runQa(database.db);
   else if (suite === 'qa:export-rated') await exportRated(database.db);
   else {
     console.error(

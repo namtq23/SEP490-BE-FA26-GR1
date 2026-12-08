@@ -7,6 +7,13 @@ import { createAiController } from './ai.controller.js';
 import * as S from './ai.schemas.js';
 import { AskBodySchema, AskResultSchema } from './ask/ask.schemas.js';
 import * as C from './conversations/conversation.schemas.js';
+import { aitInsightsRoutes } from './ait/insights.routes.js';
+import { aitOpinionRoutes } from './ait/opinions.routes.js';
+import { aitTagRoutes } from './ait/service-tags.routes.js';
+import { aitDraftRoutes } from './ait/drafts.routes.js';
+import { aitMetricsRoutes } from './ait/metrics.routes.js';
+import { ServiceUnavailableError } from '../../shared/errors/index.js';
+import type { RequestHandler } from 'express';
 
 /**
  * UC-AI-01 / UC-AI-02 — trợ lý AI cho saler (spec BE-AIR, BE-AQA).
@@ -149,6 +156,19 @@ export const aiModule: AppModule = {
         handler: c.openSource,
       }),
     ];
+    const aitGuard: RequestHandler = (_req, _res, next) =>
+      ctx.env.AIT_ENABLED
+        ? next()
+        : next(new ServiceUnavailableError('Chức năng AI lập lịch trình chưa bật'));
+    routes.push(
+      ...[
+        ...aitInsightsRoutes(ctx),
+        ...aitOpinionRoutes(ctx),
+        ...aitTagRoutes(ctx),
+        ...aitDraftRoutes(ctx),
+        ...aitMetricsRoutes(ctx),
+      ].map((route) => ({ ...route, middlewares: [...guard, aitGuard, ...(route.middlewares ?? [])] })),
+    );
     return routes;
   },
 };

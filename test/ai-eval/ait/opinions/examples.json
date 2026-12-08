@@ -1,0 +1,32 @@
+[
+  {
+    "id": "synthetic-en-vegetarian",
+    "synthetic": true,
+    "feedbackId": 812,
+    "text": "No vegetarian food at R7.",
+    "context": {
+      "text": "R7 Demo Seafood",
+      "refs": { "R7": { "type": "RESTAURANT", "id": 7, "name": "Demo Seafood" } }
+    },
+    "expect": [{ "aspect": "FOOD_DIETARY", "polarity": "NEG", "targetRef": "R7" }]
+  },
+  {
+    "id": "synthetic-vi-hotel",
+    "synthetic": true,
+    "feedbackId": 813,
+    "text": "Khách sạn H2 sạch sẽ.",
+    "context": {
+      "text": "H2 Demo Hotel",
+      "refs": { "H2": { "type": "HOTEL", "id": 2, "name": "Demo Hotel" } }
+    },
+    "expect": [{ "aspect": "HOTEL_QUALITY", "polarity": "POS", "targetRef": "H2" }]
+  },
+  {
+    "id": "synthetic-zh-overall",
+    "synthetic": true,
+    "feedbackId": 814,
+    "text": "这次旅行很好。",
+    "context": { "text": "T Demo Tour", "refs": { "T": { "type": "TOUR", "id": 1, "name": "Demo Tour" } } },
+    "expect": [{ "aspect": "OVERALL", "polarity": "POS", "targetRef": "T" }]
+  }
+]
