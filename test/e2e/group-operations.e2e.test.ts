@@ -1,6 +1,16 @@
 import request from 'supertest';
 import { afterAll, beforeAll, describe, it, expect } from 'vitest';
 import { createE2EContext, login, uniqueSuffix, type E2EContext } from './setup.js';
+
+// Kịch bản gốc khởi hành 2026-12-10. Khi ngày đó đã gần/qua, dời mọi mốc ngày để báo giá còn hạn.
+const DAY_MS = 86_400_000;
+const shiftDays = Math.max(
+  0,
+  Math.ceil((Date.now() + 9 * DAY_MS - Date.parse('2026-12-10T00:00:00Z')) / DAY_MS),
+);
+const d = (value: string) =>
+  new Date(Date.parse(`${value.slice(0, 10)}T00:00:00Z`) + shiftDays * DAY_MS).toISOString().slice(0, 10) +
+  value.slice(10);
 describe('Group operations persisted workflow', () => {
   let ctx: E2EContext;
   let seller: string;
@@ -56,15 +66,15 @@ describe('Group operations persisted workflow', () => {
           tourId: tour.body.id,
           partnerAgentId: p.body.id,
           marketSegmentId: transportSegment.id,
-          startDate: '2026-12-10',
-          endDate: '2026-12-11',
+          startDate: d('2026-12-10'),
+          endDate: d('2026-12-11'),
           payingGuestCount: 1,
           focGuestCount: 0,
           currencyCode: 'USD',
           exchangeRateBaseCurrency: 'VND',
           exchangeRate: 26000,
           markupPercent: 20,
-          validUntil: '2026-12-01',
+          validUntil: d('2026-12-01'),
         })
         .expect(201)
     ).body;
@@ -112,14 +122,14 @@ describe('Group operations persisted workflow', () => {
             tourId: ownTour.body.id,
             partnerAgentId: p.body.id,
             marketSegmentId: transportSegment.id,
-            startDate: '2026-12-10',
-            endDate: '2026-12-11',
+            startDate: d('2026-12-10'),
+            endDate: d('2026-12-11'),
             payingGuestCount: 1,
             currencyCode: 'USD',
             exchangeRateBaseCurrency: 'VND',
             exchangeRate: 26000,
             markupPercent: 20,
-            validUntil: '2026-12-01',
+            validUntil: d('2026-12-01'),
           })
           .expect(201)
       ).body;
@@ -205,7 +215,7 @@ describe('Group operations persisted workflow', () => {
     const xeId = staffList.find((s: { employeeCode: string }) => s.employeeCode === 'QL-XV').id;
     const details = {
       title: 'Visa demo',
-      deadline: '2026-12-01',
+      deadline: d('2026-12-01'),
       rateId: rate.body.id,
       guestIds: [],
       requirements: 'Hồ sơ giả',
@@ -218,7 +228,7 @@ describe('Group operations persisted workflow', () => {
     ).body;
     const visaId = group.requests[0].id;
     expect(group.requests[0].details.rateId).toBeNull();
-    const legacyDetails = { title: 'Xe lưu trữ', deadline: '2026-12-01', route: 'A → B' };
+    const legacyDetails = { title: 'Xe lưu trữ', deadline: d('2026-12-01'), route: 'A → B' };
     await sale
       .post(`/group-operations/${gid}/requests`, {
         kind: 'TRANSPORT',
@@ -314,10 +324,10 @@ describe('Group operations persisted workflow', () => {
         registrationEmail: 'fixture@example.invalid',
         permanentAddress: 'Fixture address',
         visaEntryType: 'SINGLE',
-        visaValidFrom: '2026-12-01',
-        visaValidUntil: '2026-12-31',
-        entryDate: '2026-12-10',
-        exitDate: '2026-12-11',
+        visaValidFrom: d('2026-12-01'),
+        visaValidUntil: d('2026-12-31'),
+        entryDate: d('2026-12-10'),
+        exitDate: d('2026-12-11'),
         purposeOfEntry: 'Tourism',
         entryCheckpoint: 'Fixture entry',
         exitCheckpoint: 'Fixture exit',
@@ -355,7 +365,7 @@ describe('Group operations persisted workflow', () => {
     await nv
       .patch(guestPath, {
         ...edit,
-        profile: { ...edit.profile, exitDate: '2026-11-01' },
+        profile: { ...edit.profile, exitDate: d('2026-11-01') },
         previous: group.guests[0],
       })
       .expect(400);
@@ -395,7 +405,7 @@ describe('Group operations persisted workflow', () => {
             registrationEmail: 'demo@example.invalid',
             preferredLanguage: 'Tiếng Trung',
             arrivalFlight: 'DEMO-VN123',
-            arrivalTime: '2026-12-10 09:00',
+            arrivalTime: d('2026-12-10 09:00'),
             roomPreference: 'Twin',
             roomingWith: 'DEMO guest',
             mealPreference: 'Ăn chay',
@@ -551,8 +561,8 @@ describe('Group operations persisted workflow', () => {
     expect(lifecycle).toMatchObject({
       quotationId: quote.id,
       partnerAgentId: p.body.id,
-      startDate: '2026-12-10',
-      endDate: '2026-12-11',
+      startDate: d('2026-12-10'),
+      endDate: d('2026-12-11'),
       status: 'PREPARING',
       quotationNumber: 'GOP_' + suffix,
     });
@@ -612,7 +622,7 @@ describe('Group operations persisted workflow', () => {
       .post(`/group-operations/${lid}/requests`, {
         kind: 'VISA',
         assignedTo: staffList[0].id,
-        details: { title: 'Sau huỷ', deadline: '2026-12-01' },
+        details: { title: 'Sau huỷ', deadline: d('2026-12-01') },
       })
       .expect(422);
     expect((await sale.get(`/quotations/${quote.id}`).expect(200)).body).toMatchObject({
