@@ -391,7 +391,21 @@ export interface PartnerAgent {
   email: string | null;
   id: Generated<number>;
   name: string;
+  /**
+   * Sale phụ trách mã khách; NULL = chưa phân công. Trưởng BP Sale (partner.assign) gán / chuyển.
+   */
+  ownerUserId: number | null;
   phone: string | null;
+}
+
+export interface PartnerAgentOwnerHistory {
+  actorId: number | null;
+  createdAt: Generated<Timestamp>;
+  fromUserId: number | null;
+  id: Generated<number>;
+  partnerAgentId: number;
+  reason: string | null;
+  toUserId: number;
 }
 
 export interface PartnerServiceRestriction {
@@ -1343,6 +1357,7 @@ export interface DB {
   menuPackage: MenuPackage;
   notification: Notification;
   partnerAgent: PartnerAgent;
+  partnerAgentOwnerHistory: PartnerAgentOwnerHistory;
   partnerServiceRestriction: PartnerServiceRestriction;
   permission: Permission;
   priceContract: PriceContract;

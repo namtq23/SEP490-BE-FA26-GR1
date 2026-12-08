@@ -14,6 +14,7 @@ describe('price repository department scope', () => {
     [['SALE'], ['LUU_TRU'], null],
     [['QUAN_TRI'], [], null],
     [['TONG_QUAN'], [], null],
+    [['TRUONG_BP_SALE'], ['THI_TRUONG'], null],
   ])('roles %j / departments %j => %j', (roles, departments, expected) => {
     expect(repositoryCategories({ roles, departments })).toEqual(expected);
   });

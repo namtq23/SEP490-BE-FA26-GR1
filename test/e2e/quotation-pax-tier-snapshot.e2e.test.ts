@@ -85,7 +85,12 @@ describe('E2E: UC-Q02 pax tier prices frozen in the sent snapshot', () => {
     await withTransaction(ctx.database.db, saleId, async (trx) => {
       const partner = await trx
         .insertInto('partnerAgent')
-        .values({ code: `PTP-${sfx}`, name: 'Pax Tier Travel', country: 'Korea' })
+        .values((eb) => ({
+          ownerUserId: eb.selectFrom('appUser').select('id').where('employeeCode', '=', 'SALE-02'),
+          code: `PTP-${sfx}`,
+          name: 'Pax Tier Travel',
+          country: 'Korea',
+        }))
         .returning('id')
         .executeTakeFirstOrThrow();
       const tour = await trx

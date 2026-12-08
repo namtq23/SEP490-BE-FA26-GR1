@@ -36,7 +36,11 @@ describe('E2E: quotation item alternatives (0053)', () => {
         const suffix = uniqueSuffix();
         const partner = await trx
           .insertInto('partnerAgent')
-          .values({ code: `ALT-${suffix}`, name: 'Alternatives agent' })
+          .values((eb) => ({
+            ownerUserId: eb.selectFrom('appUser').select('id').where('employeeCode', '=', 'SALE-01'),
+            code: `ALT-${suffix}`,
+            name: 'Alternatives agent',
+          }))
           .returning('id')
           .executeTakeFirstOrThrow();
         const segment = await trx
