@@ -147,6 +147,7 @@ export const SuggestionsResultSchema = z
             normalized: z.number(),
             confidence: z.string(),
             groupCount: z.number(),
+            marketSegment: z.object({ id: z.number(), name: z.string() }).nullable().optional(),
           })
           .optional(),
         risks: z.array(z.unknown()).optional(),

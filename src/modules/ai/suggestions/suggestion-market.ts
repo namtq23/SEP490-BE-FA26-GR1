@@ -7,7 +7,14 @@ import { suggestionMarketRepository as repo } from './suggestion-market.reposito
 
 export type TourFit = Awaited<ReturnType<ReturnType<typeof createPreferencesService>['tourFit']>>;
 export interface MarketSuggestion {
-  marketFit: { value: number; normalized: number; confidence: string; groupCount: number };
+  marketFit: {
+    value: number;
+    normalized: number;
+    confidence: string;
+    groupCount: number;
+    /** Thị trường của yêu cầu, để FE ghi "Hợp khách <thị trường>" (FE-AIT-01). */
+    marketSegment?: { id: number; name: string } | null;
+  };
   risks: TourFit['risks'];
   strengths: TourFit['strengths'];
   crossMarket: { marketSegment: { id: number; name: string }; normalized: number; groupCount: number }[];
@@ -32,6 +39,8 @@ export async function enrichMarketSuggestion(
 ): Promise<MarketSuggestion> {
   const result = marketSuggestion(input.fit);
   const comparison = await preferences.tourMarkets(input.tourId);
+  result.marketFit.marketSegment =
+    comparison.markets.find((m) => m.marketSegment.id === input.marketSegmentId)?.marketSegment ?? null;
   result.crossMarket = comparison.markets
     .filter((m) => m.marketSegment.id !== input.marketSegmentId && m.confidence === 'STRONG')
     .map((m) => ({ marketSegment: m.marketSegment, normalized: m.normalized, groupCount: m.groupCount }));
