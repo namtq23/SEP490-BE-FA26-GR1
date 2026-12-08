@@ -8,9 +8,11 @@ import { tripDocRepository } from './trip-doc.repository.js';
  * Worker tự quyết nhúng hay xoá theo trạng thái lúc chạy (tour không còn ACTIVE → xoá đoạn).
  */
 export const tripDocJobs = {
-  /** Tour mẫu vừa đổi nội dung/trạng thái. */
-  tour: (db: Executor, tourId: number, action: 'UPSERT' | 'DELETE' = 'UPSERT') =>
-    jobs.enqueue(db, 'TOUR_TEMPLATE', tourId, action),
+  /** Tour mẫu vừa đổi nội dung/trạng thái — nhúng lại cả tài liệu chuyến và từng ngày (BE-AIT-11). */
+  async tour(db: Executor, tourId: number, action: 'UPSERT' | 'DELETE' = 'UPSERT') {
+    await jobs.enqueue(db, 'TOUR_TEMPLATE', tourId, action);
+    await jobs.enqueue(db, 'TOUR_DAY', tourId, action);
+  },
 
   /** Báo giá đổi trạng thái chốt (chốt/huỷ): chương trình của nó + tour mẫu gốc (số lần chốt theo thị trường). */
   async quotation(db: Executor, quotationId: number) {
