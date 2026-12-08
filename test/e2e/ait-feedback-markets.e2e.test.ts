@@ -20,8 +20,14 @@ describe('AIT feedback → market preference → itinerary draft', () => {
     ctx = createE2EContext();
     const current = await ctx.database.pool.query('SELECT current_database() AS name');
     if (!String(current.rows[0].name).endsWith('_test')) throw new Error('AIT E2E requires *_test database');
-    await ctx.database.pool.query(readFileSync('db/demo/07_seed_quote_features.sql', 'utf8'));
-    await ctx.database.pool.query(readFileSync('db/demo/10_seed_feedback_markets.sql', 'utf8'));
+    // Seed 07 đổi search_path của phiên → kết nối riêng rồi huỷ (xem ait-scenario.e2e.test.ts).
+    const seeder = await ctx.database.pool.connect();
+    try {
+      await seeder.query(readFileSync('db/demo/07_seed_quote_features.sql', 'utf8'));
+      await seeder.query(readFileSync('db/demo/10_seed_feedback_markets.sql', 'utf8'));
+    } finally {
+      seeder.release(true);
+    }
     setAiClientForTests(fake.client);
     fake.defaultChat('FeedbackOpinionExtraction', (req) => {
       const restaurant = req.user.match(/(R\d+) [^\n]*Demo/iu)?.[1] ?? 'R1';

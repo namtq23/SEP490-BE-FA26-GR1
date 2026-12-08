@@ -52,8 +52,15 @@ describe('AIT §17 scenario: India vs China on template A', () => {
     ctx = createE2EContext();
     const current = await ctx.database.pool.query('SELECT current_database() AS name');
     if (!String(current.rows[0].name).endsWith('_test')) throw new Error('AIT E2E requires *_test database');
-    await ctx.database.pool.query(readFileSync('db/demo/07_seed_quote_features.sql', 'utf8'));
-    await ctx.database.pool.query(readFileSync('db/demo/10_seed_feedback_markets.sql', 'utf8'));
+    // Seed 07 đổi search_path của phiên → chạy trên kết nối riêng rồi huỷ, để pool không còn kết nối
+    // thiếu schema public (toán tử vector <=> nằm ở public).
+    const seeder = await ctx.database.pool.connect();
+    try {
+      await seeder.query(readFileSync('db/demo/07_seed_quote_features.sql', 'utf8'));
+      await seeder.query(readFileSync('db/demo/10_seed_feedback_markets.sql', 'utf8'));
+    } finally {
+      seeder.release(true);
+    }
     setAiClientForTests(fake.client);
     fake.defaultChat('FeedbackOpinionExtraction', (req) => {
       const restaurant = req.user.match(/(R\d+) [^\n]*seafood/iu)?.[1] ?? req.user.match(/(R\d+) /u)?.[1];
