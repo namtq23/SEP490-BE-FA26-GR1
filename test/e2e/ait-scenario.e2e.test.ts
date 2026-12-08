@@ -451,6 +451,7 @@ describe('AIT §17 scenario: India vs China on template A', () => {
       await runAitEvaluation(db(), [`--set=${set}`, `--file=${file}`, `--out=${out}`, '--no-fail'], {
         core: core(),
         knowledge,
+        env,
       });
       return JSON.parse(readFileSync(out, 'utf8'));
     };

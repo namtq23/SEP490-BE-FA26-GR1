@@ -104,7 +104,11 @@ export async function runAitEvaluation(
   db: Kysely<DB>,
   args: string[],
   /** Chỉ test truyền vào (client giả); CLI dùng model thật theo .env. */
-  deps: { core?: AiCore; knowledge?: Parameters<typeof createSuggestionsService>[0]['knowledge'] } = {},
+  deps: {
+    core?: AiCore;
+    knowledge?: Parameters<typeof createSuggestionsService>[0]['knowledge'];
+    env?: ReturnType<typeof loadEnv>;
+  } = {},
 ) {
   const opt = (name: string) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
   if (args.includes('--draft-cases')) return draftCases(db, opt('out') ?? 'test/ai-eval/ait/drafts');
@@ -122,7 +126,7 @@ export async function runAitEvaluation(
   if (!cases.opinions.length && !cases.plans.length && !cases.ranking.length)
     throw new Error('Chưa có ca đánh giá AIT; bổ sung dữ liệu có đáp án trước khi gọi model.');
 
-  const env = loadEnv();
+  const env = deps.env ?? loadEnv();
   if (!env.AI_ENABLED || !env.AIT_ENABLED)
     throw new Error('Cần AI_ENABLED=true, AIT_ENABLED=true và OPENAI_API_KEY hợp lệ để chạy eval AIT.');
   const core = deps.core ?? createAiCore({ db, env });
