@@ -10,7 +10,7 @@ export const AitPlanCaseSchema = z
     id: z.string().min(1),
     synthetic: z.boolean(),
     tourRequestId: z.number().int().positive(),
-    mode: z.enum(['FROM_CUSTOMER', 'FROM_TEMPLATE']),
+    mode: z.enum(['FROM_CUSTOMER', 'FROM_TEMPLATE', 'COMPOSE']),
     baseTourId: z.number().int().positive().optional(),
     /** Tour Sale thật sự đã gửi khách cho yêu cầu này. */
     referenceTourId: z.number().int().positive(),
@@ -113,7 +113,11 @@ export function summarizeAitPlans(rows: AitPlanRow[]) {
   return {
     cases: rows.length,
     errors: rows.length - done.length,
-    realCases: { FROM_CUSTOMER: realByMode('FROM_CUSTOMER'), FROM_TEMPLATE: realByMode('FROM_TEMPLATE') },
+    realCases: {
+      FROM_CUSTOMER: realByMode('FROM_CUSTOMER'),
+      FROM_TEMPLATE: realByMode('FROM_TEMPLATE'),
+      COMPOSE: realByMode('COMPOSE'),
+    },
     noHardErrorRate,
     meanRetention,
     p95LatencyMs,
@@ -124,8 +128,10 @@ export function summarizeAitPlans(rows: AitPlanRow[]) {
       meanRetention >= PLAN_TARGETS.retention &&
       p95LatencyMs < PLAN_TARGETS.p95LatencyMs,
     corpusReady:
-      realByMode('FROM_CUSTOMER') >= PLAN_CASES_PER_MODE &&
-      realByMode('FROM_TEMPLATE') >= PLAN_CASES_PER_MODE,
+      // §10.2: 30 yêu cầu, 10 mỗi chế độ (COMPOSE từ GĐ2, BE-AIT-11).
+      (['FROM_CUSTOMER', 'FROM_TEMPLATE', 'COMPOSE'] as const).every(
+        (m) => realByMode(m) >= PLAN_CASES_PER_MODE,
+      ),
   };
 }
 

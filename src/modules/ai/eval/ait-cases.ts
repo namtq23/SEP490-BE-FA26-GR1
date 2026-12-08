@@ -25,7 +25,7 @@ export function draftRankingCases(accepted: AcceptedSuggestion[]): Draft<AitRank
 
 /**
  * Plans: tham chiếu là chương trình Sale đã gửi. Có gợi ý được chọn → FROM_TEMPLATE từ tour đó;
- * không có nhưng khách ghi lịch trình → FROM_CUSTOMER; còn lại bỏ qua.
+ * không có nhưng khách ghi lịch trình → FROM_CUSTOMER; còn lại → COMPOSE (§9.1, BE-AIT-11).
  */
 export function draftPlanCases(
   programs: SentProgram[],
@@ -34,13 +34,12 @@ export function draftPlanCases(
   const chosen = new Map(accepted.map((a) => [a.tourRequestId, a.tourId]));
   return programs.flatMap((p): Draft<AitPlanCase>[] => {
     const base = chosen.get(p.tourRequestId);
-    if (base === undefined && !p.hasItinerary) return [];
     return [
       {
         id: `plans-request-${p.tourRequestId}`,
         synthetic: false,
         tourRequestId: p.tourRequestId,
-        mode: base === undefined ? 'FROM_CUSTOMER' : 'FROM_TEMPLATE',
+        mode: base !== undefined ? 'FROM_TEMPLATE' : p.hasItinerary ? 'FROM_CUSTOMER' : 'COMPOSE',
         ...(base === undefined ? {} : { baseTourId: base }),
         referenceTourId: p.programTourId,
         actor: 'SALE-01',

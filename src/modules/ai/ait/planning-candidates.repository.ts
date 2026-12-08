@@ -190,12 +190,14 @@ export const planningCandidatesRepository = {
       .where('confidence', '=', 'STRONG')
       .where('score', '<=', -0.3)
       .executeTakeFirst()),
+  /** Theo thứ tự Sale nhập (id tăng dần, xem tourRequestsRepository.replaceAreas). */
   requestAreaIds: async (db: Executor, requestId: number) =>
     (
       await db
         .selectFrom('tourRequestArea')
         .select('administrativeAreaId')
         .where('tourRequestId', '=', requestId)
+        .orderBy('id')
         .execute()
     ).map((r) => Number(r.administrativeAreaId)),
   parameters: (db: Executor) =>

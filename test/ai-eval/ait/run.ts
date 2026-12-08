@@ -152,6 +152,8 @@ export async function runAitEvaluation(
     failed ||= !summary.qualityPassed || !summary.corpusReady;
   }
 
+  // COMPOSE truy hồi ngày mẫu TOUR_DAY; ranking tìm tài liệu chuyến.
+  const knowledge = deps.knowledge ?? createKnowledgeService({ db, core });
   if (cases.plans.length) {
     const rows: AitPlanRow[] = [];
     for (const c of cases.plans) {
@@ -164,7 +166,7 @@ export async function runAitEvaluation(
       };
       try {
         const started = Date.now();
-        const draft = await createDraftsService(ctx, counting).create(
+        const draft = await createDraftsService(ctx, counting, knowledge).create(
           await actorId(c.actor),
           c.tourRequestId,
           {
@@ -187,7 +189,6 @@ export async function runAitEvaluation(
 
   if (cases.ranking.length) {
     const preferences = createPreferencesService(ctx);
-    const knowledge = deps.knowledge ?? createKnowledgeService({ db, core });
     const suggest = (userId: number, requestId: number) =>
       inRollback(db, (trx) =>
         createSuggestionsService({

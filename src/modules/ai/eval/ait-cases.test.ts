@@ -11,7 +11,7 @@ describe('BE-AIT-10 case drafts from real data', () => {
     ]);
     expect(AitRankingCaseSchema.array().safeParse(cases).success).toBe(true);
   });
-  it('picks FROM_TEMPLATE when Sale chose a suggestion, FROM_CUSTOMER with an itinerary, else skips', () => {
+  it('picks FROM_TEMPLATE when Sale chose a suggestion, FROM_CUSTOMER with an itinerary, else COMPOSE', () => {
     const cases = draftPlanCases(
       [
         { tourRequestId: 1, programTourId: 100, hasItinerary: false },
@@ -23,6 +23,7 @@ describe('BE-AIT-10 case drafts from real data', () => {
     expect(cases.map((c) => [c.tourRequestId, c.mode, c.baseTourId, c.referenceTourId])).toEqual([
       [1, 'FROM_TEMPLATE', 10, 100],
       [2, 'FROM_CUSTOMER', undefined, 200],
+      [3, 'COMPOSE', undefined, 300],
     ]);
     expect(AitPlanCaseSchema.array().safeParse(cases).success).toBe(true);
   });

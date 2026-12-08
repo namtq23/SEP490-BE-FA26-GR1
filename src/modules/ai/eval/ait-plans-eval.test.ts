@@ -82,6 +82,20 @@ describe('BE-AIT-10 plans eval', () => {
     expect(summary.corpusReady).toBe(false);
     expect(summarizeAitPlans([good]).qualityPassed).toBe(true);
   });
+  it('needs 10 real cases in each of the three modes, COMPOSE included (§10.2)', () => {
+    const good = evaluateAitPlan(
+      planCase,
+      { plan: plan([{ restaurantId: 2 }]), violations: [], modelCalls: 1, latencyMs: 1000 },
+      [{ type: 'RESTAURANT', id: 2 }],
+    );
+    const real = (mode: 'FROM_CUSTOMER' | 'FROM_TEMPLATE' | 'COMPOSE') =>
+      Array.from({ length: 10 }, () => ({ ...good, synthetic: false, mode }));
+    const two = [...real('FROM_CUSTOMER'), ...real('FROM_TEMPLATE')];
+    expect(summarizeAitPlans(two).corpusReady).toBe(false);
+    const all = summarizeAitPlans([...two, ...real('COMPOSE')]);
+    expect(all.realCases).toEqual({ FROM_CUSTOMER: 10, FROM_TEMPLATE: 10, COMPOSE: 10 });
+    expect(all.corpusReady).toBe(true);
+  });
   it('computes nearest-rank p95', () => {
     expect(percentile([5, 1, 3, 2, 4], 0.95)).toBe(5);
     expect(

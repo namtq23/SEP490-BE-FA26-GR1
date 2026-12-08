@@ -6,6 +6,8 @@ import { toursRepository } from '../../tours/tours.repository.js';
 import { requestDraftRepository } from '../../tours/request-draft.repository.js';
 import { requestDuration } from '../suggestions/suggestion-text.js';
 import { planningCandidatesRepository as repo } from './planning-candidates.repository.js';
+import { planningComposeRepository } from './planning-compose.repository.js';
+import { composeFrame } from './planning-compose.js';
 import {
   nameKey,
   type PlanRules,
@@ -48,12 +50,13 @@ export async function planningContext(
   actorId: number,
   request: NonNullable<Awaited<ReturnType<typeof tourRequestsRepository.get>>>,
   body: DraftCreate,
+  /** Áp dụng nháp COMPOSE: giữ khung ngày đã lưu, không dựng lại theo thư viện hiện tại. */
+  storedFrame?: number[],
 ) {
   const checked = extractionSchema.safeParse(request.extraction ?? {});
   if (!checked.success)
     throw new BusinessRuleError('Yêu cầu ăn uống chưa hợp lệ; kiểm tra lại trước khi dựng lịch trình.');
   const extraction = checked.data;
-  if (body.mode === 'COMPOSE') throw new BusinessRuleError('Chưa hỗ trợ COMPOSE ở giai đoạn 1.');
   if (body.mode === 'FROM_CUSTOMER' && !extraction.itinerary.length)
     throw new BusinessRuleError('Yêu cầu chưa có lịch trình từng ngày của khách.');
   if (body.mode === 'FROM_TEMPLATE' && !body.baseTourId)
@@ -74,6 +77,25 @@ export async function planningContext(
     repo.requestAreaIds(db, request.id),
   ]);
   const openQuestions: string[] = [];
+  let composed: number[] = [];
+  if (body.mode === 'COMPOSE') {
+    if (!requestAreaIds.length)
+      throw new BusinessRuleError('Cần chọn tỉnh/thành trong yêu cầu để ghép lịch trình.');
+    const frame = storedFrame?.length
+      ? { dayAreas: storedFrame, dropped: [] }
+      : composeFrame(
+          requestAreaIds,
+          await planningComposeRepository.templateDaysPerArea(db, requestAreaIds),
+          durationDays,
+        );
+    composed = frame.dayAreas;
+    if (frame.dropped.length)
+      openQuestions.push(
+        `Số ngày ít hơn số tỉnh/thành; chưa xếp ${frame.dropped
+          .map((id) => allAreas.find((a) => a.id === id)?.name ?? id)
+          .join(', ')}. Cần Sale xác nhận.`,
+      );
+  }
   const expectedAreas: PlanRules['expectedAreas'] = [];
   for (let day = 1; day <= durationDays; day++) {
     const customer = extraction.itinerary.find((d) => d.dayNumber === day);
@@ -86,7 +108,9 @@ export async function planningContext(
         ? named.length === 1
           ? named[0]!.id
           : null
-        : baseDay?.administrativeAreaId;
+        : body.mode === 'COMPOSE'
+          ? composed[day - 1]
+          : baseDay?.administrativeAreaId;
     if (!areaId)
       throw new BusinessRuleError(
         `Chưa xác định được khu vực ngày ${day}; bổ sung tỉnh/thành trước khi dựng nháp.`,
