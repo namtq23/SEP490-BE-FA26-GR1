@@ -5,6 +5,7 @@ import { NotFoundError } from '../../../shared/errors/index.js';
 import { redact } from '../redact.js';
 import { computePreferences, fitFromStats, type FitEntity, type PreferenceStat } from './preferences.js';
 import { preferencesRepository as repo } from './preferences.repository.js';
+import { marketAffinityRepository } from './market-affinity.repository.js';
 export type TourFit = ReturnType<typeof fitFromStats>;
 type Evidence = Awaited<ReturnType<typeof repo.evidence>>[number];
 const cleanEvidence = (q: Evidence) => ({
@@ -100,7 +101,14 @@ export function createPreferencesService(deps: { db: Kysely<DB>; runInTx: TxRunn
     },
     async planFit(rootTourId: number, entities: FitEntity[], marketSegmentId: number) {
       return enrich(
-        fitFromStats(rootTourId, entities, await stats(), marketSegmentId, await repo.riskThreshold(deps.db)),
+        fitFromStats(
+          rootTourId,
+          entities,
+          await stats(),
+          marketSegmentId,
+          await repo.riskThreshold(deps.db),
+          await marketAffinityRepository.forMarket(deps.db, marketSegmentId),
+        ),
       );
     },
     async tourFit(tourId: number, marketSegmentId: number) {
@@ -113,6 +121,7 @@ export function createPreferencesService(deps: { db: Kysely<DB>; runInTx: TxRunn
           await stats(),
           marketSegmentId,
           await repo.riskThreshold(deps.db),
+          await marketAffinityRepository.forMarket(deps.db, marketSegmentId),
         ),
       );
     },
@@ -128,7 +137,16 @@ export function createPreferencesService(deps: { db: Kysely<DB>; runInTx: TxRunn
       const fits = await Promise.all(
         markets.map(async (marketSegment) => ({
           marketSegment,
-          ...(await enrich(fitFromStats(root.rootTourId, entities, rows, marketSegment.id, threshold))),
+          ...(await enrich(
+            fitFromStats(
+              root.rootTourId,
+              entities,
+              rows,
+              marketSegment.id,
+              threshold,
+              await marketAffinityRepository.forMarket(deps.db, marketSegment.id),
+            ),
+          )),
         })),
       );
       return { tourId, rootTourId: root.rootTourId, markets: fits };

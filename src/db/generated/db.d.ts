@@ -345,6 +345,15 @@ export interface KnowledgeChunk {
   tsv: Generated<string | null>;
 }
 
+export interface MarketAffinity {
+  id: Generated<number>;
+  marketA: number;
+  marketB: number;
+  updatedAt: Generated<Timestamp>;
+  updatedBy: number | null;
+  weight: Numeric;
+}
+
 export interface MarketSegment {
   code: string;
   countries: Generated<string[]>;
@@ -1440,6 +1449,7 @@ export interface DB {
   internalVisaRate: InternalVisaRate;
   internalVisaRateEvent: InternalVisaRateEvent;
   knowledgeChunk: KnowledgeChunk;
+  marketAffinity: MarketAffinity;
   marketSegment: MarketSegment;
   menuPackage: MenuPackage;
   notification: Notification;

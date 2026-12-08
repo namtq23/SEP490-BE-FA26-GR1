@@ -130,6 +130,8 @@ export function fitFromStats(
   stats: PreferenceStat[],
   marketSegmentId: number,
   riskThreshold = -0.3,
+  /** BE-AIT-12: thị trường gần nhau (prior thứ hai, trước prior toàn thị trường). */
+  affinities: { marketSegmentId: number; weight: number }[] = [],
 ) {
   const local = stats.filter((s) => s.marketSegmentId === marketSegmentId);
   const adjusted = (s: PreferenceStat) =>
@@ -147,7 +149,24 @@ export function fitFromStats(
     const prior = stats.filter(
       (s) => s.marketSegmentId === null && s.targetType === entity.type && s.targetId === entity.id,
     );
-    sum += entity.weight * (found.length ? avg(found.map(adjusted)) : avg(prior.map((s) => s.score)) * 0.5);
+    // Thiếu dữ liệu ở thị trường này: thị trường gần nhau (điểm × trọng số, trung bình), rồi prior toàn thị trường × 0,5.
+    const near = affinities.flatMap((a) => {
+      const rows = stats.filter(
+        (s) =>
+          s.marketSegmentId === a.marketSegmentId &&
+          s.targetType === entity.type &&
+          s.targetId === entity.id &&
+          s.confidence !== 'WEAK',
+      );
+      return rows.length ? [a.weight * avg(rows.map(adjusted))] : [];
+    });
+    sum +=
+      entity.weight *
+      (found.length
+        ? avg(found.map(adjusted))
+        : near.length
+          ? avg(near)
+          : avg(prior.map((s) => s.score)) * 0.5);
     weight += entity.weight;
   }
   const entityLevel = weight ? sum / weight : 0;

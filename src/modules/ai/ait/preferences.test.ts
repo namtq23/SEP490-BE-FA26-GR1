@@ -111,3 +111,42 @@ describe('preferences statistics', () => {
     expect(after.normalized).toBe(0.5);
   });
 });
+
+describe('BE-AIT-12 market affinity prior', () => {
+  const stat = (marketSegmentId: number | null, score: number, confidence = 'STRONG') =>
+    ({
+      marketSegmentId,
+      targetType: 'RESTAURANT',
+      targetId: 7,
+      aspect: 'FOOD_QUALITY',
+      groupCount: 3,
+      effectiveN: 3,
+      mean: score,
+      score,
+      confidence,
+      topFeedbackIds: [],
+    }) as unknown as Parameters<typeof fitFromStats>[2][number];
+  const restaurant = [{ type: 'RESTAURANT', id: 7, weight: 1 }];
+  it('uses near markets (score × weight) before the all-market prior × 0.5', () => {
+    const stats = [stat(2, 0.8), stat(null, -0.4)];
+    // TW (1) has no data; HK (2) is near with weight 0.7 → entity level 0.56, marketFit 0.6 × 0.56.
+    const near = fitFromStats(1, restaurant, stats, 1, -0.3, [{ marketSegmentId: 2, weight: 0.7 }]);
+    expect(near.entityLevel).toBeCloseTo(0.56, 6);
+    expect(near.marketFit).toBeCloseTo(0.336, 6);
+    // Without affinity the global prior applies: −0.4 × 0.5.
+    expect(fitFromStats(1, restaurant, stats, 1).entityLevel).toBeCloseTo(-0.2, 6);
+  });
+  it('averages several near markets, ignores WEAK ones and never overrides own data', () => {
+    const stats = [stat(2, 0.8), stat(3, -0.6), stat(4, 1, 'WEAK'), stat(1, -0.5)];
+    const affinities = [
+      { marketSegmentId: 2, weight: 0.5 },
+      { marketSegmentId: 3, weight: 1 },
+      { marketSegmentId: 4, weight: 1 },
+    ];
+    expect(fitFromStats(9, restaurant, stats, 5, -0.3, affinities).entityLevel).toBeCloseTo(
+      (0.5 * 0.8 + -0.6) / 2,
+      6,
+    );
+    expect(fitFromStats(9, restaurant, stats, 1, -0.3, affinities).entityLevel).toBeCloseTo(-0.5, 6);
+  });
+});

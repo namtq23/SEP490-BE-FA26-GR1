@@ -12,6 +12,7 @@ import { aitOpinionRoutes } from './ait/opinions.routes.js';
 import { aitTagRoutes } from './ait/service-tags.routes.js';
 import { aitDraftRoutes } from './ait/drafts.routes.js';
 import { aitMetricsRoutes } from './ait/metrics.routes.js';
+import { aitAffinityRoutes } from './ait/market-affinity.routes.js';
 import { ServiceUnavailableError } from '../../shared/errors/index.js';
 import type { RequestHandler } from 'express';
 
@@ -167,6 +168,7 @@ export const aiModule: AppModule = {
         ...aitTagRoutes(ctx),
         ...aitDraftRoutes(ctx),
         ...aitMetricsRoutes(ctx),
+        ...aitAffinityRoutes(ctx),
       ].map((route) => ({ ...route, middlewares: [...guard, aitGuard, ...(route.middlewares ?? [])] })),
     );
     return routes;
