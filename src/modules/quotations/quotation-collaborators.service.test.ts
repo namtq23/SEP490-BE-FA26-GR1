@@ -3,13 +3,13 @@ import { fakeDb, fakeTxRunner } from '../../../test/helpers/fakes.js';
 import type { AnyRoute } from '../../shared/http/route.js';
 import { guardQuotationVisibility } from './quotation-access.js';
 import type { QuotationCollaboratorsRepository } from './quotation-collaborators.repository.js';
-import { quotationCollaboratorsRepository } from './quotation-collaborators.repository.js';
+import { partnerOwnerRepository } from '../partners/partner-owner.repository.js';
 import { createQuotationCollaboratorsService } from './quotation-collaborators.service.js';
 import type { QuotationItemsRepository } from './quotation-items.repository.js';
 import { quotationsRepository, type QuotationsRepository } from './quotations.repository.js';
 
-vi.mock('./quotation-collaborators.repository.js', () => ({
-  quotationCollaboratorsRepository: { isCollaborator: vi.fn().mockResolvedValue(false) },
+vi.mock('../partners/partner-owner.repository.js', () => ({
+  partnerOwnerRepository: { ownerOfQuotation: vi.fn().mockResolvedValue(42) },
 }));
 vi.mock('./quotations.repository.js', () => ({ quotationsRepository: { findById: vi.fn() } }));
 
@@ -37,35 +37,31 @@ function setup() {
   return { service, collaborators, tx };
 }
 
-describe('quotation-collaborators.service', () => {
-  it('chỉ người tạo được cấp quyền', async () => {
+describe('quotation-collaborators.service (đã bỏ chia sẻ, specs/truong-bp-sale)', () => {
+  it('sale không phụ trách mã khách không đổi được danh sách', async () => {
     const { service, collaborators } = setup();
-    await expect(service.set(7, 10, [8])).rejects.toMatchObject({ statusCode: 403 });
+    await expect(service.set(7, 10, [])).rejects.toMatchObject({ statusCode: 403 });
     expect(collaborators.replace).not.toHaveBeenCalled();
   });
 
-  it('thay danh sách theo mã báo giá, bỏ trùng và bỏ chính người tạo', async () => {
+  it('cấp quyền cùng sửa cho sale khác → 422', async () => {
+    const { service, collaborators } = setup();
+    await expect(service.set(42, 10, [7])).rejects.toMatchObject({ statusCode: 422 });
+    expect(collaborators.replace).not.toHaveBeenCalled();
+  });
+
+  it('sale phụ trách thu hồi hết người cùng sửa cũ', async () => {
     const { service, collaborators, tx } = setup();
-    await service.set(42, 10, [7, 7, 42, 8]);
-    expect(collaborators.replace).toHaveBeenCalledWith(expect.anything(), 'BG-1', [7, 8], 42);
+    await service.set(42, 10, []);
+    expect(collaborators.replace).toHaveBeenCalledWith(expect.anything(), 'BG-1', [], 42);
     expect(tx.actors).toEqual([42]);
-  });
-
-  it('từ chối người không có quyền quản lý báo giá', async () => {
-    const { service, collaborators } = setup();
-    await expect(service.set(42, 10, [7, 99])).rejects.toMatchObject({ statusCode: 422 });
-    expect(collaborators.replace).not.toHaveBeenCalled();
-  });
-
-  it('danh sách ứng viên không gồm người gọi', async () => {
-    const { service } = setup();
-    expect((await service.candidates(42)).map((u) => u.userId)).toEqual([7, 8]);
   });
 });
 
 describe('guardQuotationVisibility', () => {
   const handler = vi.fn().mockResolvedValue('ok');
-  const route = (path: string) => ({ method: 'get', path, summary: '', response: { status: 200 }, handler }) as AnyRoute;
+  const route = (path: string) =>
+    ({ method: 'get', path, summary: '', response: { status: 200 }, handler }) as AnyRoute;
   const call = (r: AnyRoute, userId: number) =>
     r.handler({ params: { id: 10 }, user: { id: userId } } as never);
 
@@ -82,14 +78,14 @@ describe('guardQuotationVisibility', () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it('người tạo, người được cấp, và bản đã gửi thì xem được', async () => {
+  it('sale phụ trách mã khách xem được; người chỉ xem thấy bản đã gửi', async () => {
     const [detail] = guardQuotationVisibility(fakeDb, [route('/quotations/:id')]);
     vi.mocked(quotationsRepository.findById).mockResolvedValue(header as never);
     await expect(call(detail!, 42)).resolves.toBe('ok');
-    vi.mocked(quotationCollaboratorsRepository.isCollaborator).mockResolvedValueOnce(true);
-    await expect(call(detail!, 7)).resolves.toBe('ok');
+    vi.mocked(partnerOwnerRepository.ownerOfQuotation).mockResolvedValueOnce(42);
+    await expect(call(detail!, 7)).rejects.toMatchObject({ statusCode: 404 });
     vi.mocked(quotationsRepository.findById).mockResolvedValue({ ...header, status: 'SENT' } as never);
-    await expect(call(detail!, 7)).resolves.toBe('ok');
+    await expect(call(detail!, 7)).resolves.toBe('ok'); // user không có quyền lập báo giá (người chỉ xem)
   });
 
   it('không bọc route ngoài /quotations/:id', () => {

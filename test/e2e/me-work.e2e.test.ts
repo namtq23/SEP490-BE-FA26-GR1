@@ -55,7 +55,11 @@ describe('GET /me/work — real owner-scoped version queues', () => {
         const suffix = uniqueSuffix();
         const partner = await trx
           .insertInto('partnerAgent')
-          .values({ code: `MW-${suffix}`, name: 'My work agent' })
+          .values((eb) => ({
+            ownerUserId: eb.selectFrom('appUser').select('id').where('employeeCode', '=', 'SALE-01'),
+            code: `MW-${suffix}`,
+            name: 'My work agent',
+          }))
           .returning('id')
           .executeTakeFirstOrThrow();
         const segment = await trx

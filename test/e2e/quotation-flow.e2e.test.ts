@@ -172,7 +172,12 @@ describe('E2E: price repository → quotation lifecycle', () => {
     await withTransaction(ctx.database.db, s.saleId!, async (trx) => {
       const partner = await trx
         .insertInto('partnerAgent')
-        .values({ code: `PA-${sfx}`, name: 'Happy Travel TW', country: 'Taiwan' })
+        .values((eb) => ({
+          ownerUserId: eb.selectFrom('appUser').select('id').where('employeeCode', '=', 'SALE-02'),
+          code: `PA-${sfx}`,
+          name: 'Happy Travel TW',
+          country: 'Taiwan',
+        }))
         .returning('id')
         .executeTakeFirstOrThrow();
       const tour = await trx

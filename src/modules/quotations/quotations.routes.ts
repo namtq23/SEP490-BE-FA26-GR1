@@ -40,7 +40,7 @@ export const quotationsModule: AppModule = {
   tag: {
     name: 'Quotations',
     description:
-      'Báo giá tour: header, dòng, phương án, vòng đời (gửi/xác nhận/huỷ), phiên bản, dự toán. Duyệt tùy chọn: Sale không có quyền quotation.send_direct phải gửi duyệt, Tổng quản duyệt rồi Sale mới gửi khách.',
+      'Báo giá tour: header, dòng, phương án, vòng đời (gửi/xác nhận/huỷ), phiên bản, dự toán. Duyệt tùy chọn: Sale không có quyền quotation.send_direct phải gửi duyệt, Trưởng BP Thị trường duyệt rồi Sale mới gửi khách.',
   },
   basePath: API_PREFIX,
   routes: (ctx) => {

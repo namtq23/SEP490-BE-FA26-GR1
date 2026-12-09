@@ -124,8 +124,10 @@ export const tourQuotationRepository = {
     return db
       .selectFrom('quotation as q')
       .innerJoin('tour as t', 't.id', 'q.tourId')
+      // Báo giá của mã khách người xem đang phụ trách (specs/truong-bp-sale), không theo người tạo.
+      .innerJoin('partnerAgent as pa', 'pa.id', 'q.partnerAgentId')
       .select(['q.id', 'q.quotationNumber', 'q.versionNumber', 'q.status', 'q.startDate', 'q.createdAt'])
-      .where('q.createdBy', '=', actorId)
+      .where('pa.ownerUserId', '=', actorId)
       .where('q.deletedAt', 'is', null)
       .where('t.code', 'like', `QG-${templateId}-%`)
       .orderBy('q.id', 'desc')
