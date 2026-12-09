@@ -136,6 +136,52 @@ describe('createLocalFakeAiClient', () => {
     expect(parsed.destinations.map((d) => d.province)).toEqual(['Ninh Bình', 'Hà Nội']);
   });
 
+  it('uses FEEDBACK evidence: avoids criticised services, keeps praised ones, cites feedbackIds', async () => {
+    const rules: PlanRules = {
+      durationDays: 2,
+      noShopping: false,
+      dietary: [],
+      maxDriveHours: 5,
+      maxAttractions: 2,
+      guests: 10,
+      musts: [],
+      expectedAreas: [
+        { day: 1, areaId: 10, overnightAreaId: 10 },
+        { day: 2, areaId: 10, overnightAreaId: null },
+      ],
+    };
+    const candidates = [
+      cand({ ref: 'R1', kind: 'DINING', targetId: 7, name: 'Hải sản R7', prefScore: 0.9 }),
+      cand({ ref: 'R2', kind: 'DINING', targetId: 11, name: 'Chay' }),
+      cand({ ref: 'H1', kind: 'ACCOMMODATION', targetId: 3, name: 'KS' }),
+    ];
+    const FEEDBACK = [
+      {
+        target: { type: 'RESTAURANT', id: 7 },
+        aspect: 'FOOD_DIETARY',
+        score: -0.5,
+        groupCount: 3,
+        feedbackIds: [81, 82],
+      },
+      {
+        target: { type: 'HOTEL', id: 3 },
+        aspect: 'HOTEL_QUALITY',
+        score: 0.6,
+        groupCount: 2,
+        feedbackIds: [83],
+      },
+    ];
+    const plan = await ask(
+      'ItineraryPlan',
+      ItineraryModelSchema,
+      JSON.stringify({ rules, areas: [{ id: 10, name: 'Hà Nội', ref: 'K10' }], candidates, FEEDBACK }),
+    );
+    const day1 = plan.days[0]!;
+    expect(day1.items.find((i) => i.meals.includes('L'))).toMatchObject({ ref: 'R2', source: 'MARKET_RISK' });
+    expect(day1.items.find((i) => i.ref === 'H1')?.source).toBe('MARKET_STRENGTH');
+    expect(day1.why.map((w) => w.feedbackIds)).toEqual(expect.arrayContaining([[81, 82], [83]]));
+  });
+
   it('embeds deterministically', async () => {
     const a = await client.embed('m', ['Hà Nội', 'Hà Nội']);
     expect(a.vectors[0]).toEqual(a.vectors[1]);
