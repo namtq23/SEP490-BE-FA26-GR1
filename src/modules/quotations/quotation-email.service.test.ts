@@ -3,6 +3,10 @@ import { BusinessRuleError } from '../../shared/errors/index.js';
 import { createQuotationEmailService, type QuotationEmailServiceDeps } from './quotation-email.service.js';
 
 vi.mock('./quotation-send.js', () => ({ sendQuotationInTx: vi.fn() }));
+// Người gửi (3) đang phụ trách mã khách của báo giá.
+vi.mock('../partners/partner-owner.repository.js', () => ({
+  partnerOwnerRepository: { ownerOfQuotation: vi.fn().mockResolvedValue(3) },
+}));
 const { sendQuotationInTx } = await import('./quotation-send.js');
 const sale = { id: 3, canSendDirect: true };
 

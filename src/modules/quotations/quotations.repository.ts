@@ -19,7 +19,7 @@ const HEADER_COLUMNS = [
   'pa.name as partnerName',
   'q.marketSegmentId',
   'q.createdBy',
-  // Họ tên kiểu Việt: họ · đệm · tên — Tổng quản thấy ai tạo báo giá mình đang duyệt.
+  // Họ tên kiểu Việt: họ · đệm · tên — Trưởng BP Thị trường thấy ai tạo báo giá mình đang duyệt.
   sql<string>`concat_ws(' ', creator.last_name, creator.middle_name, creator.first_name)`.as('createdByName'),
   'q.startDate',
   'q.endDate',
@@ -86,9 +86,9 @@ export type QuotationInsert = Insertable<DB['quotation']>;
 
 export const quotationsRepository = {
   /**
-   * viewerId: bản DRAFT/READY chỉ người tạo và người được cấp quyền thấy (issue #110).
-   * reviewer (Tổng quản): mọi bản đã gửi + nháp đã gửi duyệt (approval_status ≠ NONE); nháp chưa gửi duyệt của
-   * người khác thì không. ownOnly (seller): ngoài bản đã chốt, chỉ người tạo / người được cấp thấy.
+   * viewerId + ownOnly (sale): chỉ báo giá của mã khách viewer đang phụ trách (specs/truong-bp-sale).
+   * reviewer (Trưởng BP Thị trường): mọi bản đã gửi + nháp đã gửi duyệt (approval_status ≠ NONE).
+   * managedById (access=mine): báo giá của mã khách người đó phụ trách.
    */
   async list(
     db: Executor,
@@ -101,24 +101,22 @@ export const quotationsRepository = {
     },
   ) {
     let base = headerQuery(db).where('q.deletedAt', 'is', null);
-    const collaboratorOf = (userId: number) =>
-      sql<boolean>`exists (select 1 from bbk_travel.quotation_collaborator c
-        where c.quotation_number = q.quotation_number and c.user_id = ${userId})`;
     const viewerId = q.viewerId;
-    // Lọc theo quyền xem (quotation-access.ts). Tổng quản (reviewer): như người chỉ xem + nháp đã gửi duyệt.
+    // Lọc theo quyền xem (quotation-access.ts): sale chỉ thấy báo giá của mã khách mình đang phụ trách;
+    // Trưởng BP Thị trường (reviewer): bản đã gửi + nháp đã gửi duyệt; người chỉ xem: bản đã gửi.
     if (viewerId !== undefined)
-      base = base.where((eb) =>
-        eb.or([
-          eb('q.status', '=', 'CONFIRMED'),
-          ...(q.ownOnly && !q.reviewer ? [] : [eb('q.status', 'not in', ['DRAFT', 'READY'])]),
-          ...(q.reviewer ? [eb('q.approvalStatus', '<>', 'NONE')] : []),
-          eb('q.createdBy', '=', viewerId),
-          collaboratorOf(viewerId),
-        ]),
-      );
+      base =
+        q.ownOnly && !q.reviewer
+          ? base.where('pa.ownerUserId', '=', viewerId)
+          : base.where((eb) =>
+              eb.or([
+                eb('q.status', 'not in', ['DRAFT', 'READY']),
+                ...(q.reviewer ? [eb('q.approvalStatus', '<>', 'NONE')] : []),
+                eb('pa.ownerUserId', '=', viewerId),
+              ]),
+            );
     const managedById = q.managedById;
-    if (managedById !== undefined)
-      base = base.where((eb) => eb.or([eb('q.createdBy', '=', managedById), collaboratorOf(managedById)]));
+    if (managedById !== undefined) base = base.where('pa.ownerUserId', '=', managedById);
     if (q.status) base = base.where('q.status', '=', q.status);
     if (q.approvalStatus) base = base.where('q.approvalStatus', '=', q.approvalStatus);
     if (q.partnerAgentId) base = base.where('q.partnerAgentId', '=', q.partnerAgentId);

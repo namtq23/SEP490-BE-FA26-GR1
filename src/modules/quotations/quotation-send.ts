@@ -10,7 +10,7 @@ import { singleSupplementState } from './quotation-single-supplement.js';
 
 export interface Sender {
   id: number;
-  /** Có quyền `quotation.send_direct`: gửi khách không cần Tổng quản duyệt. */
+  /** Có quyền `quotation.send_direct`: gửi khách không cần Trưởng BP Thị trường duyệt. */
   canSendDirect: boolean;
 }
 
@@ -19,7 +19,8 @@ export const senderOf = (user: AuthUser): Sender => ({
   canSendDirect: user.permissions.has(Permission.QuotationSendDirect),
 });
 
-export const APPROVAL_REQUIRED_MESSAGE = 'Báo giá cần Tổng quản duyệt trước khi gửi khách. Hãy gửi duyệt.';
+export const APPROVAL_REQUIRED_MESSAGE =
+  'Báo giá cần Trưởng BP Thị trường duyệt trước khi gửi khách. Hãy gửi duyệt.';
 
 /**
  * Chặn gửi khi người gửi không có quyền gửi thẳng và báo giá chưa được duyệt. Người có quyền gửi thẳng

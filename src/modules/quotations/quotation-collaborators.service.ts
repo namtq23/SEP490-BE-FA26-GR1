@@ -1,7 +1,7 @@
 import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
 import { BusinessRuleError } from '../../shared/errors/index.js';
-import { assertQuotationOwner } from './quotation-access.js';
+import { assertQuotationManager } from './quotation-access.js';
 import type { QuotationCollaboratorsRepository } from './quotation-collaborators.repository.js';
 import { requireQuotation, type QuotationRepos } from './quotation-detail.js';
 
@@ -11,7 +11,11 @@ export interface QuotationCollaboratorsServiceDeps extends QuotationRepos {
   collaborators: QuotationCollaboratorsRepository;
 }
 
-/** Người tạo cấp quyền cùng sửa báo giá cho seller khác (theo mã báo giá, không gồm đoàn). */
+/**
+ * Người cùng sửa báo giá (issue #110). ĐÃ BỎ chia sẻ giữa các sale (specs/truong-bp-sale, 29/11/2026): sale không
+ * thấy báo giá của nhau; muốn người khác làm thì Trưởng BP Thị trường chuyển mã khách. Chỉ còn đọc danh sách cũ và
+ * thu hồi hết (gửi danh sách rỗng); cấp mới → 422.
+ */
 export function createQuotationCollaboratorsService(deps: QuotationCollaboratorsServiceDeps) {
   const { db, runInTx, collaborators } = deps;
   const repos: QuotationRepos = { quotations: deps.quotations, items: deps.items };
@@ -30,14 +34,12 @@ export function createQuotationCollaboratorsService(deps: QuotationCollaborators
     set: (actorId: number, id: number, userIds: number[]) =>
       runInTx(actorId, async (trx) => {
         const q = await requireQuotation(trx, repos, id);
-        assertQuotationOwner(q, actorId, 'Chỉ người tạo được cấp hoặc thu hồi quyền cùng sửa báo giá này.');
-        const wanted = [...new Set(userIds)].filter((u) => u !== q.createdBy);
-        const allowed = new Set((await collaborators.candidates(trx)).map((u) => u.userId));
-        const invalid = wanted.filter((u) => !allowed.has(u));
-        if (invalid.length)
-          throw new BusinessRuleError('Chỉ cấp quyền cho tài khoản đang hoạt động có quyền quản lý báo giá.', {
-            invalidUserIds: invalid,
-          });
+        await assertQuotationManager(trx, q, actorId);
+        if (userIds.length)
+          throw new BusinessRuleError(
+            'Đã bỏ chia sẻ báo giá giữa các sale. Muốn sale khác làm thì nhờ Trưởng BP Thị trường chuyển mã khách.',
+          );
+        const wanted: number[] = [];
         await collaborators.replace(trx, q.quotationNumber, wanted, actorId);
         return collaborators.list(trx, q.quotationNumber);
       }),

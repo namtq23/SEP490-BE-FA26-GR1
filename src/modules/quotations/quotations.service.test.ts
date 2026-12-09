@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeDb, fakeTxRunner } from '../../../test/helpers/fakes.js';
-import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
+import { BusinessRuleError, ForbiddenError, NotFoundError } from '../../shared/errors/index.js';
 import type { QuotationItemsRepository } from './quotation-items.repository.js';
 import type { QuotationVersioningRepository } from './quotation-versioning.repository.js';
 import type { QuotationsRepository } from './quotations.repository.js';
@@ -9,7 +9,7 @@ import type * as HistoryModule from './quotation-history.repository.js';
 import { quotationHistoryRepository } from './quotation-history.repository.js';
 import { singleSupplementState } from './quotation-single-supplement.js';
 import { quotationApprovalRepository as approvalRepo } from './quotation-approval.repository.js';
-import { quotationCollaboratorsRepository } from './quotation-collaborators.repository.js';
+import { partnerOwnerRepository } from '../partners/partner-owner.repository.js';
 import { tripDocJobs } from '../ai/trips/trip-doc-jobs.js';
 vi.mock('../ai/trips/trip-doc-jobs.js', () => ({
   tripDocJobs: { tour: vi.fn(async () => {}), quotation: vi.fn(async () => {}) },
@@ -32,8 +32,8 @@ vi.mock('./quotation-pricing-context.repository.js', () => ({
     copyAdjustments: vi.fn(),
   },
 }));
-vi.mock('./quotation-collaborators.repository.js', () => ({
-  quotationCollaboratorsRepository: { isCollaborator: vi.fn().mockResolvedValue(false) },
+vi.mock('../partners/partner-owner.repository.js', () => ({
+  partnerOwnerRepository: { ownerOfQuotation: vi.fn() },
 }));
 vi.mock('./quotation-repricing.js', () => ({ repriceQuotation: vi.fn() }));
 vi.mock('./quotation-approval.repository.js', () => ({
@@ -82,7 +82,14 @@ const header = {
   currencyCode: 'USD',
 };
 
+/** Mặc định người tạo phụ trách mã khách; test riêng thay bằng hàm từ chối. */
+let assertCanQuoteFor = vi.fn();
+
+/** Mặc định sale phụ trách mã khách = người tạo trong header (test riêng đổi lại). */
 function setup(h: object = header) {
+  vi.mocked(partnerOwnerRepository.ownerOfQuotation).mockResolvedValue(
+    (h as { createdBy?: number }).createdBy ?? null,
+  );
   const quotations = {
     findById: vi.fn().mockResolvedValue(h),
     findRaw: vi.fn().mockResolvedValue({ ...h, tourId: 1, validUntil: '2026-11-30' }),
@@ -115,6 +122,7 @@ function setup(h: object = header) {
     versioning,
     now: () => new Date('2026-10-12T00:00:00Z'),
     rateFor: async () => 25400,
+    assertCanQuoteFor,
   });
   return { service, quotations, items, versioning, tx };
 }
@@ -185,6 +193,21 @@ describe('quotations.service', () => {
     expect(tx.actors).toEqual([42]);
   });
 
+  it('rejects creating or duplicating for a partner owned by another sale', async () => {
+    assertCanQuoteFor = vi.fn().mockRejectedValue(new ForbiddenError('Mã khách này do sale khác phụ trách.'));
+    try {
+      const { service, quotations } = setup({ ...header, createdBy: 42 });
+      await expect(
+        service.create(42, { partnerAgentId: 9 } as Parameters<typeof service.create>[1]),
+      ).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(service.duplicate(42, 10)).rejects.toBeInstanceOf(ForbiddenError);
+      expect(quotations.insert).not.toHaveBeenCalled();
+      expect(assertCanQuoteFor).toHaveBeenCalledWith(expect.anything(), 9, 42);
+    } finally {
+      assertCanQuoteFor = vi.fn();
+    }
+  });
+
   it('locks the configured VND/USD rate of the creation day, ignoring the client value', async () => {
     const rateFor = vi.fn().mockResolvedValue(25400);
     const quotations = { insert: vi.fn().mockResolvedValue(11), findById: vi.fn().mockResolvedValue(header) };
@@ -197,6 +220,7 @@ describe('quotations.service', () => {
       versioning: {} as never,
       now: () => new Date('2026-10-12T20:00:00Z'),
       rateFor,
+      assertCanQuoteFor: vi.fn(),
     });
     await service
       .create(42, {
@@ -298,12 +322,6 @@ describe('quotations.service', () => {
     expect(tx.actors).toEqual([42]);
   });
 
-  it('only the creator duplicates a quotation', async () => {
-    const { service, quotations } = setup();
-    await expect(service.duplicate(7, 10)).rejects.toMatchObject({ statusCode: 403 });
-    expect(quotations.insert).not.toHaveBeenCalled();
-  });
-
   const supplement = (over: { auto: number; manual: number | null }) =>
     vi.mocked(singleSupplementState).mockResolvedValue({
       ...over,
@@ -344,7 +362,9 @@ describe('quotations.service', () => {
   it('chặn gửi khi Sale không có quyền gửi thẳng và báo giá chưa duyệt', async () => {
     supplement({ auto: 0, manual: null });
     const { service, quotations } = setup();
-    await expect(service.send({ id: 42, canSendDirect: false }, 10)).rejects.toThrow(/Tổng quản duyệt/);
+    await expect(service.send({ id: 42, canSendDirect: false }, 10)).rejects.toThrow(
+      /Trưởng BP Thị trường duyệt/,
+    );
     expect(quotations.send).not.toHaveBeenCalled();
   });
 
@@ -393,55 +413,49 @@ describe('quotations.service', () => {
     expect(quotationHistoryRepository.select).toHaveBeenCalledWith(expect.anything(), 'BG-1', 1, 42);
   });
 
-  describe('phân quyền giữa các seller (issue #110)', () => {
-    const asCollaborator = () =>
-      vi.mocked(quotationCollaboratorsRepository.isCollaborator).mockResolvedValueOnce(true);
+  describe('phân quyền theo sale phụ trách mã khách (specs/truong-bp-sale)', () => {
+    const ownedBy = (userId: number | null) =>
+      vi.mocked(partnerOwnerRepository.ownerOfQuotation).mockResolvedValue(userId);
 
-    it('seller khác không sửa/gửi/huỷ/lập dự toán được báo giá tạo trực tiếp', async () => {
+    it('sale không phụ trách mã khách không sửa/gửi/huỷ/lập dự toán/xoá được, kể cả người tạo', async () => {
       const { service, quotations } = setup();
-      await expect(service.update(7, 10, { payingGuestCount: 25 })).rejects.toMatchObject({
+      ownedBy(7); // mã khách đã chuyển cho sale 7: người tạo 42 mất quyền
+      await expect(service.update(42, 10, { payingGuestCount: 25 })).rejects.toMatchObject({
         statusCode: 403,
       });
-      await expect(service.send({ id: 7, canSendDirect: true }, 10)).rejects.toMatchObject({
+      await expect(service.send({ id: 42, canSendDirect: true }, 10)).rejects.toMatchObject({
         statusCode: 403,
       });
-      await expect(service.cancel(7, 10, 'x')).rejects.toMatchObject({ statusCode: 403 });
+      await expect(service.cancel(42, 10, 'x')).rejects.toMatchObject({ statusCode: 403 });
+      await expect(service.remove(42, 10)).rejects.toMatchObject({ statusCode: 403 });
       const confirmed = setup({ ...header, status: 'CONFIRMED' });
-      await expect(confirmed.service.generateCostEstimate(7, 10, { versionNumber: 1 })).rejects.toMatchObject(
-        { statusCode: 403 },
-      );
+      ownedBy(7);
+      await expect(
+        confirmed.service.generateCostEstimate(42, 10, { versionNumber: 1 }),
+      ).rejects.toMatchObject({
+        statusCode: 403,
+      });
       expect(quotations.update).not.toHaveBeenCalled();
       expect(quotations.send).not.toHaveBeenCalled();
     });
 
-    it('người được cấp sửa được báo giá của người tạo', async () => {
+    it('sale mới phụ trách sửa và xoá được báo giá do sale trước tạo', async () => {
       const { service, quotations } = setup();
-      asCollaborator();
+      ownedBy(7);
       await service.update(7, 10, { payingGuestCount: 25 });
       expect(quotations.update).toHaveBeenCalledWith(expect.anything(), 10, { payingGuestCount: 25 });
-      expect(quotationCollaboratorsRepository.isCollaborator).toHaveBeenCalledWith(
-        expect.anything(),
-        'BG-1',
-        7,
-      );
+      await service.remove(7, 10);
+      expect(partnerOwnerRepository.ownerOfQuotation).toHaveBeenCalledWith(expect.anything(), 10);
     });
 
-    it('người được cấp lập phiên bản mới nhưng người tạo của mã báo giá giữ nguyên', async () => {
+    it('sale mới lập phiên bản mới, người tạo của mã báo giá giữ nguyên', async () => {
       const { service, quotations } = setup({ ...header, status: 'SENT', sentAt: new Date() });
-      asCollaborator();
+      ownedBy(7);
       await service.createVersion(7, 10, {});
       expect(quotations.insert).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ createdBy: 42 }),
       );
-    });
-
-    it('người được cấp không xoá được nháp (chỉ người tạo)', async () => {
-      const { service, quotations } = setup();
-      vi.mocked(quotationCollaboratorsRepository.isCollaborator).mockResolvedValue(true);
-      await expect(service.remove(7, 10)).rejects.toMatchObject({ statusCode: 403 });
-      vi.mocked(quotationCollaboratorsRepository.isCollaborator).mockResolvedValue(false);
-      expect(quotations.update).not.toHaveBeenCalled();
     });
 
     it('danh sách lọc theo người xem', async () => {
@@ -453,7 +467,7 @@ describe('quotations.service', () => {
       );
     });
 
-    it('seller (ownOnly) chỉ lấy báo giá mình tạo hoặc được cấp, mọi trạng thái', async () => {
+    it('sale (ownOnly) chỉ lấy báo giá của mã khách mình phụ trách', async () => {
       const { service, quotations } = setup();
       await service.list(7, { page: 1, pageSize: 20 }, false, true);
       expect(quotations.list).toHaveBeenCalledWith(
@@ -462,7 +476,7 @@ describe('quotations.service', () => {
       );
     });
 
-    it('access=mine lấy báo giá tôi tạo hoặc được cấp', async () => {
+    it('access=mine lấy báo giá của mã khách tôi phụ trách', async () => {
       const { service, quotations } = setup();
       await service.list(7, { page: 1, pageSize: 20, access: 'mine' });
       expect(quotations.list).toHaveBeenCalledWith(

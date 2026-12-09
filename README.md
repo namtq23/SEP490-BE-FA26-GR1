@@ -61,6 +61,13 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/demo/07_seed_quote_features.sql   
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/demo/07_seed_quote_features_down.sql # gỡ
 ```
 
+`db/demo/08_seed_phu_quoc.sql` (mã NCC `DEMO-PQ-*`, tên theo brochure của đại lý, **giá giả định**) cũng chạy riêng — dữ liệu cho kịch bản demo báo giá tour Phú Quốc 5N4D (An Giang): Wyndham Grand + Sonaga (5★ quốc tế, có giá), Best Western Premier Sonasea (có hợp đồng, **cố ý chưa có giá** để nhập bảng giá khi demo), vé Sun World Hòn Thơm, 3 nhà hàng, xe 29/45 chỗ cho 3 tuyến. Giá mùa Đông 2026–2027 (`DONG2627`), áp mọi thị trường.
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/demo/08_seed_phu_quoc.sql      # nạp (chạy lại an toàn)
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/demo/08_seed_phu_quoc_down.sql # gỡ
+```
+
 ### Migration (tự chạy khi `docker compose up`)
 
 Service `migrate` chạy trước `api`: áp các file mới trong `db/migrations/` (node-pg-migrate, bảng `public.pgmigrations`), rồi nạp tài khoản dev `db/seed/*.sql`. `api` chỉ khởi động khi bước này thành công. Có migration mới → chỉ cần `docker compose up -d --build`, dữ liệu cũ giữ nguyên.
