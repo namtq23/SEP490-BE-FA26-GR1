@@ -34,7 +34,7 @@ export interface RouteDefinition<P = undefined, Q = undefined, B = undefined> {
   /** Người dùng cần có ít nhất một quyền trong danh sách. */
   permissions?: PermissionCode[];
   request?: { params?: P; query?: Q; body?: B };
-  response: { status: 200 | 201 | 204; description?: string; schema?: z.ZodType };
+  response: { status: 200 | 201 | 202 | 204; description?: string; schema?: z.ZodType };
   /** Middleware chạy trước validate (vd rate-limit). */
   middlewares?: RequestHandler[];
   handler: (input: HandlerInput<P, Q, B>) => Promise<unknown>;

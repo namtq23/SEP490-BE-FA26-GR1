@@ -2,6 +2,7 @@ import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
 import { BusinessRuleError, ForbiddenError, NotFoundError } from '../../shared/errors/index.js';
 import { supplierDocJobs } from '../ai/sources/supplier-doc-jobs.js';
+import { opinionsRepository } from '../ai/ait/opinions.repository.js';
 import { FEEDBACK_FIELDS, questionTitle } from './feedback-criteria.js';
 import { feedbackSettingsRepository } from './feedback-settings.repository.js';
 import { toCriterionDef } from './feedback-settings.service.js';
@@ -19,6 +20,7 @@ import { groupStatusRepository } from '../group-operations/group-status.reposito
 export interface FeedbackServiceDeps {
   db: Executor;
   runInTx: TxRunner;
+  aitEnabled?: boolean;
 }
 
 type PreviewStatus = FeedbackPreviewDto['rows'][number]['status'];
@@ -64,7 +66,7 @@ async function analyze(db: Executor, groupId: number, quotationNumber: string, b
   return { rows, missingCriteria: mapped.missingCriteria };
 }
 
-export function createFeedbackService({ db, runInTx }: FeedbackServiceDeps) {
+export function createFeedbackService({ db, runInTx, aitEnabled = false }: FeedbackServiceDeps) {
   return {
     /**
      * Bộ câu hỏi chuẩn (UC-D04) theo đúng thứ tự trên form (docs/feedback-form-guide.md):
@@ -161,6 +163,7 @@ export function createFeedbackService({ db, runInTx }: FeedbackServiceDeps) {
           );
         }
         await supplierDocJobs.feedback(trx, insertedIds);
+        if (aitEnabled && imported > 0) await opinionsRepository.queue(trx, 'FEEDBACK_OPINION', quotationId);
         return { imported, skipped: rows.length - imported };
       }),
 

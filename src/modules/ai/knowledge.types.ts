@@ -10,6 +10,7 @@ export const KNOWLEDGE_SOURCE_TYPES = [
   'SURVEY_NOTE',
   'FEEDBACK_COMMENT',
   'VISA_NOTE',
+  'TOUR_DAY',
 ] as const;
 
 export type KnowledgeSourceType = (typeof KNOWLEDGE_SOURCE_TYPES)[number];

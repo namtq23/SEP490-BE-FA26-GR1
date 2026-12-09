@@ -7,6 +7,14 @@ import { createAiController } from './ai.controller.js';
 import * as S from './ai.schemas.js';
 import { AskBodySchema, AskResultSchema } from './ask/ask.schemas.js';
 import * as C from './conversations/conversation.schemas.js';
+import { aitInsightsRoutes } from './ait/insights.routes.js';
+import { aitOpinionRoutes } from './ait/opinions.routes.js';
+import { aitTagRoutes } from './ait/service-tags.routes.js';
+import { aitDraftRoutes } from './ait/drafts.routes.js';
+import { aitMetricsRoutes } from './ait/metrics.routes.js';
+import { aitAffinityRoutes } from './ait/market-affinity.routes.js';
+import { ServiceUnavailableError } from '../../shared/errors/index.js';
+import type { RequestHandler } from 'express';
 
 /**
  * UC-AI-01 / UC-AI-02 — trợ lý AI cho saler (spec BE-AIR, BE-AQA).
@@ -55,7 +63,7 @@ export const aiModule: AppModule = {
         path: '/ai/documents/to-markdown',
         summary: 'Đọc file đối tác (PDF, Word .doc/.docx) thành Markdown — bước 1 của tải file, không ghi DB',
         description:
-          'File ≤ 10 MB gửi base64, nhận loại theo nội dung. PDF (≤ 40 trang): trang có chữ dựng lại từ vị trí chữ, trang ảnh ' +
+          'File ≤ 30 MB gửi base64, nhận loại theo nội dung. PDF (≤ 40 trang): trang có chữ dựng lại từ vị trí chữ, trang ảnh ' +
           'nhờ model đọc ảnh (OPENAI_VISION_MODEL) chép lại, tối đa AI_PDF_OCR_MAX_PAGES trang. Word: lấy chữ và bảng trực ' +
           'tiếp, không gọi AI. Kết quả nhớ theo mã băm file. Saler xem/sửa rồi gửi /ai/tour-requests/parse.',
         permissions: [Permission.QuotationManage],
@@ -149,6 +157,20 @@ export const aiModule: AppModule = {
         handler: c.openSource,
       }),
     ];
+    const aitGuard: RequestHandler = (_req, _res, next) =>
+      ctx.env.AIT_ENABLED
+        ? next()
+        : next(new ServiceUnavailableError('Chức năng AI lập lịch trình chưa bật'));
+    routes.push(
+      ...[
+        ...aitInsightsRoutes(ctx),
+        ...aitOpinionRoutes(ctx),
+        ...aitTagRoutes(ctx),
+        ...aitDraftRoutes(ctx),
+        ...aitMetricsRoutes(ctx),
+        ...aitAffinityRoutes(ctx),
+      ].map((route) => ({ ...route, middlewares: [...guard, aitGuard, ...(route.middlewares ?? [])] })),
+    );
     return routes;
   },
 };

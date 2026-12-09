@@ -36,15 +36,15 @@ describe('tải tài liệu NCC', () => {
     expect(assertAllowedDocumentUrl('https://res.cloudinary.com/a.pdf').hostname).toBe('res.cloudinary.com');
   });
 
-  it('HTTP lỗi hoặc file quá 10 MB → lỗi (việc nhúng thử lại / FAILED)', async () => {
+  it('HTTP lỗi hoặc file quá 30 MB → lỗi (việc nhúng thử lại / FAILED)', async () => {
     await expect(
       loadDocument(URL_OK, { fetchImpl: respond(Buffer.from(''), { status: 404 }) }),
     ).rejects.toThrow(/HTTP 404/);
     await expect(
       loadDocument(URL_OK, {
-        fetchImpl: respond(Buffer.from('%PDF-'), { headers: { 'content-length': String(11 * 1024 * 1024) } }),
+        fetchImpl: respond(Buffer.from('%PDF-'), { headers: { 'content-length': String(31 * 1024 * 1024) } }),
       }),
-    ).rejects.toThrow(/10 MB/);
+    ).rejects.toThrow(/30 MB/);
   });
 });
 

@@ -54,6 +54,7 @@ export const aiIndexJobRepository = {
           .selectFrom('aiIndexJob')
           .select('id')
           .where('status', '=', 'PENDING')
+          .where('sourceType', 'not in', ['FEEDBACK_OPINION', 'SERVICE_TAG'])
           .orderBy('id')
           .limit(limit)
           .forUpdate()

@@ -8,10 +8,16 @@ const base = {
 } as const;
 
 describe('loadEnv — AI', () => {
+  it('treats blank AIT model overrides as fallback to the chat model', () => {
+    const env = loadEnv({ ...base, AI_PLAN_MODEL: '', AI_OPINION_MODEL: '  ' });
+    expect(env.AI_PLAN_MODEL).toBeUndefined();
+    expect(env.AI_OPINION_MODEL).toBeUndefined();
+  });
   it('keeps AI off by default with spec defaults', () => {
     const env = loadEnv({ ...base });
     expect(env).toMatchObject({
       AI_ENABLED: false,
+      AIT_ENABLED: false,
       OPENAI_EMBEDDING_MODEL: 'text-embedding-3-small',
       AI_MAX_INPUT_CHARS: 12000,
       AI_DAILY_TOKEN_BUDGET: 2_000_000,

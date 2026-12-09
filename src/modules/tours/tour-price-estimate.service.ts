@@ -13,6 +13,9 @@ import { suggestServiceQuantity } from './tour-quotation-suggestion.js';
 import type { QuoteFromTour } from './tour-quotation.schemas.js';
 import { isVisa } from './visa-policy.js';
 
+/** Ước giá không tạo báo giá thật nên không kiểm tra sale phụ trách (assertCanQuoteFor). */
+const skipOwnerCheck = async () => {};
+
 /**
  * Số khách trả tiền khi ước tính = số người lớn. Chính sách trẻ em: dưới 3 tuổi miễn phí, 3–6 tuổi ngủ chung
  * giường 50% giá đoàn, 6–12 tuổi ngủ chung giường 65%, trẻ chiếm giường tính như người lớn → báo giá chỉ
@@ -155,7 +158,8 @@ export function createTourPriceEstimateService(deps: { db: Kysely<DB>; repo?: To
       const markup = Number(segment.markupMin ?? 0);
       const body = await quoteInput(input, markup, rate);
       try {
-        const detail = await createTourQuotationService(deps.db, dryRunTx(deps.db)).create(
+        // Chỉ ước giá (báo giá tạm, rollback): không áp quy tắc sale phụ trách mã khách — quy tắc đó chặn báo giá thật.
+        const detail = await createTourQuotationService(deps.db, dryRunTx(deps.db), skipOwnerCheck).create(
           actorId,
           input.tourId,
           body,

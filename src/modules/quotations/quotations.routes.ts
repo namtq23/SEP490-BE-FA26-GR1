@@ -49,7 +49,11 @@ export const quotationsModule: AppModule = {
     const pricing = createQuotationPricingService(base);
     const sendCheck = createSendCheckService({ ...base, pricing });
     const c = createQuotationsController(
-      createQuotationsService({ ...base, versioning: quotationVersioningRepository }),
+      createQuotationsService({
+        ...base,
+        versioning: quotationVersioningRepository,
+        aitEnabled: ctx.env.AIT_ENABLED,
+      }),
       createQuotationItemsService({ ...base, prices: pricesRepository }),
     );
     const collaborators = createQuotationCollaboratorsService({

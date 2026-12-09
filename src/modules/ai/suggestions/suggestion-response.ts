@@ -51,6 +51,7 @@ export function toResponse(
         reason: r.reason,
         differences: r.differences ?? [],
         confirmedCount: meta.confirmedCount,
+        ...(r.marketFit ? { ...r.marketFit, marketNote: r.marketNote ?? null } : {}),
       };
     }),
     excluded: { tooFewMatches: rows.length === 0, note: rows.length ? null : NO_MATCH_NOTE },

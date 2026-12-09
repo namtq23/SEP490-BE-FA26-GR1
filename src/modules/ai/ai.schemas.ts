@@ -68,7 +68,7 @@ export const ParseResultSchema = z
 export const DocumentMarkdownBodySchema = z
   .strictObject({
     fileName: z.string().trim().min(1).max(255),
-    /** Nội dung file base64 (PDF, .doc, .docx; có thể kèm tiền tố data URL), tối đa 10 MB — kiểm ở service để trả 422. */
+    /** Nội dung file base64 (PDF, .doc, .docx; có thể kèm tiền tố data URL), tối đa 30 MB — kiểm ở service để trả 422. */
     contentBase64: z.string().min(1).max(15_000_000),
   })
   .openapi('AiDocumentMarkdownInput');
@@ -112,6 +112,7 @@ const parts = z.object({
   stars: z.number(),
   market: z.number(),
   semantic: z.number(),
+  feedback: z.number().optional(),
 });
 export const SuggestionsResultSchema = z
   .object({
@@ -140,6 +141,23 @@ export const SuggestionsResultSchema = z
         reason: z.string().nullable(),
         differences: z.array(z.string()),
         confirmedCount: z.number().int(),
+        marketFit: z
+          .object({
+            value: z.number(),
+            normalized: z.number(),
+            confidence: z.string(),
+            groupCount: z.number(),
+            marketSegment: z.object({ id: z.number(), name: z.string() }).nullable().optional(),
+          })
+          .optional(),
+        risks: z.array(z.unknown()).optional(),
+        strengths: z.array(z.unknown()).optional(),
+        crossMarket: z.array(z.unknown()).optional(),
+        fixes: z.array(z.unknown()).optional(),
+        scoreIfFixed: z.number().nullable().optional(),
+        recommendFixed: z.boolean().optional(),
+        marketNote: z.string().nullable().optional(),
+        citations: z.array(z.number().int()).optional(),
       }),
     ),
     excluded: z.object({ tooFewMatches: z.boolean(), note: z.string().nullable() }),

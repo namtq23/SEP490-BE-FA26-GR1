@@ -36,13 +36,13 @@ describe('đọc file Word', () => {
     );
   });
 
-  it('nhận loại theo nội dung, không theo đuôi; file lạ/rỗng/quá 10 MB → 422', () => {
+  it('nhận loại theo nội dung, không theo đuôi; file lạ/rỗng/quá 30 MB → 422', () => {
     expect(decodeDocument(b64(DOC)).kind).toBe('DOC');
     expect(decodeDocument(b64(DOCX)).kind).toBe('DOCX');
     expect(decodeDocument(`data:application/pdf;base64,${b64(makePdf([{ text: ['x'] }]))}`).kind).toBe('PDF');
     expect(() => decodeDocument(b64(Buffer.from('hello world')))).toThrow(/Chỉ nhận file PDF hoặc Word/);
     expect(() => decodeDocument('')).toThrow(/rỗng/);
-    expect(() => decodeDocument(b64(Buffer.alloc(11 * 1024 * 1024)))).toThrow(/10 MB/);
+    expect(() => decodeDocument(b64(Buffer.alloc(31 * 1024 * 1024)))).toThrow(/30 MB/);
   });
 
   it('file Word hỏng → 422 câu tiếng Việt', () => {

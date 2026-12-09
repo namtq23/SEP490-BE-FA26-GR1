@@ -51,6 +51,17 @@ const envSchema = z.object({
   NOMINATIM_EMAIL: z.string().optional(),
   // Trợ lý AI (spec BE-AIR §5.1): tắt → mọi /ai/* trả 503.
   AI_ENABLED: booleanFlag,
+  AIT_ENABLED: booleanFlag,
+  AI_PLAN_MODEL: z
+    .string()
+    .trim()
+    .transform((v) => v || undefined)
+    .optional(),
+  AI_OPINION_MODEL: z
+    .string()
+    .trim()
+    .transform((v) => v || undefined)
+    .optional(),
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_CHAT_MODEL: z.string().optional(),
   OPENAI_EMBEDDING_MODEL: z.string().default('text-embedding-3-small'),

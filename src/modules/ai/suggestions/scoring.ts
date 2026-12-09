@@ -1,7 +1,15 @@
 /** Trọng số điểm có thể giải thích (spec BE-AIR §6.3) — BE tính, model không đổi được. */
 export const WEIGHTS = { area: 0.35, days: 0.15, stars: 0.1, market: 0.15, semantic: 0.25 } as const;
+export const AIT_WEIGHTS = {
+  area: 0.3,
+  days: 0.15,
+  stars: 0.1,
+  market: 0.1,
+  semantic: 0.2,
+  feedback: 0.15,
+} as const;
 
-export type ScoreParts = Record<keyof typeof WEIGHTS, number>;
+export type ScoreParts = Record<keyof typeof WEIGHTS, number> & { feedback?: number };
 
 export interface RequestProfile {
   areaIds: number[];
@@ -65,7 +73,7 @@ export function marketScore(
   return clamp01(Math.min(1, m.count / MARKET_FULL_COUNT) * 0.5 ** (ageDays / MARKET_HALF_LIFE_DAYS));
 }
 
-export function scoreCandidate(req: RequestProfile, c: CandidateProfile, today?: Date) {
+export function scoreCandidate(req: RequestProfile, c: CandidateProfile, today?: Date, feedback?: number) {
   const parts: ScoreParts = {
     area: round(jaccard(req.areaIds, c.areaIds)),
     days: daysScore(req.durationDays, c.durationDays),
@@ -73,8 +81,13 @@ export function scoreCandidate(req: RequestProfile, c: CandidateProfile, today?:
     market: round(marketScore(req.marketSegmentId, c.markets, today)),
     semantic: round(clamp01(c.semantic)),
   };
+  if (feedback !== undefined) parts.feedback = round(clamp01(feedback));
+  const weights = feedback === undefined ? WEIGHTS : AIT_WEIGHTS;
   const score = round(
-    (Object.keys(WEIGHTS) as (keyof ScoreParts)[]).reduce((s, k) => s + WEIGHTS[k] * parts[k], 0),
+    Object.entries(weights).reduce(
+      (s, [k, weight]) => s + weight * (parts[k as keyof ScoreParts] ?? UNKNOWN),
+      0,
+    ),
   );
   return { score, parts };
 }

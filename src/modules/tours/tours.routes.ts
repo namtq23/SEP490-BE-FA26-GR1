@@ -28,6 +28,7 @@ export const toursModule: AppModule = {
         runInTx: ctx.runInTx,
         repo: toursRepository,
         dayRepo: tourDaysRepository,
+        aitEnabled: ctx.env.AIT_ENABLED,
       }),
     );
     // Quản trị xem được tour (danh sách chỉ hiện tour dùng chung của người khác) để gỡ chia sẻ khi cần.
@@ -80,6 +81,15 @@ export const toursModule: AppModule = {
         request: { body: S.CreateTourSchema },
         response: { status: 201, schema: S.TourDetailSchema },
         handler: c.create,
+      }),
+      defineRoute({
+        method: 'post',
+        path: '/tours/from-request/:id',
+        summary: 'Tạo hoặc tiếp tục bản nháp cá nhân từ yêu cầu tour',
+        permissions: write,
+        request: { params: IdParamSchema },
+        response: { status: 200, schema: S.TourDetailSchema },
+        handler: c.fromRequest,
       }),
       defineRoute({
         method: 'post',

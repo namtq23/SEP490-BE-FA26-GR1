@@ -2,6 +2,8 @@ import type { Executor } from '../../../db/database.js';
 import { programSourceId } from '../../quotations/quotation-program.js';
 import { toursRepository } from '../../tours/tours.repository.js';
 import type { KnowledgeSource } from '../knowledge.types.js';
+import { buildTourDayDoc } from './tour-day.builder.js';
+import { tourDayRepository } from './tour-day.repository.js';
 import { buildTripDoc, type TripDay } from './trip-doc.builder.js';
 import { tripDocRepository as repo } from './trip-doc.repository.js';
 
@@ -27,7 +29,17 @@ async function loadDays(db: Executor, tourId: number) {
     ...h,
     starTierIds: (h.starTierIds ?? []).map(Number),
   }));
-  return { days: tripDays, hotels };
+  const raw = days.map((d) => ({
+    dayNumber: d.dayNumber,
+    items: d.items.map((i) => ({
+      serviceCategory: i.serviceCategory,
+      roomTypeId: i.roomTypeId,
+      menuPackageId: i.menuPackageId,
+      ticketTypeId: i.ticketTypeId,
+      vehicleRouteId: i.vehicleRouteId,
+    })),
+  }));
+  return { days: tripDays, hotels, raw };
 }
 
 /** Tour mẫu ACTIVE (không phải bản clone của báo giá) — kèm thống kê các lần chốt của chương trình nhân từ nó. */
@@ -40,6 +52,28 @@ export const tourTemplateSource: KnowledgeSource = {
       repo.confirmed(db, { templateId: id }),
     ]);
     return buildTripDoc({ kind: 'TEMPLATE', tour, days, hotels, confirmed });
+  },
+  listIds: (db) => repo.templateIds(db),
+};
+
+/** BE-AIT-11: từng ngày của tour mẫu ACTIVE (source_id = id tour), cùng điều kiện với TOUR_TEMPLATE. */
+export const tourDaySource: KnowledgeSource = {
+  async build(db, id) {
+    const tour = await repo.tour(db, id);
+    if (!tour || tour.status !== 'ACTIVE' || tour.isProgram) return null;
+    const { days, hotels, raw } = await loadDays(db, id);
+    if (!days.length) return null;
+    const items = raw.flatMap((d) => d.items);
+    const pick = (k: 'roomTypeId' | 'menuPackageId' | 'ticketTypeId' | 'vehicleRouteId') => [
+      ...new Set(items.flatMap((i) => (i[k] ? [Number(i[k])] : []))),
+    ];
+    const entities = await tourDayRepository.entities(db, {
+      roomTypeIds: pick('roomTypeId'),
+      menuPackageIds: pick('menuPackageId'),
+      ticketTypeIds: pick('ticketTypeId'),
+      vehicleRouteIds: pick('vehicleRouteId'),
+    });
+    return buildTourDayDoc({ tour, days, raw, hotels, entities });
   },
   listIds: (db) => repo.templateIds(db),
 };

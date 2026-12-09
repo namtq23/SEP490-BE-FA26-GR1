@@ -345,6 +345,15 @@ export interface KnowledgeChunk {
   tsv: Generated<string | null>;
 }
 
+export interface MarketAffinity {
+  id: Generated<number>;
+  marketA: number;
+  marketB: number;
+  updatedAt: Generated<Timestamp>;
+  updatedBy: number | null;
+  weight: Numeric;
+}
+
 export interface MarketSegment {
   code: string;
   countries: Generated<string[]>;
@@ -664,6 +673,8 @@ export interface QuotationEmailLog {
 }
 
 export interface QuotationFeedback {
+  countryCode: string | null;
+  marketSegmentId: number | null;
   bestComment: string | null;
   contactConsent: boolean | null;
   /**
@@ -1095,6 +1106,8 @@ export interface TourRequestArea {
 }
 
 export interface TourRequestSuggestion {
+  marketFit: Json | null;
+  marketNote: string | null;
   acceptedAt: Timestamp | null;
   createdAt: Generated<Timestamp>;
   differences: Json | null;
@@ -1323,7 +1336,104 @@ export interface VQuotationOptionTotals {
   totalCostAmount: Numeric | null;
 }
 
+export interface FeedbackOpinion {
+  id: Generated<number>;
+  feedbackId: number;
+  quotationId: number;
+  templateTourId: number | null;
+  rootTourId: number | null;
+  marketSegmentId: number | null;
+  origin: string;
+  aspect: string;
+  polarity: number;
+  isMixed: Generated<boolean>;
+  intensity: number;
+  weight: Generated<Numeric>;
+  targetType: string;
+  targetId: number | null;
+  dayNumber: number | null;
+  controllable: Generated<boolean>;
+  quote: string | null;
+  quoteVi: string | null;
+  language: string | null;
+  confidence: Numeric | null;
+  extractionVersion: string | null;
+  reviewStatus: Generated<string>;
+  reviewedBy: number | null;
+  reviewedAt: Timestamp | null;
+  createdAt: Generated<Timestamp>;
+}
+
+export interface MarketPreferenceStat {
+  marketSegmentId: number | null;
+  targetType: string;
+  targetId: number;
+  aspect: string;
+  groupCount: number;
+  effectiveN: Numeric;
+  mean: Numeric;
+  score: Numeric;
+  confidence: string;
+  topFeedbackIds: Generated<number[]>;
+  lastFeedbackAt: Timestamp | null;
+  computedAt: Generated<Timestamp>;
+}
+
+export interface ServiceTag {
+  id: Generated<number>;
+  targetType: string;
+  targetId: number;
+  tag: string;
+  source: string;
+  status: Generated<string>;
+  evidence: string | null;
+  decidedBy: number | null;
+  decidedAt: Timestamp | null;
+  createdAt: Generated<Timestamp>;
+}
+
+export interface ItineraryDraft {
+  id: Generated<number>;
+  tourRequestId: number;
+  mode: string;
+  baseTourId: number | null;
+  marketSegmentId: number | null;
+  plan: Json;
+  ops: Generated<Json>;
+  violations: Generated<Json>;
+  score: Numeric;
+  scoreParts: Json;
+  estimatedPricePerPerson: Numeric | null;
+  estimateCurrency: string | null;
+  missingPriceCount: Generated<number>;
+  requestVersion: Timestamp;
+  statVersion: Timestamp | null;
+  createdBy: number;
+  createdAt: Generated<Timestamp>;
+  appliedTourId: number | null;
+  appliedOpIds: string[] | null;
+  appliedAt: Timestamp | null;
+  confirmedAt: Timestamp | null;
+}
+
+export interface ItineraryDraftEdit {
+  id: Generated<number>;
+  draftId: number;
+  dayNumber: number | null;
+  change: string;
+  targetType: string | null;
+  fromId: number | null;
+  toId: number | null;
+  editedBy: number | null;
+  editedAt: Generated<Timestamp>;
+}
+
 export interface DB {
+  feedbackOpinion: FeedbackOpinion;
+  marketPreferenceStat: MarketPreferenceStat;
+  serviceTag: ServiceTag;
+  itineraryDraft: ItineraryDraft;
+  itineraryDraftEdit: ItineraryDraftEdit;
   address: Address;
   administrativeArea: AdministrativeArea;
   aiCallLog: AiCallLog;
@@ -1353,6 +1463,7 @@ export interface DB {
   internalVisaRate: InternalVisaRate;
   internalVisaRateEvent: InternalVisaRateEvent;
   knowledgeChunk: KnowledgeChunk;
+  marketAffinity: MarketAffinity;
   marketSegment: MarketSegment;
   menuPackage: MenuPackage;
   notification: Notification;

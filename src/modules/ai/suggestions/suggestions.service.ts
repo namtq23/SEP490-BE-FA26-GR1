@@ -12,6 +12,8 @@ import { estimateCandidates } from './suggestion-estimates.js';
 import { writeReasons } from './suggestion-reasons.js';
 import { toResponse, type Budget } from './suggestion-response.js';
 import { describeRequest, requestDuration, tourFacts } from './suggestion-text.js';
+import { enrichMarketSuggestion, type MarketSuggestion, type TourFit } from './suggestion-market.js';
+import type { createPreferencesService } from '../ait/preferences.service.js';
 import {
   suggestionsRepository as repo,
   type StoredMeta,
@@ -29,6 +31,7 @@ export interface SuggestionsDeps {
   estimator: Pick<TourPriceEstimateService, 'estimate'>;
   templateSource: Pick<KnowledgeSource, 'build'>;
   now?: () => Date;
+  marketPreferences?: ReturnType<typeof createPreferencesService>;
 }
 
 /**
@@ -104,7 +107,15 @@ export function createSuggestionsService(deps: SuggestionsDeps) {
     for (const t of templates) if (pool.length < POOL && !semantic.has(t.id)) pool.push(t);
 
     const today = now();
-    const ranked = pool
+    const fits = new Map<number, TourFit>();
+    if (deps.marketPreferences && req.marketSegmentId) {
+      await Promise.all(
+        pool.slice(0, POOL).map(async (t) => {
+          fits.set(t.id, await deps.marketPreferences!.tourFit(t.id, req.marketSegmentId!));
+        }),
+      );
+    }
+    const rankedPool = pool
       .slice(0, POOL)
       .map((t) => {
         const markets: CandidateProfile['markets'] = {};
@@ -118,6 +129,11 @@ export function createSuggestionsService(deps: SuggestionsDeps) {
           { areaIds, durationDays, stars: tier?.stars ?? null, marketSegmentId: req.marketSegmentId },
           { ...t, markets, semantic: semantic.get(t.id)?.cosine ?? 0 },
           today,
+          deps.marketPreferences
+            ? fits.get(t.id)?.confidence === 'WEAK'
+              ? 0.5
+              : (fits.get(t.id)?.normalized ?? 0.5)
+            : undefined,
         );
         return {
           t,
@@ -126,8 +142,40 @@ export function createSuggestionsService(deps: SuggestionsDeps) {
           confirmedCount: confirmed.filter((c) => c.templateId === t.id).length,
         };
       })
-      .sort((a, b) => b.score - a.score || a.t.id - b.t.id)
-      .slice(0, Math.max(limit, 1));
+      .sort((a, b) => b.score - a.score || a.t.id - b.t.id);
+    const marketDetails = new Map<number, MarketSuggestion>();
+    if (deps.marketPreferences && req.marketSegmentId) {
+      await Promise.all(
+        rankedPool.map(async (candidate) => {
+          const fit = fits.get(candidate.t.id);
+          if (!fit) return;
+          marketDetails.set(
+            candidate.t.id,
+            await enrichMarketSuggestion(db, deps.marketPreferences!, {
+              tourId: candidate.t.id,
+              marketSegmentId: req.marketSegmentId!,
+              startDate: req.startDate,
+              guests: (req.adultCount ?? 0) + (req.childCount ?? 0),
+              score: candidate.score,
+              fit,
+            }),
+          );
+        }),
+      );
+    }
+    const cutoff = rankedPool[Math.min(2, rankedPool.length - 1)]?.score ?? 0;
+    const ranked = rankedPool.filter((candidate, index) => {
+      const detail = marketDetails.get(candidate.t.id);
+      if (
+        detail?.scoreIfFixed !== null &&
+        detail?.scoreIfFixed !== undefined &&
+        detail.scoreIfFixed >= cutoff
+      ) {
+        detail.recommendFixed = true;
+        return true;
+      }
+      return index < Math.max(limit, 1);
+    });
 
     const estimates = await estimateCandidates(
       deps.estimator,
@@ -148,6 +196,7 @@ export function createSuggestionsService(deps: SuggestionsDeps) {
         tours: ranked.map((c) => ({
           id: c.t.id,
           facts: tourFacts(asked, c.t, (id) => nameById.get(id) ?? `#${id}`),
+          marketEvidence: marketDetails.get(c.t.id),
         })),
       },
     );
@@ -173,6 +222,12 @@ export function createSuggestionsService(deps: SuggestionsDeps) {
         missingPriceCount: e?.estimate?.missingPriceCount ?? 0,
         reason: reasons.get(c.t.id)?.reason ?? null,
         differences: reasons.get(c.t.id)?.differences ?? [],
+        ...(marketDetails.has(c.t.id)
+          ? {
+              marketFit: marketDetails.get(c.t.id)!,
+              marketNote: reasons.get(c.t.id)?.marketNote ?? null,
+            }
+          : {}),
       };
     });
   }
@@ -182,17 +237,25 @@ export function createSuggestionsService(deps: SuggestionsDeps) {
       const limit = opts.limit ?? 3;
       const req = await load(requestId);
       if (!opts.refresh) {
-        const cached = await repo.cached(db, requestId, req.updatedAt);
-        if (cached.length) return toResponse(now(), requestId, cached.slice(0, limit), budgetOf(req));
+        const cached = deps.marketPreferences
+          ? await repo.cached(db, requestId, req.updatedAt, true)
+          : await repo.cached(db, requestId, req.updatedAt);
+        if (cached.length && (!deps.marketPreferences || cached.every((r) => r.marketFit)))
+          return toResponse(now(), requestId, cached.slice(0, limit), budgetOf(req));
       }
       const rows = await compute(userId, req, limit);
       await deps.runInTx(userId, (trx) => repo.replace(trx, requestId, req.updatedAt, rows));
-      const saved = await repo.cached(db, requestId, req.updatedAt);
+      const saved = deps.marketPreferences
+        ? await repo.cached(db, requestId, req.updatedAt, true)
+        : await repo.cached(db, requestId, req.updatedAt);
       return toResponse(now(), requestId, saved, budgetOf(req));
     },
     async saved(requestId: number) {
       const req = await load(requestId);
-      return toResponse(now(), requestId, await repo.cached(db, requestId, req.updatedAt), budgetOf(req));
+      const rows = deps.marketPreferences
+        ? await repo.cached(db, requestId, req.updatedAt, true)
+        : await repo.cached(db, requestId, req.updatedAt);
+      return toResponse(now(), requestId, rows, budgetOf(req));
     },
     accept: (userId: number, requestId: number, tourId: number) =>
       deps.runInTx(userId, async (trx) => {

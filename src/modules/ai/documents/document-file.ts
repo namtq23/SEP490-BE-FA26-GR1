@@ -3,8 +3,8 @@ import { isCfb } from './cfb.js';
 import { docToText } from './word-doc.js';
 import { docxToText, isZip } from './word-docx.js';
 
-/** Giới hạn file đối tác gửi: 10 MB. */
-export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
+/** Giới hạn file đối tác gửi: 30 MB. */
+export const MAX_DOCUMENT_BYTES = 30 * 1024 * 1024;
 
 export type DocumentKind = 'PDF' | 'DOC' | 'DOCX';
 
@@ -12,7 +12,7 @@ export type DocumentKind = 'PDF' | 'DOC' | 'DOCX';
 export function decodeDocument(contentBase64: string): { kind: DocumentKind; bytes: Buffer } {
   const bytes = Buffer.from(contentBase64.replace(/^data:[^,]*,/, ''), 'base64');
   if (!bytes.length) throw new BusinessRuleError('File rỗng.');
-  if (bytes.length > MAX_DOCUMENT_BYTES) throw new BusinessRuleError('File tối đa 10 MB.');
+  if (bytes.length > MAX_DOCUMENT_BYTES) throw new BusinessRuleError('File tối đa 30 MB.');
   if (bytes.subarray(0, 5).toString('latin1') === '%PDF-') return { kind: 'PDF', bytes };
   if (isCfb(bytes)) return { kind: 'DOC', bytes };
   if (isZip(bytes)) return { kind: 'DOCX', bytes };

@@ -22,17 +22,23 @@ import type {
 import { insertionOrder, isDayPermutation, removalOrder } from './tour-day-order.js';
 import { copyName, nextCopyNumber, rootCode } from './tour-code.js';
 import { tripDocJobs } from '../ai/trips/trip-doc-jobs.js';
+import { tourRequestsRepository } from '../tour-requests/tour-requests.repository.js';
+import { requestDraftRepository } from './request-draft.repository.js';
+import { buildRequestDraft } from './request-draft.js';
+import { draftsTrackingRepository } from '../ai/ait/drafts-tracking.repository.js';
 
 export function createToursService({
   db,
   runInTx,
   repo,
   dayRepo,
+  aitEnabled = false,
 }: {
   db: Executor;
   runInTx: TxRunner;
   repo: ToursRepository;
   dayRepo: typeof tourDaysRepository;
+  aitEnabled?: boolean;
 }) {
   /** Tour Nháp của người khác coi như không tồn tại (404), giống tour không có. */
   async function get(viewerId: number, id: number, executor = db) {
@@ -55,8 +61,24 @@ export function createToursService({
     return tour;
   }
   /** BE-AIR-05: tour đang dùng chung đổi nội dung → nhúng lại tài liệu chuyến (cùng transaction). */
-  async function reindex(executor: Executor, tour: { id: number; status: string }) {
+  async function reindex(
+    executor: Executor,
+    tour: {
+      id: number;
+      status: string;
+      createdBy: number;
+      days?: Awaited<ReturnType<ToursRepository['days']>>;
+    },
+  ) {
     if (tour.status === 'ACTIVE') await tripDocJobs.tour(executor, tour.id);
+    if (aitEnabled && tour.days)
+      await draftsTrackingRepository.record(
+        executor,
+        tour.createdBy,
+        tour.id,
+        tour.days,
+        await repo.days(executor, tour.id),
+      );
   }
   return {
     get: (actorId: number, id: number) => get(actorId, id),
@@ -71,6 +93,26 @@ export function createToursService({
         if (input.tourRequestId != null && !(await repo.tourRequest(trx, input.tourRequestId)))
           throw new BusinessRuleError('Yêu cầu tour không tồn tại.');
         return get(actorId, await repo.create(trx, actorId, input), trx);
+      }),
+    fromRequest: (actorId: number, requestId: number) =>
+      runInTx(actorId, async (trx) => {
+        // Tuần tự hóa các lần tạo từ cùng yêu cầu, kể cả khi bấm lại từ tab khác.
+        const locked = await tourRequestsRepository.lock(trx, requestId);
+        const request = locked && (await tourRequestsRepository.get(trx, requestId));
+        if (!request) throw new NotFoundError('yêu cầu tour', requestId);
+        const existing = await requestDraftRepository.existing(trx, requestId, actorId);
+        if (existing) return get(actorId, existing.id, trx);
+        const days = await buildRequestDraft(trx, request);
+        const suffix = ` ${request.requestCode}`;
+        const id = await repo.create(trx, actorId, {
+          name: `${`Chương trình ${request.partnerName}`.slice(0, 255 - suffix.length).trimEnd()}${suffix}`,
+          description: request.requirements?.slice(0, 2000) || null,
+          durationDays: days.length,
+          dayTitles: days.map((day) => day.title),
+          tourRequestId: requestId,
+        });
+        for (const [index, day] of days.entries()) await dayRepo.save(trx, id, index + 1, day);
+        return get(actorId, id, trx);
       }),
     /** Seller nào xem được tour mẫu cũng nhân bản được; bản sao thuộc về người bấm và sửa độc lập. */
     duplicate: (actorId: number, id: number, input: DuplicateTour) =>

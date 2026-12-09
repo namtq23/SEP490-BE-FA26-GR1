@@ -28,6 +28,7 @@
     "db:seed:dev": "node scripts/db-seed.mjs dev",
     "db:seed:demo": "node scripts/db-seed.mjs demo",
     "ai:reindex": "tsx src/modules/ai/cli/reindex.ts",
+    "ai:opinions": "tsx src/modules/ai/cli/opinions.ts",
     "ai:eval": "tsx test/ai-eval/run.ts",
     "check": "npm run lint && npm run format:check && npm run typecheck && npm test"
   },

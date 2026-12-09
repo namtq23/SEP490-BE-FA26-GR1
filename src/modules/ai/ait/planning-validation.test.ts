@@ -1,0 +1,209 @@
+import { describe, it, expect } from 'vitest';
+import { validatePlan, scorePlan } from './planning-validation.js';
+import { mappedItem } from './planning-context.js';
+import type { ItineraryPlan, PlanCandidate, PlanRules } from './planning.types.js';
+import { DraftApplySchema, DraftCreateSchema } from './drafts.schemas.js';
+const candidate = (patch: Partial<PlanCandidate>): PlanCandidate => ({
+  ref: 'R1',
+  kind: 'DINING',
+  id: 1,
+  targetId: 1,
+  name: 'Nhà hàng',
+  aliases: [],
+  areaId: 1,
+  stars: null,
+  tags: ['VEGETARIAN_OK'],
+  suggestedTags: [],
+  validDays: [1, 2],
+  prefScore: 0,
+  popularity: 0,
+  hours: null,
+  origin: null,
+  destination: null,
+  vehicleTypeId: null,
+  minimumGuests: null,
+  ...patch,
+});
+const candidates = [
+  candidate({}),
+  candidate({ ref: 'H1', kind: 'ACCOMMODATION', id: 2, targetId: 2 }),
+  candidate({ ref: 'A1', kind: 'ATTRACTION', id: 3, targetId: 3 }),
+  candidate({ ref: 'V1', kind: 'TRANSPORT', id: 4, targetId: 4, areaId: null, hours: 2 }),
+];
+const rules: PlanRules = {
+  durationDays: 2,
+  noShopping: true,
+  dietary: ['VEGETARIAN_OK'],
+  maxDriveHours: 6,
+  maxAttractions: 4,
+  guests: 25,
+  musts: [{ day: 1, targetId: 3, name: 'Điểm A' }],
+  expectedAreas: [
+    { day: 1, areaId: 1, overnightAreaId: 1 },
+    { day: 2, areaId: 1, overnightAreaId: null },
+  ],
+};
+const plan = (): ItineraryPlan => ({
+  title: 'Chương trình',
+  days: [
+    {
+      dayNumber: 1,
+      title: 'Ngày 1',
+      area: { id: 1, name: 'Hà Nội' },
+      overnightArea: { id: 1, name: 'Hà Nội' },
+      description: '',
+      why: [],
+      items: [mappedItem(candidates[0]!, '', ['L']), mappedItem(candidates[1]!), mappedItem(candidates[2]!)],
+    },
+    {
+      dayNumber: 2,
+      title: 'Ngày 2',
+      area: { id: 1, name: 'Hà Nội' },
+      overnightArea: null,
+      description: '',
+      why: [],
+      items: [mappedItem(candidates[0]!, '', ['L'])],
+    },
+  ],
+  assumptions: [],
+  openQuestions: [],
+});
+describe('BE-AIT hard planning validation', () => {
+  it('accepts an in-area, priced plan with confirmed dietary coverage', () =>
+    expect(validatePlan(plan(), candidates, rules).violations).toEqual([]));
+  it.each([
+    ['DAY_COUNT', (p: ItineraryPlan) => p.days.pop()],
+    [
+      'NIGHT_HOTEL',
+      (p: ItineraryPlan) => {
+        p.days[0]!.items = p.days[0]!.items.filter((i) => i.kind !== 'ACCOMMODATION');
+      },
+    ],
+    [
+      'UNKNOWN_REF',
+      (p: ItineraryPlan) => {
+        p.days[0]!.items[0]!.ref = 'R999';
+      },
+    ],
+    [
+      'WRONG_AREA',
+      (p: ItineraryPlan) => {
+        p.days[0]!.area.id = 2;
+      },
+    ],
+    [
+      'MEAL_SLOT',
+      (p: ItineraryPlan) => {
+        p.days[0]!.items.push(mappedItem(candidates[0]!, '', ['L']));
+      },
+    ],
+    [
+      'DUPLICATE',
+      (p: ItineraryPlan) => {
+        p.days[1]!.items.push(mappedItem(candidates[2]!));
+      },
+    ],
+    [
+      'CUSTOMER_MUSTS',
+      (p: ItineraryPlan) => {
+        p.days[0]!.items = p.days[0]!.items.filter((i) => i.kind !== 'ATTRACTION');
+      },
+    ],
+  ] as const)('detects %s', (code, mutate) => {
+    const p = plan();
+    mutate(p);
+    expect(validatePlan(p, candidates, rules).violations.some((v) => v.code === code)).toBe(true);
+  });
+  it('does not accept AI-suggested dietary labels as confirmed', () => {
+    const cs = candidates.map((c) =>
+      c.kind === 'DINING' ? { ...c, tags: [], suggestedTags: ['VEGETARIAN_OK'] } : c,
+    );
+    expect(validatePlan(plan(), cs, rules).violations.some((v) => v.code === 'DIETARY')).toBe(true);
+  });
+  it('detects shopping and expired prices independently of model notes', () => {
+    const cs = candidates.map((c) =>
+      c.kind === 'ATTRACTION' ? { ...c, tags: ['SHOPPING'], validDays: [2] } : c,
+    );
+    expect(validatePlan(plan(), cs, rules).violations.map((v) => v.code)).toEqual(
+      expect.arrayContaining(['NO_SHOPPING', 'PRICE_EXPIRED']),
+    );
+  });
+  it('rejects excess drive hours but unknown hours only warn', () => {
+    const p = plan();
+    p.days[0]!.items.push(mappedItem(candidates[3]!));
+    expect(
+      validatePlan(
+        p,
+        candidates.map((c) => (c.kind === 'TRANSPORT' ? { ...c, hours: 7 } : c)),
+        rules,
+      ).violations.map((v) => v.code),
+    ).toContain('TRANSFER_TIME');
+    const checked = validatePlan(
+      p,
+      candidates.map((c) => (c.kind === 'TRANSPORT' ? { ...c, hours: null } : c)),
+      rules,
+    );
+    expect(checked.violations).toEqual([]);
+    expect(checked.warnings[0]?.code).toBe('UNKNOWN_TRANSFER');
+  });
+  it('refuses displaced customer musts without a reason', () => {
+    const p = plan();
+    p.days[0]!.items = p.days[0]!.items.filter((i) => i.kind !== 'ATTRACTION');
+    p.days[1]!.items.push(mappedItem(candidates[2]!));
+    expect(validatePlan(p, candidates, rules).violations.map((v) => v.code)).toContain('CUSTOMER_MUSTS');
+    p.days[1]!.why = [{ text: 'Điểm đóng cửa ngày đầu, chuyển ngày kế tiếp.', feedbackIds: [] }];
+    expect(validatePlan(p, candidates, rules).violations).toEqual([]);
+  });
+  it('scores missing prices and unknown budget conservatively', () => {
+    const good = scorePlan(plan(), candidates, rules, 100, 120, 0);
+    const poor = scorePlan(plan(), candidates, rules, 200, 120, 3);
+    expect(good.score).toBeGreaterThan(poor.score);
+    expect(good.scoreParts.marketFit).toBe(0.5);
+    expect(scorePlan(plan(), candidates, rules, null, null, 0).scoreParts.budget).toBe(0.5);
+  });
+  it('§9.4: customerMatch is area Jaccard outside FROM_CUSTOMER; STRONG negative PACE lowers pace thresholds', () => {
+    const tmpl = { ...rules, mode: 'FROM_TEMPLATE' as const, requestAreaIds: [1, 2] };
+    expect(scorePlan(plan(), candidates, tmpl, 100, 120, 0).scoreParts.customerMatch).toBeCloseTo(0.5, 5);
+    const own = { ...rules, mode: 'FROM_CUSTOMER' as const, requestAreaIds: [1, 2] };
+    expect(scorePlan(plan(), candidates, own, 100, 120, 0).scoreParts.customerMatch).toBe(
+      scorePlan(plan(), candidates, rules, 100, 120, 0).scoreParts.customerMatch,
+    );
+    const relaxed = scorePlan(plan(), candidates, { ...rules, maxAttractions: 2 }, 100, 120, 0).scoreParts
+      .pace;
+    const tight = scorePlan(
+      plan(),
+      candidates,
+      { ...rules, maxAttractions: 1, paceSensitive: true },
+      100,
+      120,
+      0,
+    ).scoreParts.pace;
+    expect(relaxed).toBe(1);
+    expect(tight).toBe(0.5);
+  });
+  it('§9.4 variety: three meals in a row of one cuisine are penalised like a repeated restaurant', () => {
+    const dine = (ref: string, targetId: number, cuisine: string | null) =>
+      candidate({ ref, id: targetId, targetId, cuisine });
+    const run = (cuisines: (string | null)[]) => {
+      const cs = cuisines.map((c, i) => dine(`R${i + 1}`, i + 1, c));
+      const p = plan();
+      p.days = [
+        { ...p.days[0]!, items: cs.map((c, i) => mappedItem(c, '', [(['B', 'L', 'D'] as const)[i]!])) },
+      ];
+      return scorePlan(p, cs, rules, 100, 120, 0).scoreParts.variety;
+    };
+    expect(run(['Ấn', 'Việt', 'Ấn'])).toBe(1);
+    expect(run(['Hải sản', 'hải sản ', 'Hải sản'])).toBe(0.5);
+    expect(run([null, null, null])).toBe(1);
+  });
+  it('Q6: a SUGGESTED dietary tag is still a hard DIETARY issue, with a review hint', () => {
+    const cs = [candidate({ tags: [], suggestedTags: ['VEGETARIAN_OK'] }), ...candidates.slice(1)];
+    const issue = validatePlan(plan(), cs, rules).violations.find((v) => v.code === 'DIETARY');
+    expect(issue?.message).toMatch(/AI gợi ý, chưa xác nhận/);
+  });
+  it('requires one apply mode and rejects request-controlled operation payloads', () => {
+    expect(DraftApplySchema.safeParse({ applyPlan: true, opIds: ['op1'] }).success).toBe(false);
+    expect(DraftApplySchema.safeParse({ opIds: ['op1'], item: { roomTypeId: 42 } }).success).toBe(false);
+    expect(DraftCreateSchema.parse({ mode: 'FROM_CUSTOMER' }).mode).toBe('FROM_CUSTOMER');
+  });
+});

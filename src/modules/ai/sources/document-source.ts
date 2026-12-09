@@ -92,7 +92,7 @@ export async function loadDocument(rawUrl: string, opts: LoadOptions = {}): Prom
   });
   if (!res.ok) throw new Error(`Tải tài liệu lỗi HTTP ${res.status}: ${url.pathname}`);
   const declared = Number(res.headers.get('content-length') ?? 0);
-  if (declared > MAX_DOCUMENT_BYTES) throw new Error('Tài liệu lớn hơn 10 MB, bỏ qua.');
+  if (declared > MAX_DOCUMENT_BYTES) throw new Error('Tài liệu lớn hơn 30 MB, bỏ qua.');
   const bytes = Buffer.from(await res.arrayBuffer());
   const { kind } = decodeDocument(bytes.toString('base64'));
   if (kind !== 'PDF')
