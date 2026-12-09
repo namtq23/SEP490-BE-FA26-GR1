@@ -1,6 +1,7 @@
 -- Gỡ sạch dữ liệu demo nhà hàng Hoa Sen, kể cả bảng giá/giá phát sinh khi bấm trên UI.
 -- Xoá theo chiều ngược phụ thuộc; chỉ đụng tới NCC code='NH-002'.
-SET search_path = bbk_travel;
+-- Giữ public như kết nối mặc định (src/db/database.ts): pool dùng lại phiên này vẫn thấy toán tử vector.
+SET search_path = bbk_travel, public;
 
 BEGIN;
 

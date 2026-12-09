@@ -6,7 +6,8 @@
 -- "áp mọi thị trường" (migration 0017), và FE hiện đúng một cột giá.
 --
 -- Chạy lại được nhiều lần (idempotent). Gỡ bằng 06_seed_restaurant_down.sql.
-SET search_path = bbk_travel;
+-- Giữ public như kết nối mặc định (src/db/database.ts): pool dùng lại phiên này vẫn thấy toán tử vector.
+SET search_path = bbk_travel, public;
 
 BEGIN;
 

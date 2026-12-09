@@ -19,6 +19,8 @@ DECLARE
  q BIGINT; qa BIGINT; qb BIGINT; qi BIGINT; opta BIGINT; optb BIGINT; quote2 BIGINT;
  common_items BIGINT[]; a_items BIGINT[]; b_items BIGINT[];
  ref BIGINT; hist BIGINT; eid BIGINT;
+ -- Kịch bản gốc khởi hành 2026-12-10. Khi ngày đó đã gần/qua, dời toàn bộ mốc ngày để báo giá còn hạn.
+ shift INT := GREATEST(0, CURRENT_DATE + 9 - DATE '2026-12-10');
 BEGIN
  IF EXISTS(SELECT 1 FROM bbk_travel.quotation WHERE quotation_number='DEMO-RP3-Q001') THEN
   IF NOT EXISTS(SELECT 1 FROM bbk_travel.cost_estimate WHERE estimate_number='DEMO-RP3-CE001') THEN
@@ -88,9 +90,9 @@ BEGIN
  INSERT INTO ticket_type(attraction_id,name,visitor_category,eligibility_conditions)
  VALUES(attr,'Demo adult ticket','ADULT','Demo conditions; not a real ticket policy') RETURNING id INTO ticket;
  INSERT INTO price_contract(supplier_id,recorded_by,contract_number,valid_from,valid_to,document_url)
- VALUES(sh,ua,'DEMO-RP3-CON001','2026-01-01','2027-12-31','https://example.invalid/demo-contract') RETURNING id INTO con;
+ VALUES(sh,ua,'DEMO-RP3-CON001','2026-01-01',(DATE '2027-12-31' + shift),'https://example.invalid/demo-contract') RETURNING id INTO con;
  INSERT INTO contract_addendum(price_contract_id,addendum_number,valid_from,valid_to,document_url)
- VALUES(con,'DEMO-RP3-ADD001','2026-12-01','2026-12-31','https://example.invalid/demo-addendum') RETURNING id INTO addendum;
+ VALUES(con,'DEMO-RP3-ADD001',(DATE '2026-12-01' + shift),(DATE '2026-12-31' + shift),'https://example.invalid/demo-addendum') RETURNING id INTO addendum;
  -- Hạng sao chuẩn ban đầu (idempotent).
  INSERT INTO star_tier(code,name,stars,equivalent_tier,sort_order) VALUES
   ('3_STD','3★ tiêu chuẩn',3,'STANDARD',1),
@@ -99,29 +101,29 @@ BEGIN
   ('5_LOCAL','5★ local',5,'LOCAL',4),
   ('5_NEAR','5★ gần ngưỡng',5,'NEAR_THRESHOLD',5)
  ON CONFLICT(code) DO NOTHING;
- INSERT INTO season(code,name,start_date,end_date,season_type,priority) VALUES('DEMO_DEC','DEMO-RP3 December','2026-12-01','2026-12-31','PEAK',5) RETURNING id INTO season_id;
+ INSERT INTO season(code,name,start_date,end_date,season_type,priority) VALUES('DEMO_DEC','DEMO-RP3 December',(DATE '2026-12-01' + shift),(DATE '2026-12-31' + shift),'PEAK',5) RETURNING id INTO season_id;
  INSERT INTO market_segment(code,name,description,sort_order) VALUES('DEMO-RP3-TW','Demo Taiwan market','Fictional pricing segment',1) RETURNING id INTO segment;
  INSERT INTO partner_agent(code,name,contact_name,email,phone)
  VALUES('DEMO-RP3-AGENT','Demo Happy Travel','Demo Agent','agent@example.invalid','DEMO-PHONE') RETURNING id INTO partner;
  INSERT INTO partner_service_restriction(partner_agent_id,restaurant_id,reason,valid_from,valid_to)
- VALUES(partner,restricted_rest,'Partner does not accept this restaurant','2026-01-01','2027-12-31');
+ VALUES(partner,restricted_rest,'Partner does not accept this restaurant','2026-01-01',(DATE '2027-12-31' + shift));
 
  INSERT INTO service_price(price_contract_id,contract_addendum_id,season_id,market_segment_id,room_type_id,updated_by,
  unit_price,currency_code,pricing_unit,valid_from,valid_to,conditions)
- VALUES(con,addendum,season_id,segment,ra,ua,100,'USD','ROOM','2026-12-01','2026-12-31','Per room per night') RETURNING id INTO pha;
+ VALUES(con,addendum,season_id,segment,ra,ua,100,'USD','ROOM',(DATE '2026-12-01' + shift),(DATE '2026-12-31' + shift),'Per room per night') RETURNING id INTO pha;
  INSERT INTO service_price(price_contract_id,season_id,market_segment_id,room_type_id,updated_by,
  unit_price,currency_code,pricing_unit,valid_from,valid_to,conditions)
- VALUES(con,season_id,segment,rb,ua,140,'USD','ROOM','2026-12-01','2026-12-31','Alternative hotel B') RETURNING id INTO phb;
+ VALUES(con,season_id,segment,rb,ua,140,'USD','ROOM',(DATE '2026-12-01' + shift),(DATE '2026-12-31' + shift),'Alternative hotel B') RETURNING id INTO phb;
  PERFORM set_config('app.user_id',ut::TEXT,true);
  INSERT INTO service_price(vehicle_route_id,vehicle_type_id,updated_by,unit_price,currency_code,pricing_unit,valid_from,valid_to,conditions)
- VALUES(route,vt,ut,300,'USD','PACKAGE','2026-01-01','2027-12-31','One package covers all 3 days; do not multiply by 3') RETURNING id INTO px;
+ VALUES(route,vt,ut,300,'USD','PACKAGE','2026-01-01',(DATE '2027-12-31' + shift),'One package covers all 3 days; do not multiply by 3') RETURNING id INTO px;
  INSERT INTO service_price(visa_service_id,updated_by,unit_price,currency_code,pricing_unit,valid_from,valid_to,conditions)
- VALUES(visa,ut,650000,'VND','PERSON','2026-01-01','2027-12-31','21 persons charged by supplier; no supplier FOC') RETURNING id INTO pv;
+ VALUES(visa,ut,650000,'VND','PERSON','2026-01-01',(DATE '2027-12-31' + shift),'21 persons charged by supplier; no supplier FOC') RETURNING id INTO pv;
  PERFORM set_config('app.user_id',ud::TEXT,true);
  INSERT INTO service_price(menu_package_id,updated_by,unit_price,currency_code,pricing_unit,valid_from,valid_to,conditions)
- VALUES(menu,ud,12,'USD','PERSON','2026-01-01','2027-12-31','Demo supplier waives 1 of 21 meals') RETURNING id INTO pm;
+ VALUES(menu,ud,12,'USD','PERSON','2026-01-01',(DATE '2027-12-31' + shift),'Demo supplier waives 1 of 21 meals') RETURNING id INTO pm;
  INSERT INTO service_price(ticket_type_id,updated_by,unit_price,currency_code,pricing_unit,valid_from,valid_to,conditions)
- VALUES(ticket,ud,20,'USD','PERSON','2026-01-01','2027-12-31','Demo supplier waives 1 of 21 tickets') RETURNING id INTO pt;
+ VALUES(ticket,ud,20,'USD','PERSON','2026-01-01',(DATE '2027-12-31' + shift),'Demo supplier waives 1 of 21 tickets') RETURNING id INTO pt;
 
  PERFORM set_config('app.user_id',uv::TEXT,true);
  PERFORM set_config('app.change_reason','Fictional configured FX for demo',true);
@@ -134,7 +136,7 @@ BEGIN
  INSERT INTO visa_record(visa_service_id,address_id,record_code,applicant_name,status)
  VALUES(visa,addr,'DEMO-RP3-VR001','Demo Applicant','DRAFT');
  INSERT INTO tour_request(partner_agent_id,request_code,start_date,adult_count,child_count,requirements)
- VALUES(partner,'DEMO-RP3-TR001','2026-12-10',20,0,'20 paying adults + 1 FOC; 3 days; alternatives A/B') RETURNING id INTO req;
+ VALUES(partner,'DEMO-RP3-TR001',(DATE '2026-12-10' + shift),20,0,'20 paying adults + 1 FOC; 3 days; alternatives A/B') RETURNING id INTO req;
  INSERT INTO tour(tour_request_id,created_by,code,name,duration_days)
  VALUES(req,uv,'DEMO-RP3-T001','Demo City - Demo Bay 3 days',3) RETURNING id INTO tour_id;
  INSERT INTO tour_day(tour_id,day_number,title,description) VALUES(tour_id,1,'Arrival in Demo City','Entry assistance, transfer, dinner, hotel') RETURNING id INTO d1;
@@ -160,7 +162,7 @@ BEGIN
 
  INSERT INTO quotation(tour_id,partner_agent_id,market_segment_id,created_by,quotation_number,
  start_date,end_date,paying_guest_count,foc_guest_count,currency_code,exchange_rate_base_currency,exchange_rate,valid_until,single_room_supplement)
- VALUES(tour_id,partner,segment,uv,'DEMO-RP3-Q001','2026-12-10','2026-12-12',20,1,'USD','VND',26000,'2026-12-01',80) RETURNING id INTO q;
+ VALUES(tour_id,partner,segment,uv,'DEMO-RP3-Q001',(DATE '2026-12-10' + shift),(DATE '2026-12-12' + shift),20,1,'USD','VND',26000,(DATE '2026-12-01' + shift),80) RETURNING id INTO q;
  INSERT INTO quotation_option(quotation_id,code,name,is_selected) VALUES(q,'A','Demo Hotel A',true) RETURNING id INTO opta;
  INSERT INTO quotation_option(quotation_id,code,name,is_selected) VALUES(q,'B','Demo Hotel B',false) RETURNING id INTO optb;
 
@@ -213,7 +215,7 @@ BEGIN
  -- Same tour, second quotation version/draft: its independent price snapshot.
  INSERT INTO quotation(tour_id,partner_agent_id,market_segment_id,created_by,quotation_number,version_number,
  start_date,end_date,paying_guest_count,foc_guest_count,currency_code,exchange_rate_base_currency,exchange_rate,valid_until)
- VALUES(tour_id,partner,segment,uv,'DEMO-RP3-Q001',2,'2026-12-10','2026-12-12',20,1,'USD','VND',26000,'2026-12-01') RETURNING id INTO quote2;
+ VALUES(tour_id,partner,segment,uv,'DEMO-RP3-Q001',2,(DATE '2026-12-10' + shift),(DATE '2026-12-12' + shift),20,1,'USD','VND',26000,(DATE '2026-12-01' + shift)) RETURNING id INTO quote2;
  INSERT INTO quotation_item(quotation_id,tour_item_id,service_price_id,item_order,name,description,quantity,unit,
  cost_quantity,sale_quantity,source_unit_price,source_currency_code,conversion_rate,cost_unit_price,unit_price,currency_code)
  SELECT quote2,tour_item_id,service_price_id,item_order,name,description,quantity,unit,
