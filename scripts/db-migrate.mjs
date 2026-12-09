@@ -119,18 +119,18 @@ async function validateCompletedPrefix(url) {
     // These local branch migrations predate main's fulfilment/feedback migrations on some DBs.
     // Permit only this known branch to be ahead, while preserving its own dependency order.
     validateMigrationPrefix(files, completed, [
-      '0033_group_operations',
-      '0034_internal_visa_rate_approval',
-      '0035_group_visa_intake',
-      // DB đã chạy phụ thu phòng đơn (E1-06) từ nhánh riêng trước 0045–0047 của main; không đụng chung đối tượng.
-      '0048_quotation_item_single_supplement',
-      '0049_quotation_item_single_supplement_override',
-      // DB dev đã chạy Trưởng BP Thị trường từ nhánh riêng trước 0055 của main; không đụng chung đối tượng.
-      '0056_sales_dept_head',
-      // DB đã chạy BE-AIT phase 1 từ nhánh riêng trước 0056_sales_dept_head của main; không đụng chung đối tượng.
-      '0057_feedback_opinion',
-      '0058_service_tag',
-      '0059_itinerary_draft',
+      [
+        '0033_group_operations',
+        '0034_internal_visa_rate_approval',
+        '0035_group_visa_intake',
+        // DB đã chạy phụ thu phòng đơn (E1-06) từ nhánh riêng trước 0045–0047 của main; không đụng chung đối tượng.
+        '0048_quotation_item_single_supplement',
+        '0049_quotation_item_single_supplement_override',
+        // DB dev đã chạy Trưởng BP Thị trường từ nhánh riêng trước 0055 của main; không đụng chung đối tượng.
+        '0056_sales_dept_head',
+      ],
+      // Nhóm riêng: DB đã chạy BE-AIT từ nhánh riêng trước 0056_sales_dept_head của main; không đụng chung đối tượng.
+      ['0057_feedback_opinion', '0058_service_tag', '0059_itinerary_draft'],
     ]);
   } finally {
     await client.end();
