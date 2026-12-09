@@ -83,7 +83,12 @@ describe('E2E: quotation supplierFocToCustomer', () => {
     await withTransaction(ctx.database.db, s.saleId!, async (trx) => {
       const partner = await trx
         .insertInto('partnerAgent')
-        .values({ code: `PAF-${sfx}`, name: 'FOC Travel', country: 'Korea' })
+        .values((eb) => ({
+          ownerUserId: eb.selectFrom('appUser').select('id').where('employeeCode', '=', 'SALE-02'),
+          code: `PAF-${sfx}`,
+          name: 'FOC Travel',
+          country: 'Korea',
+        }))
         .returning('id')
         .executeTakeFirstOrThrow();
       const tour = await trx

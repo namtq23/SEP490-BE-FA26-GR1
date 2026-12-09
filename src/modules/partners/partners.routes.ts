@@ -2,6 +2,10 @@ import { API_PREFIX, type AppModule } from '../module.js';
 import { IdParamSchema } from '../../docs/common.schemas.js';
 import { defineRoute } from '../../shared/http/route.js';
 import { Permission } from '../../shared/permissions.js';
+import { notificationsRepository } from '../notifications/notifications.repository.js';
+import { partnerOwnerRepository } from './partner-owner.repository.js';
+import { partnerOwnerRoutes } from './partner-owner.routes.js';
+import { createPartnerOwnerService } from './partner-owner.service.js';
 import { partnersRepository } from './partners.repository.js';
 import { createPartnersService } from './partners.service.js';
 import { createPartnersController } from './partners.controller.js';
@@ -15,9 +19,20 @@ export const partnersModule: AppModule = {
   tag: { name: 'Partners', description: 'Đại lý đối tác, hạn chế dịch vụ, yêu cầu tour (BE-PTN)' },
   basePath: API_PREFIX,
   routes: (ctx) => {
-    const c = createPartnersController(
-      createPartnersService({ db: ctx.db, runInTx: ctx.runInTx, repo: partnersRepository }),
-    );
+    const service = createPartnersService({
+      db: ctx.db,
+      runInTx: ctx.runInTx,
+      repo: partnersRepository,
+      owners: partnerOwnerRepository,
+    });
+    const c = createPartnersController(service);
+    const owner = createPartnerOwnerService({
+      db: ctx.db,
+      runInTx: ctx.runInTx,
+      repo: partnerOwnerRepository,
+      notify: notificationsRepository.insertScanned,
+      getPartner: service.get,
+    });
     const read = [
       Permission.QuotationView,
       Permission.QuotationManage,
@@ -26,6 +41,7 @@ export const partnersModule: AppModule = {
     ];
     const write = [Permission.QuotationManage, Permission.UserAdmin];
     return [
+      ...partnerOwnerRoutes(owner),
       defineRoute({
         method: 'get',
         path: '/partners',

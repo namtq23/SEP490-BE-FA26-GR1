@@ -32,7 +32,11 @@ describe('E2E: feedback web form', () => {
     await withTransaction(ctx.database.db, saleId, async (trx) => {
       const partner = await trx
         .insertInto('partnerAgent')
-        .values({ code: `FWP-${sfx}`, name: `Web Form Travel ${sfx}` })
+        .values((eb) => ({
+          ownerUserId: eb.selectFrom('appUser').select('id').where('employeeCode', '=', 'SALE-02'),
+          code: `FWP-${sfx}`,
+          name: `Web Form Travel ${sfx}`,
+        }))
         .returning('id')
         .executeTakeFirstOrThrow();
       const tour = await trx

@@ -46,6 +46,7 @@ export function priceItem(item: EngineItem, input: EngineInput): ItemResult {
     item.serviceCategory === 'ACCOMMODATION' ? (h.dates.length * occ) / dates.length : occ;
   const decisionOf = (ruleId: number) => item.decisions.get(ruleId) ?? ON;
   const record = (h: RuleHit, kind: AdjustmentKind, fields: Partial<AdjustmentResult>) => {
+    const decision = decisionOf(h.rule.id);
     const a: AdjustmentResult = {
       ruleId: h.rule.id,
       ruleCode: h.rule.code,
@@ -62,7 +63,10 @@ export function priceItem(item: EngineItem, input: EngineInput): ItemResult {
       unitDelta: null,
       totalDelta: null,
       focQuantity: null,
-      ...decisionOf(h.rule.id),
+      isEnabled: decision.isEnabled,
+      disabledReason: decision.disabledReason,
+      decidedBy: decision.decidedBy,
+      decidedAt: decision.decidedAt,
       ...fields,
     };
     adjustments.push(a);

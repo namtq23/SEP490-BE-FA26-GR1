@@ -64,6 +64,34 @@ describe('priceItem — phụ thu / giảm giá', () => {
     });
   });
 
+  it('does not let extra properties on a stored decision overwrite fresh rule metadata or values', () => {
+    const updated = rule({
+      id: 42,
+      code: 'NEW-CODE',
+      name: 'New rule name',
+      kind: 'DISCOUNT',
+      value: { mode: 'PERCENT', amount: -10 },
+    });
+    const staleDecision = {
+      isEnabled: true,
+      disabledReason: null,
+      decidedBy: null,
+      decidedAt: null,
+      ruleCode: 'OLD-CODE',
+      ruleName: 'Old rule name',
+      valueAmount: -5,
+    };
+    const r = price([updated], hotelItem({ decisions: new Map([[42, staleDecision]]) }));
+    expect(r.adjustments[0]).toMatchObject({
+      ruleId: 42,
+      ruleCode: 'NEW-CODE',
+      ruleName: 'New rule name',
+      valueAmount: -10,
+      unitDelta: -14,
+      isEnabled: true,
+    });
+  });
+
   it('stacks a supplier rule with a general rule of the same kind (SPEC §10 Q1)', () => {
     const supplierSat = rule({
       supplierId: 30,

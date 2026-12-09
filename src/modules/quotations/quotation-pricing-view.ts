@@ -159,7 +159,9 @@ export function driftOf(stored: ItemResult[], fresh: PricingResult) {
         !same(a.unitDelta, b.unitDelta) ||
         !same(a.valueAmount, b.valueAmount) ||
         !same(a.focQuantity, b.focQuantity) ||
-        a.hitOccurrences !== b.hitOccurrences
+        a.hitOccurrences !== b.hitOccurrences ||
+        a.ruleName !== b.ruleName ||
+        a.ruleCode !== b.ruleCode
       )
         reason = 'RULE_CHANGED';
       if (reason)
