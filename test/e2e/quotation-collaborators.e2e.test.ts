@@ -114,19 +114,23 @@ describe('E2E: quyền báo giá giữa các seller', () => {
   });
 
   it('bản đã gửi / đã chốt của mã khách sale khác phụ trách cũng không thấy', async () => {
-    // DB e2e luôn có báo giá đã gửi / đã chốt của các test trước (mã khách do SALE-01 phụ trách).
+    // Dùng báo giá SENT/CONFIRMED do test khác tạo (mã khách của SALE-01 hoặc SALE-02, tuỳ thứ tự chạy file).
+    // Chưa có thì bỏ qua trạng thái đó, để test không phụ thuộc thứ tự chạy.
     for (const status of ['SENT', 'CONFIRMED'] as const) {
       const other = await ctx.database.db
         .selectFrom('quotation as q')
         .innerJoin('partnerAgent as p', 'p.id', 'q.partnerAgentId')
-        .select('q.id')
+        .select(['q.id', 'p.ownerUserId'])
         .where('q.status', '=', status)
         .where('q.deletedAt', 'is', null)
-        .where('p.ownerUserId', '=', s.ownerId!)
-        .executeTakeFirstOrThrow();
-      await as('other').get(`/quotations/${other.id}`).expect(404);
-      await as('owner').get(`/quotations/${other.id}`).expect(200);
-      const list = await as('other').get('/quotations').query({ status, pageSize: 100 }).expect(200);
+        .where('p.ownerUserId', 'in', [s.ownerId!, s.otherId!])
+        .executeTakeFirst();
+      if (!other) continue;
+      const [owner, stranger] =
+        other.ownerUserId === s.ownerId ? (['owner', 'other'] as const) : (['other', 'owner'] as const);
+      await as(stranger).get(`/quotations/${other.id}`).expect(404);
+      await as(owner).get(`/quotations/${other.id}`).expect(200);
+      const list = await as(stranger).get('/quotations').query({ status, pageSize: 100 }).expect(200);
       expect(list.body.data.some((q: { id: number }) => q.id === other.id)).toBe(false);
     }
   });

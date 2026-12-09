@@ -1,6 +1,7 @@
 -- Gỡ sạch dữ liệu demo SVD, kể cả bảng giá/giá đã duyệt phát sinh khi bấm trên UI.
 -- Xoá theo chiều ngược phụ thuộc; chỉ đụng tới NCC code='KS-005' và 2 mùa/1 phân khúc do seed tạo.
-SET search_path = bbk_travel;
+-- Giữ public như kết nối mặc định (src/db/database.ts): pool dùng lại phiên này vẫn thấy toán tử vector.
+SET search_path = bbk_travel, public;
 
 BEGIN;
 
