@@ -5,16 +5,18 @@ import type { PartnersService } from './partners.service.js';
 
 export function createPartnersController(service: PartnersService) {
   return {
-    list: ({ query }: HandlerInput<undefined, typeof PartnerQuerySchema, undefined>) => service.list(query),
-    get: ({ params }: HandlerInput<typeof IdParamSchema, undefined, undefined>) => service.get(params.id),
+    list: ({ user, query }: HandlerInput<undefined, typeof PartnerQuerySchema, undefined>) =>
+      service.list(query, user),
+    get: ({ user, params }: HandlerInput<typeof IdParamSchema, undefined, undefined>) =>
+      service.getFor(user, params.id),
     create: ({ user, body }: HandlerInput<undefined, undefined, typeof PartnerInputSchema>) =>
-      service.create(user.id, body),
+      service.create(user, body),
     update: ({
       user,
       params,
       body,
     }: HandlerInput<typeof IdParamSchema, undefined, typeof PartnerUpdateSchema>) =>
-      service.update(user.id, params.id, body),
+      service.update(user, params.id, body),
     remove: ({ user, params }: HandlerInput<typeof IdParamSchema, undefined, undefined>) =>
       service.remove(user.id, params.id),
   };

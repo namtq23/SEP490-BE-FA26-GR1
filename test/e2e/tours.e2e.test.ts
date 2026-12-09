@@ -234,7 +234,11 @@ describe('Tour 01–03: real DB templates', () => {
       withTransaction(ctx.database.db, 2, async (trx) => {
         const partner = await trx
           .insertInto('partnerAgent')
-          .values({ code: `TOUR-${suffix}`, name: 'Tour E2E partner' })
+          .values((eb) => ({
+            ownerUserId: eb.selectFrom('appUser').select('id').where('employeeCode', '=', 'SALE-01'),
+            code: `TOUR-${suffix}`,
+            name: 'Tour E2E partner',
+          }))
           .returning('id')
           .executeTakeFirstOrThrow();
         const segment = await trx

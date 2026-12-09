@@ -35,7 +35,11 @@ describe('E2E: meals on quotation items (UC-T03)', () => {
         const suffix = uniqueSuffix();
         const partner = await trx
           .insertInto('partnerAgent')
-          .values({ code: `MEAL-${suffix}`, name: 'Meals agent' })
+          .values((eb) => ({
+            ownerUserId: eb.selectFrom('appUser').select('id').where('employeeCode', '=', 'SALE-01'),
+            code: `MEAL-${suffix}`,
+            name: 'Meals agent',
+          }))
           .returning('id')
           .executeTakeFirstOrThrow();
         const segment = await trx

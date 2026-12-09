@@ -48,6 +48,8 @@ function setup(approvalStatus: string, opts: { sent?: boolean; blockers?: string
     approvals,
     sendCheck,
     notify,
+    // Sale phụ trách mã khách = SALE (người tạo) trong các test này.
+    ownerOf: async () => SALE,
   });
   return { service, approvals, sendCheck, notify };
 }

@@ -47,7 +47,7 @@ describe('E2E: UC-D09 visa removed from tour and quotation building', () => {
     const sfx = uniqueSuffix();
     const partner = await trx
       .insertInto('partnerAgent')
-      .values({ code: `VD-${sfx}`, name: 'Visa removal fixture' })
+      .values({ ownerUserId: SALE, code: `VD-${sfx}`, name: 'Visa removal fixture' })
       .returning('id')
       .executeTakeFirstOrThrow();
     const segment = await trx

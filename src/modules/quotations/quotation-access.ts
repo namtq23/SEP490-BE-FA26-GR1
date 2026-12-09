@@ -2,51 +2,45 @@ import type { Executor } from '../../db/database.js';
 import { ForbiddenError, NotFoundError } from '../../shared/errors/index.js';
 import { Permission } from '../../shared/permissions.js';
 import type { AnyRoute } from '../../shared/http/route.js';
-import { quotationCollaboratorsRepository as collaborators } from './quotation-collaborators.repository.js';
+import { partnerOwnerRepository } from '../partners/partner-owner.repository.js';
 import { quotationsRepository } from './quotations.repository.js';
 
 /**
- * Phân quyền báo giá giữa các seller (issue #110):
- * - Người tạo + người được cấp (quotation_collaborator, theo mã báo giá): xem và thao tác, mọi trạng thái.
- * - Tổng quản (`quotation.approve`): xem mọi báo giá đã gửi; nháp của seller khác chỉ khi đã gửi duyệt
- *   (approval_status ≠ NONE: chờ duyệt / đã duyệt / bị trả về). Nháp chưa gửi duyệt là của riêng seller.
- * - Báo giá đã chốt (CONFIRMED): ai có quyền xem báo giá cũng xem được (dữ liệu cho AI).
- * - Seller khác (`quotation.manage`): ngoài các trường hợp trên thì 404, kể cả bản đã gửi.
- * - Người chỉ xem còn lại (Quản lý…): xem bản đã gửi; DRAFT/READY coi như không tồn tại (404).
- * - Chỉ người tạo: xoá nháp, cấp/thu hồi quyền. Xem không kéo theo quyền sửa.
+ * Phân quyền báo giá theo SALE PHỤ TRÁCH MÃ KHÁCH (specs/truong-bp-sale, chốt 29/11/2026):
+ * - Sale đang phụ trách mã khách của báo giá: xem và thao tác mọi báo giá của mã đó, mọi trạng thái — kể cả
+ *   báo giá do sale trước tạo. Người tạo (created_by) chỉ còn là thông tin lịch sử.
+ * - Sale khác (`quotation.manage`): không thấy báo giá của nhau ở bất kỳ trạng thái nào (404), kể cả bản đã chốt.
+ *   Đã bỏ chia sẻ báo giá (quotation_collaborator): muốn người khác làm thì Trưởng BP chuyển mã khách.
+ * - Trưởng BP Thị trường (`quotation.approve`): xem mọi bản đã gửi + nháp đã vào luồng duyệt; nháp chưa gửi duyệt
+ *   là của riêng sale.
+ * - Người chỉ xem còn lại (Quản lý, Tổng quản…): xem bản đã gửi; DRAFT/READY coi như không tồn tại (404).
  */
 export const PRIVATE_STATUSES = ['DRAFT', 'READY'] as const;
-/** Trạng thái ai cũng xem được (báo giá khách đã chốt). */
-export const PUBLIC_STATUSES = ['CONFIRMED'] as const;
 
 interface AccessHeader {
   id: number;
-  quotationNumber: string;
-  createdBy: number;
   status: string;
-  /** NONE | PENDING | APPROVED | REJECTED — nháp đã gửi duyệt thì Tổng quản xem được. */
+  /** NONE | PENDING | APPROVED | REJECTED — nháp đã gửi duyệt thì Trưởng BP Thị trường xem được. */
   approvalStatus?: string;
 }
 
-/** Seller (có quyền lập báo giá): chỉ thấy báo giá mình tạo, được chia sẻ, hoặc đã chốt. */
+/** Sale (có quyền lập báo giá): chỉ thấy báo giá của mã khách mình đang phụ trách. */
 export const isOwnOnlyViewer = (permissions?: ReadonlySet<string>) =>
   permissions?.has(Permission.QuotationManage) ?? false;
 
 const isPrivate = (status: string) => (PRIVATE_STATUSES as readonly string[]).includes(status);
 
-export async function canManageQuotation(db: Executor, q: AccessHeader, actorId: number) {
-  return q.createdBy === actorId || collaborators.isCollaborator(db, q.quotationNumber, actorId);
+/** Người thao tác là sale đang phụ trách mã khách của báo giá. */
+export async function canManageQuotation(db: Executor, q: Pick<AccessHeader, 'id'>, actorId: number) {
+  return (await partnerOwnerRepository.ownerOfQuotation(db, q.id)) === actorId;
 }
 
-const isPublic = (status: string) => (PUBLIC_STATUSES as readonly string[]).includes(status);
-
-/** Nháp đã vào luồng duyệt (gửi duyệt, đã duyệt, bị trả về) — Tổng quản cần mở để duyệt / xem lại. */
+/** Nháp đã vào luồng duyệt (gửi duyệt, đã duyệt, bị trả về) — Trưởng BP Thị trường cần mở để duyệt / xem lại. */
 const inApprovalFlow = (q: AccessHeader) => (q.approvalStatus ?? 'NONE') !== 'NONE';
 
 /**
- * isReviewer: `quotation.approve` (mặc định Tổng quản) → thấy mọi bản đã gửi + nháp đã gửi duyệt; nháp chưa
- * gửi duyệt của người khác thì 404.
- * ownOnly: seller → bản đã gửi của người khác cũng riêng tư (chỉ bản đã chốt là công khai).
+ * isReviewer: `quotation.approve` → thấy mọi bản đã gửi + nháp đã gửi duyệt.
+ * ownOnly: sale → chỉ báo giá của mã khách mình phụ trách, mọi trạng thái.
  */
 export async function assertQuotationVisible(
   db: Executor,
@@ -55,18 +49,13 @@ export async function assertQuotationVisible(
   isReviewer = false,
   ownOnly = false,
 ) {
-  if (isPublic(q.status)) return;
   const hidden = isReviewer ? isPrivate(q.status) && !inApprovalFlow(q) : ownOnly || isPrivate(q.status);
   if (hidden && !(await canManageQuotation(db, q, actorId))) throw new NotFoundError('báo giá', q.id);
 }
 
-export async function assertQuotationManager(db: Executor, q: AccessHeader, actorId: number) {
+export async function assertQuotationManager(db: Executor, q: Pick<AccessHeader, 'id'>, actorId: number) {
   if (!(await canManageQuotation(db, q, actorId)))
-    throw new ForbiddenError('Chỉ người tạo hoặc người được cấp quyền mới thao tác được báo giá này.');
-}
-
-export function assertQuotationOwner(q: AccessHeader, actorId: number, message: string) {
-  if (q.createdBy !== actorId) throw new ForbiddenError(message);
+    throw new ForbiddenError('Chỉ sale đang phụ trách mã khách này mới thao tác được báo giá.');
 }
 
 /**
