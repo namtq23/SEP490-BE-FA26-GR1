@@ -47,7 +47,7 @@ BEGIN
   PERFORM set_config('app.user_id',actor::text,true);
   INSERT INTO supplier(code,name,service_category,status,country_id,administrative_area_id)
     VALUES('DEMO-AIT-VEG','Demo Vegetarian Supplier','DINING','ACTIVE',(SELECT id FROM country WHERE code='VN'),area)
-    ON CONFLICT(code) DO NOTHING;
+    ON CONFLICT(code) DO UPDATE SET status='ACTIVE'; -- file gỡ có thể đã chuyển INACTIVE
   SELECT id INTO v_supplier_id FROM supplier WHERE code='DEMO-AIT-VEG';
   SELECT id INTO vegetarian FROM restaurant WHERE restaurant.supplier_id=v_supplier_id;
   IF vegetarian IS NULL THEN
@@ -75,7 +75,7 @@ BEGIN
   LOOP
     INSERT INTO supplier(code,name,service_category,status,country_id,administrative_area_id)
       VALUES(r.code,r.name,'ATTRACTION','ACTIVE',(SELECT id FROM country WHERE code='VN'),ninh_area)
-      ON CONFLICT(code) DO NOTHING;
+      ON CONFLICT(code) DO UPDATE SET status='ACTIVE'; -- file gỡ có thể đã chuyển INACTIVE
     SELECT id INTO v_supplier_id FROM supplier WHERE code=r.code;
     SELECT id INTO v_attraction_id FROM attraction WHERE supplier_id=v_supplier_id;
     IF v_attraction_id IS NULL THEN INSERT INTO attraction(supplier_id,name) VALUES(v_supplier_id,r.name) RETURNING id INTO v_attraction_id; END IF;
@@ -93,7 +93,7 @@ BEGIN
   END LOOP;
   INSERT INTO supplier(code,name,service_category,status,country_id,administrative_area_id)
     VALUES('DEMO-AIT-NINH-HOTEL','Demo Ninh Binh Hotel','ACCOMMODATION','ACTIVE',(SELECT id FROM country WHERE code='VN'),ninh_area)
-    ON CONFLICT(code) DO NOTHING;
+    ON CONFLICT(code) DO UPDATE SET status='ACTIVE'; -- file gỡ có thể đã chuyển INACTIVE
   SELECT id INTO v_supplier_id FROM supplier WHERE code='DEMO-AIT-NINH-HOTEL';
   SELECT id INTO v_hotel FROM hotel WHERE supplier_id=v_supplier_id;
   IF v_hotel IS NULL THEN

@@ -1,4 +1,4 @@
--- Demo/eval AIT — chỉ cho DB test/demo biệt lập. Chạy sau 07 và 10; cần migration 0056–0060.
+-- Demo/eval AIT — chỉ cho DB test/demo biệt lập. Chạy sau 07 và 10; cần migration 0057–0061.
 -- Namespace DEMO-AIT- (thị trường) và AIT-EVAL- (yêu cầu). Chạy lại nhiều lần không tạo trùng.
 --  * Thị trường nói tiếng Trung: Trung Quốc đại lục (DEMO-AIT-CN, có ở seed 10), Hồng Kông – Macao, Đài Loan,
 --    Singapore.

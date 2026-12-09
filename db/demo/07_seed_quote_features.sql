@@ -8,7 +8,8 @@
 --
 -- Không gán ID cố định, không xoá dữ liệu khác. Chạy lại được (idempotent). Gỡ bằng 07_seed_quote_features_down.sql.
 -- Namespace: mã NCC DEMO-QF-*.
-SET search_path = bbk_travel;
+-- Giữ public như kết nối mặc định (src/db/database.ts): pool dùng lại phiên này vẫn thấy toán tử vector.
+SET search_path = bbk_travel, public;
 
 BEGIN;
 

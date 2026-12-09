@@ -64,6 +64,7 @@ export const DraftResponseSchema = z.object({
     pricePerPerson: z.number().nullable(),
     currency: z.string().nullable(),
     missingPriceCount: z.number(),
+    error: z.string().nullable(),
     withinBudget: z.boolean().nullable(),
     budgetGap: z.number().nullable(),
   }),

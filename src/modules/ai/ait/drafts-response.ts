@@ -26,6 +26,8 @@ export function draftResponse(
       pricePerPerson: row.estimatedPricePerPerson === null ? null : Number(row.estimatedPricePerPerson),
       currency: row.estimateCurrency,
       missingPriceCount: row.missingPriceCount,
+      /** Lý do không ước được giá (thiếu ngày/phân khúc/tỷ giá, lỗi nghiệp vụ…); null khi ước được. */
+      error: row.plan.meta.estimateError ?? null,
       ...budgetFit(
         row.estimatedPricePerPerson === null ? null : Number(row.estimatedPricePerPerson),
         request.budgetPerPerson === null ? null : Number(request.budgetPerPerson),
