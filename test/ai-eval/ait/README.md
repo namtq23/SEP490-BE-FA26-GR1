@@ -47,5 +47,5 @@ Review every drafted case (mode, reference tour, STRONG market) before moving it
 are hand-built, marked `synthetic: true`, and never count toward the real corpus. They let the whole
 pipeline run as soon as a key is available. Plans/ranking reference the requests and markets of
 `db/demo/11_seed_ait_eval.sql` (CN, HK–MO, TW, SG; run after demo seeds 07 and 10, on a test/demo
-database with migrations 0056–0060). Their reference tour is the template `DEMO-AIT-A`, not a tour
+database with migrations 0057–0061). Their reference tour is the template `DEMO-AIT-A`, not a tour
 Sale sent, so retention only shows how far the draft moves from the template.
