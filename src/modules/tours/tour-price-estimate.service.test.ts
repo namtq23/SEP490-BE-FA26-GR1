@@ -4,7 +4,7 @@ import { fakeDb } from '../../../test/helpers/fakes.js';
 import type { DB } from '../../db/database.js';
 import { BusinessRuleError } from '../../shared/errors/index.js';
 import type { TourPriceEstimateRepository } from './tour-price-estimate.repository.js';
-import { createTourPriceEstimateService, focFor } from './tour-price-estimate.service.js';
+import { createTourPriceEstimateService, focFor, splitGroup } from './tour-price-estimate.service.js';
 import { createTourQuotationService } from './tour-quotation.service.js';
 
 const db = fakeDb as unknown as Kysely<DB>;
@@ -29,6 +29,17 @@ describe('focFor', () => {
     expect(focFor(15)).toBe(1);
     expect(focFor(29)).toBe(1);
     expect(focFor(30)).toBe(2);
+  });
+});
+
+describe('splitGroup', () => {
+  it('tổng số người của yêu cầu đã gồm FOC: tách 1 FOC cho mỗi 15 khách trả tiền', () => {
+    expect(splitGroup(20)).toEqual({ paying: 19, foc: 1 });
+    expect(splitGroup(15)).toEqual({ paying: 15, foc: 0 });
+    expect(splitGroup(16)).toEqual({ paying: 15, foc: 1 });
+    expect(splitGroup(32)).toEqual({ paying: 30, foc: 2 });
+    expect(splitGroup(31)).toEqual({ paying: 30, foc: 1 });
+    expect(splitGroup(0)).toEqual({ paying: 0, foc: 0 });
   });
 });
 
@@ -95,7 +106,7 @@ describe('tour-price-estimate.service estimate()', () => {
     expect(repo.latestUsdRate).not.toHaveBeenCalled();
   });
 
-  it('tính giá ước tính thành công: số khách chỉ gồm người lớn, FOC, markup, tỷ giá, số dòng chưa khớp giá', async () => {
+  it('tính giá ước tính thành công: số người lớn là tổng đã gồm FOC, markup, tỷ giá, số dòng chưa khớp giá', async () => {
     days.mockResolvedValue([
       {
         dayNumber: 1,
@@ -122,7 +133,7 @@ describe('tour-price-estimate.service estimate()', () => {
       pricePerPerson: 61.6,
       totalAmount: 1232,
       currency: 'USD',
-      paying: 18,
+      paying: 17,
       foc: 1,
       markupPercent: 10,
       exchangeRate: 24000,
@@ -133,13 +144,13 @@ describe('tour-price-estimate.service estimate()', () => {
     expect(actorId).toBe(7);
     expect(tourId).toBe(1);
     expect(body).toMatchObject({
-      payingGuestCount: 18,
+      payingGuestCount: 17,
       focGuestCount: 1,
       currencyCode: 'USD',
       exchangeRate: 24000,
       markupPercent: 10,
     });
-    // Dòng visa bị loại khỏi báo giá (UC-D09); xe chọn loại ghế nhỏ nhất đủ chỗ (18 khách + 1 FOC + 1 HDV = 20).
+    // Dòng visa bị loại khỏi báo giá (UC-D09); xe chọn loại ghế nhỏ nhất đủ chỗ (đoàn 18 người = 17 trả tiền + 1 FOC, cộng 1 HDV = 19).
     expect(body.items).toHaveLength(2);
     expect(body.items.find((i: { tourItemId: number }) => i.tourItemId === 101)).toMatchObject({
       quantity: 1,
