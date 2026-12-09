@@ -8,6 +8,7 @@ import { createLogger } from './shared/logger.js';
 const env = loadEnv();
 const logger = createLogger(env);
 const database = createDatabase({ connectionString: env.DATABASE_URL, max: env.DB_POOL_MAX });
+if (env.AI_FAKE) logger.warn('AI_FAKE=true: dùng AI giả lập, kết quả chỉ để chạy thử luồng');
 const app = createApp({ env, db: database.db, runInTx: createTxRunner(database.db), logger });
 
 // Worker nhúng AI (BE-AIR §5.5) chạy trong tiến trình API khi AI bật.

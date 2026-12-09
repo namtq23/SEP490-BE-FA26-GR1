@@ -30,4 +30,10 @@ describe('loadEnv — AI', () => {
     const env = loadEnv({ ...base, AI_ENABLED: '1', OPENAI_API_KEY: 'k', OPENAI_CHAT_MODEL: 'm' });
     expect(env.AI_ENABLED).toBe(true);
   });
+
+  it('lets AI_FAKE run without an OpenAI key but never in production', () => {
+    const env = loadEnv({ ...base, AI_ENABLED: 'true', AI_FAKE: 'true' });
+    expect(env.AI_FAKE).toBe(true);
+    expect(() => loadEnv({ ...base, NODE_ENV: 'production', AI_FAKE: 'true' })).toThrow(/AI_FAKE/);
+  });
 });
