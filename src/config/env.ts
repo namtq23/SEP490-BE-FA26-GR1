@@ -52,6 +52,8 @@ const envSchema = z.object({
   // Trợ lý AI (spec BE-AIR §5.1): tắt → mọi /ai/* trả 503.
   AI_ENABLED: booleanFlag,
   AIT_ENABLED: booleanFlag,
+  /** Chỉ local: dùng client AI giả (không gọi OpenAI, không tốn tiền) để chạy thử luồng. Cấm khi production. */
+  AI_FAKE: booleanFlag,
   AI_PLAN_MODEL: z
     .string()
     .trim()
@@ -85,8 +87,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     const issues = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`).join('\n');
     throw new Error(`Cấu hình môi trường không hợp lệ:\n${issues}`);
   }
-  // Bật AI thì bắt buộc có khoá và model chat.
-  if (parsed.data.AI_ENABLED) {
+  if (parsed.data.AI_FAKE && parsed.data.NODE_ENV === 'production')
+    throw new Error('Cấu hình môi trường không hợp lệ:\n  - AI_FAKE: Không được bật khi NODE_ENV=production');
+  // Bật AI thì bắt buộc có khoá và model chat (trừ khi chạy AI giả).
+  if (parsed.data.AI_ENABLED && !parsed.data.AI_FAKE) {
     const missing = (['OPENAI_API_KEY', 'OPENAI_CHAT_MODEL'] as const).filter((k) => !parsed.data[k]);
     if (missing.length) {
       const issues = missing.map((k) => `  - ${k}: Bắt buộc khi AI_ENABLED=true`).join('\n');

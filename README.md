@@ -236,7 +236,8 @@ Trợ lý AI (spec BE-AIR/BE-AQA) — mặc định tắt, mọi `/ai/*` trả 5
 
 | Biến | Mặc định | Ghi chú |
 | --- | --- | --- |
-| `AI_ENABLED` | `false` | Bật thì bắt buộc có `OPENAI_API_KEY` và `OPENAI_CHAT_MODEL` |
+| `AI_ENABLED` | `false` | Bật thì bắt buộc có `OPENAI_API_KEY` và `OPENAI_CHAT_MODEL` (trừ khi `AI_FAKE=true`) |
+| `AI_FAKE` | `false` | Chỉ local: dùng AI giả lập để bấm thử luồng AI không cần khoá OpenAI; kết quả không phản ánh chất lượng model; cấm khi `NODE_ENV=production` |
 | `OPENAI_API_KEY` | — | Không log, không trả về client |
 | `OPENAI_CHAT_MODEL` | — | Model hỗ trợ Structured Outputs + function calling |
 | `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | 1536 chiều; đổi model thì phải nhúng lại toàn bộ |
