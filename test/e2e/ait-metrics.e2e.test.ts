@@ -9,6 +9,9 @@ describe('AIT metrics on isolated migrated database', () => {
     // AIT endpoints are guarded by AI_ENABLED && AIT_ENABLED (503 otherwise); enable both for this isolated run.
     process.env.AI_ENABLED = 'true';
     process.env.AIT_ENABLED = 'true';
+    // Không gọi model thật: CI không có khoá, chỉ cần cấu hình AI hợp lệ.
+    process.env.OPENAI_API_KEY ||= 'test';
+    process.env.OPENAI_CHAT_MODEL ||= 'fake';
     ctx = createE2EContext();
     token = await login(ctx.app, 'admin@bbk.local');
   });

@@ -11,6 +11,9 @@ describe('AIT market affinity configuration', () => {
   beforeAll(async () => {
     process.env.AI_ENABLED = 'true';
     process.env.AIT_ENABLED = 'true';
+    // Không gọi model thật: CI không có khoá, chỉ cần cấu hình AI hợp lệ.
+    process.env.OPENAI_API_KEY ||= 'test';
+    process.env.OPENAI_CHAT_MODEL ||= 'fake';
     ctx = createE2EContext();
     admin = await login(ctx.app, 'admin@bbk.local');
     sale = await login(ctx.app, 'SALE-01');
