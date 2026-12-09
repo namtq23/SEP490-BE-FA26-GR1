@@ -1954,7 +1954,7 @@ CREATE INDEX ix_partner_agent_owner_history_to ON bbk_travel.partner_agent_owner
 CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON bbk_travel.partner_agent_owner_history
   FOR EACH ROW EXECUTE FUNCTION bbk_travel.audit_change();
 
--- BE-AIT phase 1 (0056-0058)
+-- BE-AIT phase 1 (0057-0059)
 BEGIN;
 ALTER TABLE bbk_travel.quotation_feedback
   ADD COLUMN IF NOT EXISTS country_code VARCHAR(2) CHECK (country_code ~ '^[A-Z]{2}$'),
