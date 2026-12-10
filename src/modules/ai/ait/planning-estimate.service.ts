@@ -1,7 +1,7 @@
 import type { Kysely, Transaction } from 'kysely';
 import type { DB } from '../../../db/database.js';
 import type { TxRunner } from '../../../db/transaction.js';
-import { dryRunTx, focFor } from '../../tours/tour-price-estimate.service.js';
+import { dryRunTx, splitGroup } from '../../tours/tour-price-estimate.service.js';
 import { toursRepository } from '../../tours/tours.repository.js';
 import { tourQuotationRepository } from '../../tours/tour-quotation.repository.js';
 import { tourPriceEstimateRepository } from '../../tours/tour-price-estimate.repository.js';
@@ -47,8 +47,7 @@ export async function estimatePlan(
       const rate = await tourPriceEstimateRepository.latestUsdRate(trx);
       if (!market || !rate) return { ...missing, error: 'Chưa cấu hình phân khúc hoặc tỷ giá.' };
       const { tourId } = await writePlanTour(trx, actorId, request.id, plan, null);
-      const paying = request.adultCount!;
-      const foc = focFor(paying);
+      const { paying, foc } = splitGroup(request.adultCount!);
       const items: QuoteFromTour['items'] = [];
       for (const day of await toursRepository.days(trx, tourId))
         for (const i of day.items) {

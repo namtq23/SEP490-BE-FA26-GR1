@@ -21,11 +21,21 @@ const skipOwnerCheck = async () => {};
  * giường 50% giá đoàn, 6–12 tuổi ngủ chung giường 65%, trẻ chiếm giường tính như người lớn → báo giá chỉ
  * tính số khách, không tính số trẻ em (Sale cộng trẻ chiếm giường vào số khách khi đã rõ).
  */
-export const payingGuests = (input: Pick<TourEstimateInput, 'adultCount'>) => Math.max(0, input.adultCount);
 
 /** FOC đoàn khi ước tính: 1 khách miễn phí cho mỗi 15 khách trả tiền (spec BE-AIR §6.3). */
 export const FOC_EVERY = 15;
 export const focFor = (paying: number) => Math.floor(paying / FOC_EVERY);
+/**
+ * Số người trong yêu cầu tour là tổng cả đoàn, đã gồm FOC (quyết định 10/12/2026): tách FOC ra theo tỷ lệ 1/15,
+ * tức FOC = floor(tổng / 16). Ví dụ 20 → 19 + 1, 32 → 30 + 2, 15 → 15 + 0.
+ */
+export const splitGroup = (total: number) => {
+  const people = Math.max(0, total);
+  const foc = Math.floor(people / (FOC_EVERY + 1));
+  return { paying: people - foc, foc };
+};
+export const payingGuests = (input: Pick<TourEstimateInput, 'adultCount'>) =>
+  splitGroup(input.adultCount).paying;
 
 /** Đơn vị mặc định khi tour mẫu để trống — giống FE (UNIT_OPTIONS, phần tử đầu theo loại). */
 const DEFAULT_UNIT: Record<string, string> = {
@@ -99,8 +109,7 @@ export function createTourPriceEstimateService(deps: { db: Kysely<DB>; repo?: To
 
   /** Dữ liệu tạo báo giá mà form FE sẽ gửi cho cùng yêu cầu (không chọn tay giá nào). */
   async function quoteInput(input: TourEstimateInput, markup: number, rate: number) {
-    const paying = payingGuests(input);
-    const foc = focFor(paying);
+    const { paying, foc } = splitGroup(input.adultCount);
     const persons = paying + foc;
     const days = await tours.days(deps.db, input.tourId);
     const items: QuoteFromTour['items'] = [];

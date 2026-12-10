@@ -241,7 +241,7 @@ describe('BE-AIR-07: trip suggestions', () => {
     expect(c[2].scoreParts.days).toBe(0.5);
     expect(c[0].estimate).toMatchObject({
       currency: 'USD',
-      paying: 20,
+      paying: 19, // yêu cầu 20 người đã gồm FOC → 19 + 1
       foc: 1,
       missingPriceCount: 2,
       // Còn dòng thiếu giá → giá là mức sàn, chưa kết luận được "vừa ngân sách".

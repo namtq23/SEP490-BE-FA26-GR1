@@ -25,7 +25,11 @@ describe('BE-AIR-06: tour price estimate', () => {
     ctx = createE2EContext();
     const db = ctx.database.db;
     actorId = (
-      await db.selectFrom('appUser').select('id').where('employeeCode', '=', 'SALE-01').executeTakeFirstOrThrow()
+      await db
+        .selectFrom('appUser')
+        .select('id')
+        .where('employeeCode', '=', 'SALE-01')
+        .executeTakeFirstOrThrow()
     ).id;
     const room = await db
       .selectFrom('servicePrice')
@@ -137,7 +141,7 @@ describe('BE-AIR-06: tour price estimate', () => {
       partnerAgentId: partnerId,
       marketSegmentId: segmentId,
       startDate,
-      adultCount: 30,
+      adultCount: 32, // đoàn 32 người đã gồm FOC → 30 trả tiền + 2 FOC
       childCount: 0,
       exchangeRate: 26000,
     });
