@@ -1,5 +1,9 @@
 import { z } from '../../docs/zod.js';
 import { KNOWLEDGE_SOURCE_TYPES } from './knowledge.types.js';
+import { MAX_DOCUMENT_BYTES } from './documents/document-file.js';
+
+/** Độ dài base64 của file lớn nhất cho phép, cộng chỗ cho tiền tố data URL. */
+export const MAX_DOCUMENT_BASE64_CHARS = Math.ceil(MAX_DOCUMENT_BYTES / 3) * 4 + 256;
 
 export const ReindexBodySchema = z
   .strictObject({
@@ -68,8 +72,11 @@ export const ParseResultSchema = z
 export const DocumentMarkdownBodySchema = z
   .strictObject({
     fileName: z.string().trim().min(1).max(255),
-    /** Nội dung file base64 (PDF, .doc, .docx; có thể kèm tiền tố data URL), tối đa 30 MB — kiểm ở service để trả 422. */
-    contentBase64: z.string().min(1).max(15_000_000),
+    /**
+     * Nội dung file base64 (PDF, .doc, .docx; có thể kèm tiền tố data URL). Giới hạn chuỗi đủ cho file 30 MB
+     * (base64 dài hơn 4/3); dung lượng thật kiểm ở service để trả 422 với câu rõ ràng.
+     */
+    contentBase64: z.string().min(1).max(MAX_DOCUMENT_BASE64_CHARS),
   })
   .openapi('AiDocumentMarkdownInput');
 
