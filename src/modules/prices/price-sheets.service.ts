@@ -5,6 +5,7 @@ import { toPage } from '../../shared/http/pagination.js';
 import { omit } from '../../shared/object.js';
 import { validateTicketPatches } from './ticket-sheet-validation.js';
 import { validateRestaurantPatches } from './restaurant-sheet-validation.js';
+import { fillVehicleTypes } from './vehicle-sheet-validation.js';
 import {
   serviceTypeOfCategory,
   usesMarketSegments,
@@ -297,7 +298,11 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
         if (sheet.serviceType === 'attraction') await validateTicketPatches(trx, sheet, body.patches, repo);
         if (sheet.serviceType === 'restaurant')
           await validateRestaurantPatches(trx, sheet, body.patches, repo);
-        for (const patch of body.patches) {
+        const patches =
+          sheet.serviceType === 'vehicle'
+            ? await fillVehicleTypes(trx, sheet, body.patches, repo)
+            : body.patches;
+        for (const patch of patches) {
           await repo.upsertCell(trx, id, sheet.serviceType as never, patch);
         }
         const action = body.meta?.action ?? 'edited';
@@ -382,8 +387,7 @@ export function createPriceSheetsService(deps: PriceSheetsServiceDeps) {
           cellCount: progress.filled,
         });
 
-        if (!direct)
-          return found(await repo.findPriceSheet(trx, id), 'bảng giá', id);
+        if (!direct) return found(await repo.findPriceSheet(trx, id), 'bảng giá', id);
 
         const season = found(await repo.findSeasonRange(trx, sheet.seasonId), 'mùa', sheet.seasonId);
         const { from, to } = effectiveRange(contract, season);

@@ -331,6 +331,8 @@ export const priceSheetsRepository = {
       focFreeQuantity: patch.focFreeQuantity,
       extraKmPrice: patch.extraKmPrice,
       note: patch.note,
+      // Bảng giá xe: đổi loại xe của ô (chọn ở đầu hàng tuyến); các loại khác không gửi trường này.
+      vehicleTypeId: patch.vehicleTypeId,
     });
 
     if (existing) {
