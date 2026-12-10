@@ -80,10 +80,14 @@ export function validatePlan(plan: ItineraryPlan, candidates: PlanCandidate[], r
         seen.add(c.targetId);
       }
       if (c.kind === 'TRANSPORT') {
-        if (c.hours === null) unknownDrive = true;
-        else drive += Number(c.hours);
         const previous = plan.days.find((d) => d.dayNumber === day.dayNumber - 1);
         const from = previous?.overnightArea ?? day.area;
+        // Giới hạn giờ xe chỉ cho ngày chuyển tỉnh: xe trong một tỉnh (city tour trọn ngày, đón tiễn) là giờ thuê
+        // xe phục vụ, không phải giờ khách ngồi di chuyển (quyết định 10/12/2026).
+        if (from.id !== day.area.id) {
+          if (c.hours === null) unknownDrive = true;
+          else drive += Number(c.hours);
+        }
         // Route endpoints are free text in current schema: accept only named endpoints matching known areas.
         if (
           from.id !== day.area.id &&

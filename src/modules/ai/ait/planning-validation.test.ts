@@ -128,22 +128,41 @@ describe('BE-AIT hard planning validation', () => {
       expect.arrayContaining(['NO_SHOPPING', 'PRICE_EXPIRED']),
     );
   });
+  it('counts drive hours only on a day that moves to another province', () => {
+    const long = candidates.map((c) => (c.kind === 'TRANSPORT' ? { ...c, hours: 8 } : c));
+    // Ngày 1 ở Hà Nội: xe trọn ngày 8 giờ trong tỉnh không tính vào giới hạn.
+    const city = plan();
+    city.days[0]!.items.push(mappedItem(long[3]!));
+    expect(validatePlan(city, long, rules).violations.map((v) => v.code)).not.toContain('TRANSFER_TIME');
+    // Ngày 2 chuyển sang Quảng Ninh: 8 giờ xe vượt giới hạn 6 giờ.
+    const move = plan();
+    move.days[1]!.area = { id: 2, name: 'Quảng Ninh' };
+    move.days[1]!.items.push(mappedItem(long[3]!));
+    expect(validatePlan(move, long, rules).violations.map((v) => v.code)).toContain('TRANSFER_TIME');
+  });
   it('rejects excess drive hours but unknown hours only warn', () => {
+    // Ngày 2 chuyển Hà Nội → Quảng Ninh bằng tuyến nối đúng hai tỉnh.
+    const leg = { origin: 'Hà Nội', destination: 'Quảng Ninh' };
+    const moved: PlanRules = {
+      ...rules,
+      expectedAreas: [rules.expectedAreas[0]!, { day: 2, areaId: 2, overnightAreaId: null }],
+    };
     const p = plan();
-    p.days[0]!.items.push(mappedItem(candidates[3]!));
+    p.days[1]!.area = { id: 2, name: 'Quảng Ninh' };
+    p.days[1]!.items.push(mappedItem(candidates[3]!));
     expect(
       validatePlan(
         p,
-        candidates.map((c) => (c.kind === 'TRANSPORT' ? { ...c, hours: 7 } : c)),
-        rules,
+        candidates.map((c) => (c.kind === 'TRANSPORT' ? { ...c, hours: 7, ...leg } : c)),
+        moved,
       ).violations.map((v) => v.code),
     ).toContain('TRANSFER_TIME');
     const checked = validatePlan(
       p,
-      candidates.map((c) => (c.kind === 'TRANSPORT' ? { ...c, hours: null } : c)),
-      rules,
+      candidates.map((c) => (c.kind === 'TRANSPORT' ? { ...c, hours: null, ...leg } : c)),
+      moved,
     );
-    expect(checked.violations).toEqual([]);
+    expect(checked.violations.map((v) => v.code)).not.toContain('TRANSFER_TIME');
     expect(checked.warnings[0]?.code).toBe('UNKNOWN_TRANSFER');
   });
   it('refuses displaced customer musts without a reason', () => {
