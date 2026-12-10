@@ -2,6 +2,7 @@ import type { Executor } from '../../db/database.js';
 import { supplierDocJobs } from '../ai/sources/supplier-doc-jobs.js';
 import type { ApprovalsRepository } from './approvals.repository.js';
 import { pricingUnitOf, type PriceSheetsRepository } from './price-sheets.repository.js';
+import { assertVehicleTypes } from './vehicle-sheet-validation.js';
 
 /**
  * Phần "ghi nhận đã duyệt" dùng chung cho hai lối vào: người duyệt bấm Duyệt ở hàng đợi
@@ -43,6 +44,14 @@ export async function applyApproval(
 ) {
   const { sheet, actorId, effectiveFrom, effectiveTo } = input;
   const note = input.note ?? null;
+  if (sheet.serviceType === 'vehicle') {
+    const full = await repos.priceSheets.findPriceSheet(trx, sheet.id);
+    const routes = full ? await repos.priceSheets.listServiceItems(trx, 'vehicle', full.supplierId) : [];
+    assertVehicleTypes(
+      await repos.priceSheets.listCells(trx, sheet.id),
+      (id) => routes.find((r) => r.id === id)?.name ?? `#${id}`,
+    );
+  }
 
   // Bảng giá đã duyệt trước đó của cùng HĐ x mùa bị thay thế hoàn toàn.
   const others = await repos.priceSheets.otherApprovedSheets(
