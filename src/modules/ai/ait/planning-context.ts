@@ -107,7 +107,10 @@ export async function planningContext(
       body.mode === 'FROM_CUSTOMER'
         ? named.length === 1
           ? named[0]!.id
-          : null
+          : // Ngày nhập tay chưa ghi tỉnh: yêu cầu chỉ có một tỉnh/thành thì ngày đó ở tỉnh ấy.
+            !customer?.province && requestAreaIds.length === 1
+            ? requestAreaIds[0]!
+            : null
         : body.mode === 'COMPOSE'
           ? composed[day - 1]
           : baseDay?.administrativeAreaId;
