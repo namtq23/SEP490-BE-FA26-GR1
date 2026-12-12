@@ -325,7 +325,6 @@ describe('AIT §17 scenario: India vs China on template A', () => {
     expect(draft.violations).toEqual([]);
     expect(draft.ops.length).toBeGreaterThan(0);
     expect(draft.ops.every((o) => o.opId && o.source && o.preselected !== undefined)).toBe(true);
-    // Người dựng nháp không phải sale phụ trách mã khách vẫn có giá ước tính (ước giá không tạo báo giá thật).
     expect(draft.estimate.error).toBeNull();
     expect(draft.estimate.pricePerPerson).not.toBeNull();
     const applied = await drafts.apply(actor, requestId, draft.id, { opIds: draft.ops.map((o) => o.opId) });
@@ -368,13 +367,7 @@ describe('AIT §17 scenario: India vs China on template A', () => {
       Number(segment!.markupMin ?? 0),
       rate!,
     );
-    // Chỉ so giá: bỏ kiểm tra sale phụ trách (actor là admin, mã khách có thể do sale khác phụ trách sau seed 06).
-    const noOwnerCheck = async () => {};
-    const quote = await createTourQuotationService(db(), runInTx(), noOwnerCheck).create(
-      actor,
-      applied.tourId,
-      body,
-    );
+    const quote = await createTourQuotationService(db(), runInTx()).create(actor, applied.tourId, body);
     expect(Number(quote.pricePerPerson)).toBeCloseTo(draft.estimate.pricePerPerson!, 2);
 
     // 4 (cont.). Feedback of a trip run from the BS copy rolls up to template A.

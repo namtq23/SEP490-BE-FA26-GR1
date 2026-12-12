@@ -146,9 +146,9 @@ export interface SendCheckServiceDeps extends QuotationRepos {
 }
 
 const APPROVAL_MESSAGES: Record<string, string> = {
-  NONE: 'Cần Trưởng BP Thị trường duyệt trước khi gửi khách: bấm "Gửi duyệt"',
-  REJECTED: 'Trưởng BP Thị trường đã trả về báo giá: sửa theo góp ý rồi gửi duyệt lại',
-  PENDING: 'Báo giá đang chờ Trưởng BP Thị trường duyệt',
+  NONE: 'Cần Tổng quản duyệt trước khi gửi khách: bấm "Gửi duyệt"',
+  REJECTED: 'Tổng quản đã trả về báo giá: sửa theo góp ý rồi gửi duyệt lại',
+  PENDING: 'Báo giá đang chờ Tổng quản duyệt',
 };
 
 /**

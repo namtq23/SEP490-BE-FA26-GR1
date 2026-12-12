@@ -1,6 +1,6 @@
 /** Scope is derived from authenticated DB memberships, never from query parameters. */
 export function repositoryCategories(access: { roles: string[]; departments: string[] }): string[] | null {
-  if (access.roles.some((role) => ['SALE', 'QUAN_TRI', 'TONG_QUAN', 'TRUONG_BP_SALE'].includes(role))) return null;
+  if (access.roles.some((role) => ['SALE', 'QUAN_TRI', 'TONG_QUAN'].includes(role))) return null;
   const byDepartment: Record<string, string[]> = {
     LUU_TRU: ['ACCOMMODATION'],
     XE_VISA: ['TRANSPORT', 'VISA'],

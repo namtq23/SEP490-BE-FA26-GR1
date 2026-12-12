@@ -18,22 +18,13 @@ import { suggestServiceQuantity } from './tour-quotation-suggestion.js';
 import { quotationDraftsRepository as drafts } from './quotation-drafts.repository.js';
 import { tourQuoteUnitsMatch } from './tour-quotation-unit.js';
 import { isVisa } from './visa-policy.js';
-import {
-  assertCanQuoteFor as defaultAssertCanQuoteFor,
-  type AssertCanQuoteFor,
-} from '../partners/partner-access.js';
 
 export function addTourDays(date: string, offset: number) {
   const d = new Date(`${date}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + offset);
   return d.toISOString().slice(0, 10);
 }
-export function createTourQuotationService(
-  db: Executor,
-  runInTx: TxRunner,
-  /** Chỉ sale phụ trách mã khách được lập báo giá cho mã đó (specs/truong-bp-sale §5). */
-  assertCanQuoteFor: AssertCanQuoteFor = defaultAssertCanQuoteFor,
-) {
+export function createTourQuotationService(db: Executor, runInTx: TxRunner) {
   return {
     async list(actorId: number, id: number) {
       if (!(await tours.find(db, id, actorId))) throw new NotFoundError('tour mẫu', id);
@@ -95,7 +86,6 @@ export function createTourQuotationService(
         if (template.status === 'ARCHIVED') throw new BusinessRuleError('Tour đã lưu trữ.');
         if (!(await repo.partner(trx, input.partnerAgentId)))
           throw new BusinessRuleError('Đối tác không tồn tại.');
-        await assertCanQuoteFor(trx, input.partnerAgentId, actorId);
         if (!(await repo.segment(trx, input.marketSegmentId)))
           throw new BusinessRuleError('Phân khúc không còn sử dụng.');
         const days = await tours.days(trx, id);

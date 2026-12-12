@@ -100,12 +100,7 @@ describe('E2E: per-line single-room supplement added to the total (E1-06)', () =
     await withTransaction(ctx.database.db, s.saleId!, async (trx) => {
       const partner = await trx
         .insertInto('partnerAgent')
-        .values((eb) => ({
-          ownerUserId: eb.selectFrom('appUser').select('id').where('employeeCode', '=', 'SALE-02'),
-          code: `PAS-${sfx}`,
-          name: 'Single Travel',
-          country: 'Korea',
-        }))
+        .values({ code: `PAS-${sfx}`, name: 'Single Travel', country: 'Korea' })
         .returning('id')
         .executeTakeFirstOrThrow();
       const tour = await trx

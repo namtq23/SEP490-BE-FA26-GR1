@@ -52,11 +52,7 @@ describe('BE-AIR-06: tour price estimate', () => {
       partnerId = (
         await trx
           .insertInto('partnerAgent')
-          .values((eb) => ({
-            ownerUserId: eb.selectFrom('appUser').select('id').where('employeeCode', '=', 'SALE-01'),
-            code: `EST-${suffix}`,
-            name: 'Estimate fixture',
-          }))
+          .values({ code: `EST-${suffix}`, name: 'Estimate fixture' })
           .returning('id')
           .executeTakeFirstOrThrow()
       ).id;

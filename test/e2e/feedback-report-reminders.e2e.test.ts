@@ -33,11 +33,7 @@ describe('E2E: UC-D08 feedback report and reminders', () => {
     await withTransaction(ctx.database.db, saleId, async (trx) => {
       const partner = await trx
         .insertInto('partnerAgent')
-        .values((eb) => ({
-          ownerUserId: eb.selectFrom('appUser').select('id').where('employeeCode', '=', 'SALE-02'),
-          code: `FRP-${sfx}`,
-          name: `Feedback Travel ${sfx}`,
-        }))
+        .values({ code: `FRP-${sfx}`, name: `Feedback Travel ${sfx}` })
         .returning('id')
         .executeTakeFirstOrThrow();
       const tour = await trx

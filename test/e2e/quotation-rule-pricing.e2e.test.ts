@@ -103,12 +103,7 @@ describe('E2E: quotation pricing rules (BE-RUL)', () => {
     await withTransaction(ctx.database.db, s.saleId!, async (trx) => {
       const partner = await trx
         .insertInto('partnerAgent')
-        .values((eb) => ({
-          ownerUserId: eb.selectFrom('appUser').select('id').where('employeeCode', '=', 'SALE-02'),
-          code: `PAR-${sfx}`,
-          name: 'Rule Travel',
-          country: 'Korea',
-        }))
+        .values({ code: `PAR-${sfx}`, name: 'Rule Travel', country: 'Korea' })
         .returning('id')
         .executeTakeFirstOrThrow();
       const tour = await trx

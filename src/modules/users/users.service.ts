@@ -5,7 +5,6 @@ import { BusinessRuleError, NotFoundError } from '../../shared/errors/index.js';
 import { toPage, type PageRequest } from '../../shared/http/pagination.js';
 import type { Mailer } from '../../shared/mailer.js';
 import { generateTemporaryPassword, type PasswordHasher } from '../../shared/security.js';
-import { partnerOwnerRepository } from '../partners/partner-owner.repository.js';
 import type { UsersRepository } from './users.repository.js';
 import type { CreateUserBody, UpdateUserBody, UserListQuery } from './users.schemas.js';
 import { renderWelcomeEmail } from './welcome-email.js';
@@ -18,8 +17,6 @@ export interface UsersServiceDeps {
   logger: Logger;
   mailer: Mailer;
   frontendUrl: string;
-  /** Số mã khách user đang phụ trách (0056): còn thì không ngưng hoạt động / bỏ vai trò Sale được. */
-  ownedPartnerCount?: (db: Executor, userId: number) => Promise<number>;
 }
 
 const ADMIN_ROLE_CODE = 'QUAN_TRI';
@@ -30,16 +27,6 @@ const fullName = (u: { firstName: string; middleName: string | null; lastName: s
 
 export function createUsersService(deps: UsersServiceDeps) {
   const { db, runInTx, repo } = deps;
-  const ownedPartnerCount = deps.ownedPartnerCount ?? partnerOwnerRepository.countOwnedBy;
-
-  /** Sale nghỉ việc: Trưởng BP Thị trường phải chuyển hết mã khách trước, để không còn mã khách "mồ côi". */
-  async function assertNoOwnedPartners(executor: Executor, id: number, action: string) {
-    const n = await ownedPartnerCount(executor, id);
-    if (n > 0)
-      throw new BusinessRuleError(
-        `Sale còn ${n} mã khách phụ trách: nhờ Trưởng BP Thị trường chuyển giao trước khi ${action}.`,
-      );
-  }
 
   async function attachRelations<T extends { id: number }>(executor: Executor, users: T[]) {
     const ids = users.map((u) => u.id);
@@ -76,7 +63,6 @@ export function createUsersService(deps: UsersServiceDeps) {
           : 'Không thể tự ngưng hoạt động tài khoản của mình',
       );
     return runInTx(actorId, async (trx) => {
-      if (status === 'INACTIVE') await assertNoOwnedPartners(trx, id, 'ngưng hoạt động tài khoản');
       if (!(await repo.update(trx, id, { status }))) throw new NotFoundError('người dùng', id);
       return get(id, trx);
     });
@@ -150,9 +136,6 @@ export function createUsersService(deps: UsersServiceDeps) {
           trx,
           [...new Set(roleIds)].filter((r) => !current.includes(r)),
         );
-        const saleRole = target.roles.find((r) => r.code === 'SALE');
-        if (saleRole && !roleIds.includes(saleRole.id))
-          await assertNoOwnedPartners(trx, id, 'bỏ vai trò Sale');
         await repo.replaceRoles(trx, id, [...new Set(roleIds)]);
         return get(id, trx);
       });
