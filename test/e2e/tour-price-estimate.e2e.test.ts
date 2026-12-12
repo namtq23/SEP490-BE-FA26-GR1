@@ -4,6 +4,7 @@ import { withTransaction } from '../../src/db/transaction.js';
 import { createTourPriceEstimateService } from '../../src/modules/tours/tour-price-estimate.service.js';
 import { createTourQuotationService } from '../../src/modules/tours/tour-quotation.service.js';
 import { toursRepository } from '../../src/modules/tours/tours.repository.js';
+import { demoDate, demoShiftDays } from './demo-dates.js';
 import { createE2EContext, uniqueSuffix, type E2EContext } from './setup.js';
 
 /**
@@ -18,12 +19,14 @@ describe('BE-AIR-06: tour price estimate', () => {
   let partnerId: number;
   let segmentId: number;
   let roomTypeId: number;
-  const startDate = '2026-12-10';
+  // Khởi hành 10/12 của kịch bản demo, dời theo seed (xem demo-dates.ts) để giá và hạn báo giá còn hiệu lực.
+  let startDate: string;
   const suffix = uniqueSuffix();
 
   beforeAll(async () => {
     ctx = createE2EContext();
     const db = ctx.database.db;
+    startDate = demoDate('2026-12-10', await demoShiftDays(db));
     actorId = (
       await db
         .selectFrom('appUser')
@@ -159,6 +162,7 @@ describe('BE-AIR-06: tour price estimate', () => {
 
     // Báo giá thật như form FE gửi: 32 người → 16 phòng, xe 1 gói, bữa trưa chờ giá; rồi huỷ fixture.
     const rollback = new Error('ROLLBACK_ESTIMATE_FIXTURE');
+    const today = new Date().toISOString().slice(0, 10);
     const days = await toursRepository.days(db, tourId);
     const items = days.flatMap((d) => d.items);
     let real: number | undefined;
@@ -169,7 +173,8 @@ describe('BE-AIR-06: tour price estimate', () => {
           partnerAgentId: partnerId,
           marketSegmentId: segmentId,
           startDate,
-          validUntil: startDate,
+          // Như ước giá (tour-price-estimate.service): hạn = ngày khởi hành, hoặc hôm nay nếu đã qua.
+          validUntil: startDate > today ? startDate : today,
           payingGuestCount: 30,
           focGuestCount: 2,
           currencyCode: 'USD',
