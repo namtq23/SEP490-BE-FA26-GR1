@@ -7,6 +7,7 @@ import { createIndexer } from '../../src/modules/ai/indexer.js';
 import { knowledgeSources } from '../../src/modules/ai/knowledge-sources.js';
 import { toursRepository } from '../../src/modules/tours/tours.repository.js';
 import { createFakeAiClient } from '../helpers/fake-ai-client.js';
+import { demoDate, demoShiftDays } from './demo-dates.js';
 import { createE2EContext, login, uniqueSuffix, type E2EContext } from './setup.js';
 
 const AI_ENV = { AI_ENABLED: 'true', OPENAI_API_KEY: 'test-key', OPENAI_CHAT_MODEL: 'fake-chat' };
@@ -23,6 +24,7 @@ describe('BE-AIR-07: trip suggestions', () => {
   let segmentId: number;
   let requestId: number;
   let emptyRequestId: number;
+  let startDate: string;
   const tours: Record<'exact' | 'partial' | 'short' | 'elsewhere', number> = {
     exact: 0,
     partial: 0,
@@ -98,12 +100,15 @@ describe('BE-AIR-07: trip suggestions', () => {
       .where('code', 'in', ['HA-NOI', 'QUANG-NINH', 'NINH-BINH', 'DA-NANG'])
       .execute())
       area[a.code] = a.id;
+    // Khởi hành 10/12 (2 đêm) của kịch bản demo, dời theo seed (xem demo-dates.ts) để giá còn hiệu lực.
+    const shift = await demoShiftDays(db);
+    startDate = demoDate('2026-12-10', shift);
     const room = await db
       .selectFrom('servicePrice')
       .select(['roomTypeId', 'marketSegmentId'])
       .where('roomTypeId', 'is not', null)
-      .where('validFrom', '<=', '2026-12-10')
-      .where('validTo', '>=', '2026-12-12')
+      .where('validFrom', '<=', startDate)
+      .where('validTo', '>=', demoDate('2026-12-12', shift))
       .orderBy('id')
       .executeTakeFirstOrThrow();
     segmentId = room.marketSegmentId!;
@@ -146,7 +151,7 @@ describe('BE-AIR-07: trip suggestions', () => {
         .send({
           partnerAgentId: partnerId,
           requestCode: code,
-          startDate: '2026-12-10',
+          startDate,
           nights: 2,
           adultCount: 20,
           childCount: 0,

@@ -1,7 +1,6 @@
 import { sql } from 'kysely';
 import type { Executor } from '../../db/database.js';
 import { offsetOf } from '../../shared/http/pagination.js';
-import type { OwnerFilter } from '../partners/partner-access.js';
 import type { TourRequestInput, TourRequestQuery, TourRequestUpdate } from './tour-requests.schemas.js';
 
 /** Yêu cầu kèm đối tác gửi + số tour đã lập từ yêu cầu (chặn xoá, mở nhanh tour mới nhất) + tỉnh của chuyến. */
@@ -10,7 +9,7 @@ const details = (db: Executor) =>
     .selectFrom('tourRequest as r')
     .innerJoin('partnerAgent as p', 'p.id', 'r.partnerAgentId')
     .selectAll('r')
-    .select(['p.code as partnerCode', 'p.name as partnerName', 'p.ownerUserId as partnerOwnerUserId'])
+    .select(['p.code as partnerCode', 'p.name as partnerName'])
     .select((eb) => [
       eb
         .selectFrom('tour')
@@ -47,10 +46,8 @@ function columns(input: TourRequestInput | TourRequestUpdate) {
 }
 
 export const tourRequestsRepository = {
-  async list(db: Executor, query: TourRequestQuery, owner?: OwnerFilter) {
+  async list(db: Executor, query: TourRequestQuery) {
     let base = details(db);
-    if (owner === 'unassigned') base = base.where('p.ownerUserId', 'is', null);
-    else if (owner !== undefined) base = base.where('p.ownerUserId', '=', owner);
     if (query.search) {
       const pattern = `%${query.search.replace(/[\\%_]/g, '\\$&')}%`;
       base = base.where((eb) =>

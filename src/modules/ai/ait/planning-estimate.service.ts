@@ -19,9 +19,6 @@ export interface PlanEstimateRequest {
   partnerAgentId: number;
   adultCount: number | null;
 }
-/** Ước giá không tạo báo giá thật nên không kiểm tra sale phụ trách (assertCanQuoteFor). */
-const skipOwnerCheck = async () => {};
-
 export async function estimatePlan(
   db: Kysely<DB>,
   actorId: number,
@@ -81,8 +78,7 @@ export async function estimatePlan(
           });
         }
       const inlineTx: TxRunner = (_id, fn) => fn(trx);
-      // Chỉ ước giá (báo giá tạm, rollback): không áp quy tắc sale phụ trách mã khách — quy tắc đó chặn báo giá thật.
-      const detail = await createTourQuotationService(trx, inlineTx, skipOwnerCheck).create(actorId, tourId, {
+      const detail = await createTourQuotationService(trx, inlineTx).create(actorId, tourId, {
         partnerAgentId: request.partnerAgentId,
         marketSegmentId: request.marketSegmentId!,
         startDate: request.startDate!,

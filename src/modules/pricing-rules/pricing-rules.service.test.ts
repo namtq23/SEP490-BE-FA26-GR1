@@ -79,8 +79,7 @@ function setup(overrides: Partial<Record<keyof PricingRulesRepository, unknown>>
       runInTx: tx.runInTx,
       repo,
       access,
-      // Giả lập "sale phụ trách mã khách" bằng người tạo của dòng usage trong test.
-      canManage: async (_db, q, actorId) => (q as { createdBy?: number }).createdBy === actorId,
+      canManage: async (_db, q, actorId) => q.createdBy === actorId,
     }),
     repo,
     tx,

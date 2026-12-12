@@ -34,12 +34,6 @@ export const PartnerUpdateSchema = PartnerInputSchema.partial()
 export const PartnerQuerySchema = PaginationQuerySchema.extend({
   search: z.string().trim().max(255).optional(),
   country: z.string().trim().max(100).optional(),
-  /** Lọc theo sale phụ trách (người xem tất cả): `me`, `unassigned` hoặc id. Sale luôn chỉ thấy mã của mình. */
-  owner: z
-    .string()
-    .trim()
-    .regex(/^(me|unassigned|[1-9][0-9]*)$/, 'owner là me, unassigned hoặc id người dùng')
-    .optional(),
 }).openapi('PartnerQuery');
 export const PartnerSchema = z
   .object({
@@ -50,8 +44,6 @@ export const PartnerSchema = z
     contactName: z.string().nullable(),
     phone: z.string().nullable(),
     email: z.string().nullable(),
-    /** Sale phụ trách (0056); null = chưa phân công. */
-    owner: z.object({ id: z.number().int(), fullName: z.string() }).nullable(),
     quotationCount: z.number().int(),
     requestCount: z.number().int(),
     restrictionCount: z.number().int(),

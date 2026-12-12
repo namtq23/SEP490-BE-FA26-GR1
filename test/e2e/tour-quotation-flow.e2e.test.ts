@@ -42,11 +42,7 @@ describe('Tour → private group → quotation', () => {
     const suffix = uniqueSuffix();
     const p = await trx
       .insertInto('partnerAgent')
-      .values((eb) => ({
-        ownerUserId: eb.selectFrom('appUser').select('id').where('employeeCode', '=', 'SALE-01'),
-        code: `TF-${suffix}`,
-        name: 'Tour flow fixture',
-      }))
+      .values({ code: `TF-${suffix}`, name: 'Tour flow fixture' })
       .returning('id')
       .executeTakeFirstOrThrow();
     const segment = await trx
@@ -596,14 +592,7 @@ describe('Tour → private group → quotation', () => {
     scenario(async (trx) => {
       const s = await setup(trx);
       // Tour mẫu dùng chung: seller khác tạo được báo giá, nhưng báo giá đó chỉ người tạo thấy.
-      // Seller khác chỉ lập báo giá cho mã khách mình phụ trách (specs/truong-bp-sale §5).
-      await expect(s.tours.create(1, s.tourId, s.input)).rejects.toMatchObject({ statusCode: 403 });
-      const mine = await trx
-        .insertInto('partnerAgent')
-        .values({ code: `TF1-${uniqueSuffix()}`, name: 'Tour flow fixture 2', ownerUserId: 1 })
-        .returning('id')
-        .executeTakeFirstOrThrow();
-      const foreign = await s.tours.create(1, s.tourId, { ...s.input, partnerAgentId: mine.id });
+      const foreign = await s.tours.create(1, s.tourId, s.input);
       expect(foreign.sourceTourId).toBe(s.tourId);
       expect((await s.tours.list(2, s.tourId)).map((q) => q.id)).not.toContain(foreign.id);
       expect((await s.tours.list(1, s.tourId)).map((q) => q.id)).toContain(foreign.id);

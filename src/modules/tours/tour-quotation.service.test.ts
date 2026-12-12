@@ -59,7 +59,7 @@ import { quotationDraftsRepository as drafts } from './quotation-drafts.reposito
 
 function setup() {
   const tx = fakeTxRunner();
-  const service = createTourQuotationService(fakeDb, tx.runInTx, async () => undefined);
+  const service = createTourQuotationService(fakeDb, tx.runInTx);
   return { service, tx };
 }
 
@@ -224,11 +224,7 @@ describe('tour quotation: create', () => {
     await expect(service.create(1, 99, baseInput as never)).rejects.toThrow(NotFoundError);
   });
   it('rejects an archived template', async () => {
-    (tours.find as ReturnType<typeof vi.fn>).mockResolvedValue({
-      id: 99,
-      status: 'ARCHIVED',
-      durationDays: 1,
-    });
+    (tours.find as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 99, status: 'ARCHIVED', durationDays: 1 });
     const { service } = setup();
     await expect(service.create(1, 99, baseInput as never)).rejects.toThrow(BusinessRuleError);
   });
@@ -302,10 +298,7 @@ describe('tour quotation: create', () => {
         ],
       },
     ]);
-    (cloneQuotationTour as ReturnType<typeof vi.fn>).mockResolvedValue({
-      tourId: 5,
-      mapping: new Map([[1, 101]]),
-    });
+    (cloneQuotationTour as ReturnType<typeof vi.fn>).mockResolvedValue({ tourId: 5, mapping: new Map([[1, 101]]) });
     (repo.matchPrice as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
     (quotations.insert as ReturnType<typeof vi.fn>).mockResolvedValue(555);
     (items.insertItem as ReturnType<typeof vi.fn>).mockResolvedValue(1);

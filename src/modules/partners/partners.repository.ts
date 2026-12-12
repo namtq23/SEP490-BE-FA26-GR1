@@ -1,16 +1,12 @@
-import { sql } from 'kysely';
 import type { Executor } from '../../db/database.js';
 import { offsetOf } from '../../shared/http/pagination.js';
-import type { OwnerFilter } from './partner-access.js';
 import type { PartnerInput, PartnerQuery, PartnerUpdate } from './partners.schemas.js';
 
 const details = (db: Executor) =>
   db
     .selectFrom('partnerAgent as p')
-    .leftJoin('appUser as o', 'o.id', 'p.ownerUserId')
     .selectAll('p')
     .select((eb) => [
-      sql<string | null>`concat_ws(' ', o.last_name, o.middle_name, o.first_name)`.as('ownerName'),
       eb
         .selectFrom('quotation as q')
         .select((sub) => sub.fn.countAll<number>().as('n'))
@@ -28,10 +24,8 @@ const details = (db: Executor) =>
         .as('restrictionCount'),
     ]);
 export const partnersRepository = {
-  async list(db: Executor, query: PartnerQuery, owner?: OwnerFilter) {
+  async list(db: Executor, query: PartnerQuery) {
     let base = details(db);
-    if (owner === 'unassigned') base = base.where('p.ownerUserId', 'is', null);
-    else if (owner !== undefined) base = base.where('p.ownerUserId', '=', owner);
     if (query.search) {
       const pattern = `%${query.search.replace(/[\\%_]/g, '\\$&')}%`;
       base = base.where((eb) =>
@@ -65,25 +59,17 @@ export const partnersRepository = {
       .select('id')
       .where((eb) => eb(eb.fn<string>('upper', ['code']), '=', code))
       .executeTakeFirst(),
-  create: (db: Executor, input: PartnerInput & { ownerUserId?: number | null }) =>
+  create: (db: Executor, input: PartnerInput) =>
     db.insertInto('partnerAgent').values(input).returning('id').executeTakeFirstOrThrow(),
   update: (db: Executor, id: number, input: PartnerUpdate) =>
     db.updateTable('partnerAgent').set(input).where('id', '=', id).execute(),
   remove: (db: Executor, id: number) => db.deleteFrom('partnerAgent').where('id', '=', id).execute(),
 };
 function normalize<
-  T extends {
-    ownerUserId: number | null;
-    ownerName: string | null;
-    quotationCount: number | null;
-    requestCount: number | null;
-    restrictionCount: number | null;
-  },
+  T extends { quotationCount: number | null; requestCount: number | null; restrictionCount: number | null },
 >(row: T) {
-  const { ownerName, ...rest } = row;
   return {
-    ...rest,
-    owner: row.ownerUserId ? { id: Number(row.ownerUserId), fullName: ownerName ?? '' } : null,
+    ...row,
     quotationCount: Number(row.quotationCount ?? 0),
     requestCount: Number(row.requestCount ?? 0),
     restrictionCount: Number(row.restrictionCount ?? 0),

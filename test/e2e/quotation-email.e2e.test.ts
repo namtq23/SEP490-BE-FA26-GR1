@@ -66,13 +66,7 @@ describe('E2E: UC-Q09 email a quotation', () => {
     await withTransaction(ctx.database.db, saleId, async (trx) => {
       const partner = await trx
         .insertInto('partnerAgent')
-        .values((eb) => ({
-          ownerUserId: eb.selectFrom('appUser').select('id').where('employeeCode', '=', 'SALE-02'),
-          code: `EMP-${sfx}`,
-          name: 'Email Travel',
-          contactName: 'Anh Lâm',
-          email: partnerEmail,
-        }))
+        .values({ code: `EMP-${sfx}`, name: 'Email Travel', contactName: 'Anh Lâm', email: partnerEmail })
         .returning('id')
         .executeTakeFirstOrThrow();
       const tour = await trx
