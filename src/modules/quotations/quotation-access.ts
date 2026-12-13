@@ -8,7 +8,7 @@ import { quotationsRepository } from './quotations.repository.js';
 /**
  * Phân quyền báo giá giữa các seller (issue #110):
  * - Người tạo + người được cấp (quotation_collaborator, theo mã báo giá): xem và thao tác, mọi trạng thái.
- * - Tổng quản (`quotation.approve`): xem mọi báo giá đã gửi; nháp của seller khác chỉ khi đã gửi duyệt
+ * - Trưởng BP Thị trường (`quotation.approve`): xem mọi báo giá đã gửi; nháp của seller khác chỉ khi đã gửi duyệt
  *   (approval_status ≠ NONE: chờ duyệt / đã duyệt / bị trả về). Nháp chưa gửi duyệt là của riêng seller.
  * - Báo giá đã chốt (CONFIRMED): ai có quyền xem báo giá cũng xem được (dữ liệu cho AI).
  * - Seller khác (`quotation.manage`): ngoài các trường hợp trên thì 404, kể cả bản đã gửi.
@@ -24,7 +24,7 @@ interface AccessHeader {
   quotationNumber: string;
   createdBy: number;
   status: string;
-  /** NONE | PENDING | APPROVED | REJECTED — nháp đã gửi duyệt thì Tổng quản xem được. */
+  /** NONE | PENDING | APPROVED | REJECTED — nháp đã gửi duyệt thì Trưởng BP Thị trường xem được. */
   approvalStatus?: string;
 }
 
@@ -40,11 +40,11 @@ export async function canManageQuotation(db: Executor, q: AccessHeader, actorId:
 
 const isPublic = (status: string) => (PUBLIC_STATUSES as readonly string[]).includes(status);
 
-/** Nháp đã vào luồng duyệt (gửi duyệt, đã duyệt, bị trả về) — Tổng quản cần mở để duyệt / xem lại. */
+/** Nháp đã vào luồng duyệt (gửi duyệt, đã duyệt, bị trả về) — Trưởng BP Thị trường cần mở để duyệt / xem lại. */
 const inApprovalFlow = (q: AccessHeader) => (q.approvalStatus ?? 'NONE') !== 'NONE';
 
 /**
- * isReviewer: `quotation.approve` (mặc định Tổng quản) → thấy mọi bản đã gửi + nháp đã gửi duyệt; nháp chưa
+ * isReviewer: `quotation.approve` (mặc định Trưởng BP Thị trường) → thấy mọi bản đã gửi + nháp đã gửi duyệt; nháp chưa
  * gửi duyệt của người khác thì 404.
  * ownOnly: seller → bản đã gửi của người khác cũng riêng tư (chỉ bản đã chốt là công khai).
  */
