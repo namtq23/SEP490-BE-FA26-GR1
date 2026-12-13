@@ -344,7 +344,7 @@ describe('quotations.service', () => {
   it('chặn gửi khi Sale không có quyền gửi thẳng và báo giá chưa duyệt', async () => {
     supplement({ auto: 0, manual: null });
     const { service, quotations } = setup();
-    await expect(service.send({ id: 42, canSendDirect: false }, 10)).rejects.toThrow(/Tổng quản duyệt/);
+    await expect(service.send({ id: 42, canSendDirect: false }, 10)).rejects.toThrow(/Trưởng BP Thị trường duyệt/);
     expect(quotations.send).not.toHaveBeenCalled();
   });
 
