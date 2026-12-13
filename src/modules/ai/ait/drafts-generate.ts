@@ -90,6 +90,7 @@ export async function generatePlan(input: {
     });
     plan = mapPlan(model, context, allowedIds);
     ({ violations, warnings } = validatePlan(plan, context.candidates, context.rules));
+    warnings = [...context.notices, ...warnings];
     if (!violations.length) break;
   }
   return { plan, violations, warnings };
