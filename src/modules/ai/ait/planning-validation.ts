@@ -1,3 +1,4 @@
+import { dietaryLabel } from './planning-dietary.js';
 import {
   nameKey,
   type ItineraryPlan,
@@ -64,8 +65,8 @@ export function validatePlan(plan: ItineraryPlan, candidates: PlanCandidate[], r
             issue(
               'DIETARY',
               c.suggestedTags.includes(tag)
-                ? `Nhãn ${tag} của nhà hàng mới do AI gợi ý, chưa xác nhận; cần duyệt nhãn hoặc đổi nhà hàng.`
-                : `Chưa xác nhận nhà hàng/menu phục vụ ${tag}.`,
+                ? `${c.name}: nhãn ${dietaryLabel(tag)} mới do AI gợi ý, chưa xác nhận; cần duyệt nhãn hoặc đổi nhà hàng.`
+                : `${c.name}: chưa được xác nhận phục vụ ${dietaryLabel(tag)}; đổi nhà hàng khác.`,
               day.dayNumber,
               item.ref,
             );

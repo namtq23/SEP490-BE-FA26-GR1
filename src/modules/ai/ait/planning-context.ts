@@ -1,3 +1,4 @@
+import { dietaryNotices } from './planning-dietary.js';
 import { z } from '../../../docs/zod.js';
 import { BusinessRuleError } from '../../../shared/errors/index.js';
 import type { Executor } from '../../../db/database.js';
@@ -168,7 +169,9 @@ export async function planningContext(
     paceSensitive,
   };
   const areas = areaIds.map((id) => ({ id, name: allAreas.find((a) => a.id === id)!.name, ref: `K${id}` }));
-  return { candidates, rules, areas, openQuestions, extraction, base, baseDays };
+  // Báo trước khu vực không có nhà hàng phục vụ đủ chế độ ăn (nháp để trống bữa ở đó).
+  const notices = dietaryNotices(areas, candidates, dietary);
+  return { candidates, rules, areas, openQuestions, notices, extraction, base, baseDays };
 }
 export type PlanningContext = Awaited<ReturnType<typeof planningContext>>;
 
