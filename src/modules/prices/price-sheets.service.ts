@@ -70,7 +70,7 @@ const LIST_JOIN_COLUMNS = [
 const addendumLabel = (r: { addendumNumber: string | null; addendumVersion: number | null }) =>
   r.addendumNumber ? `${r.addendumNumber} · v${r.addendumVersion}` : null;
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
 
 /**
  * Bảng giá NCC (hotel/vehicle/restaurant/attraction/visa): header + version + luồng duyệt.

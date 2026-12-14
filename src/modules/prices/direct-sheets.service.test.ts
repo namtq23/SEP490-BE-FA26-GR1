@@ -47,4 +47,14 @@ describe('direct sheets', () => {
     await expect(service.list(['visa', 'vehicle'])).resolves.toMatchObject([{ serviceType: 'visa' }]);
     await expect(service.list(['hotel'])).resolves.toEqual([]);
   });
+
+  it('marks direct sheet EXPIRED at 01:00 VN time when validTo was yesterday (#25)', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-14T18:00:00Z')); // 2026-06-15 01:00 Asia/Ho_Chi_Minh
+    try {
+      expect(toDirectSheet(row({ validTo: '2026-06-14' })).status).toBe('EXPIRED');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
