@@ -29,6 +29,9 @@ export interface SupplierRegionRow {
   vehicleRegionId: number | null;
   vehicleRegionCode: string | null;
   vehicleRegionName: string | null;
+  countryId?: number | null;
+  countryCode?: string | null;
+  countryName?: string | null;
   supplierName: string;
 }
 
@@ -110,10 +113,12 @@ export const reportsDashboardRepository = {
     const { rows } = await sql<SupplierRegionRow>`
       select s.id, s.service_category, s.name as supplier_name,
         s.administrative_area_id as area_id, aa.code as area_code, aa.name as area_name,
-        s.vehicle_region_id, vr.code as vehicle_region_code, vr.name as vehicle_region_name
+        s.vehicle_region_id, vr.code as vehicle_region_code, vr.name as vehicle_region_name,
+        s.country_id, c.code as country_code, c.name as country_name
       from supplier s
       left join administrative_area aa on aa.id = s.administrative_area_id
       left join vehicle_region vr on vr.id = s.vehicle_region_id
+      left join country c on c.id = s.country_id
       where s.status = 'ACTIVE'
     `.execute(db);
     return rows;
