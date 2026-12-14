@@ -288,4 +288,33 @@ describe('reports-dashboard.service dashboard()', () => {
     expect(result.coverageGaps).toEqual([]);
     expect(result.current.coveragePct).toBe(0);
   });
+
+  it('fallback về quốc gia (country) khi NCC chưa gắn areaId hoặc vehicleRegionId (#64)', async () => {
+    const { service } = setup({
+      suppliers: vi.fn().mockResolvedValue([
+        {
+          id: 3,
+          serviceCategory: 'ACCOMMODATION',
+          areaId: null,
+          areaCode: null,
+          areaName: null,
+          vehicleRegionId: null,
+          vehicleRegionCode: null,
+          vehicleRegionName: null,
+          countryId: 1,
+          countryCode: 'VN',
+          countryName: 'Việt Nam',
+          supplierName: 'Hotel VN',
+        },
+      ]),
+      approvedSheets: vi.fn().mockResolvedValue([{ supplierId: 3, seasonId: 1 }]),
+    });
+    const result = await service.dashboard({ period: 'month', anchorDate: '2026-06-15' });
+
+    expect(result.coverage.regions).toEqual([{ id: 'co-1', code: 'VN', name: 'Việt Nam' }]);
+    expect(result.coverage.cells).toEqual([
+      { regionId: 'co-1', seasonId: '1', suppliersTotal: 1, suppliersApproved: 1, pct: 100 },
+    ]);
+    expect(result.current.coveragePct).toBe(100);
+  });
 });

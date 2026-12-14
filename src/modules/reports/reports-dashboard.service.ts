@@ -94,6 +94,8 @@ function regionOf(s: SupplierRegionRow): { id: string; code: string; name: strin
   if (s.areaId !== null) return { id: `aa-${s.areaId}`, code: s.areaCode ?? '', name: s.areaName ?? '' };
   if (s.vehicleRegionId !== null)
     return { id: `vr-${s.vehicleRegionId}`, code: s.vehicleRegionCode ?? '', name: s.vehicleRegionName ?? '' };
+  if (s.countryId != null)
+    return { id: `co-${s.countryId}`, code: s.countryCode ?? '', name: s.countryName ?? '' };
   return null;
 }
 
