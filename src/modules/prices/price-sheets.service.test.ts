@@ -515,4 +515,26 @@ describe('price-sheets.service', () => {
       expect(page.data[0]?.progress).toEqual({ filled: 2, total: 2 });
     });
   });
+
+  describe('Vietnam timezone date check (#25)', () => {
+    it('rejects creating or submitting a price sheet for a contract expired yesterday at 01:00 VN time (18:00 UTC)', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-06-14T18:00:00Z')); // 2026-06-15 01:00 Asia/Ho_Chi_Minh
+      try {
+        const { service } = setup({
+          findContractRange: contractRange({ validTo: '2026-06-14' }),
+        });
+        await expect(
+          service.createPriceSheet(2, {
+            supplierId: 3,
+            contractId: 4,
+            seasonId: 5,
+          }),
+        ).rejects.toThrow(/hết hạn/);
+        await expect(service.submit(2, 1)).rejects.toThrow(/hết hạn/);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
 });

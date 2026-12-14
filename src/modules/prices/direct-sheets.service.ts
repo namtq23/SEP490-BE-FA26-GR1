@@ -2,7 +2,7 @@ import type { Executor } from '../../db/database.js';
 import type { DirectSheetRow, DirectSheetsRepository } from './direct-sheets.repository.js';
 import type { DirectSheet } from './direct-sheets.schemas.js';
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
 
 type IdParts = Pick<DirectSheetRow, 'serviceType' | 'supplierId' | 'contractId' | 'seasonId' | 'validFrom' | 'validTo'>;
 
