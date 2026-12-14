@@ -32,9 +32,8 @@ BEGIN
  SELECT id INTO vn FROM country WHERE code='VN';
  INSERT INTO country(code,name) VALUES('TW','Taiwan') ON CONFLICT(code) DO NOTHING;
  SELECT id INTO tw FROM country WHERE code='TW';
- -- Fictional city/ward; not an official administrative directory.
- INSERT INTO administrative_area(country_id,code,name,area_type) VALUES(vn,'DEMO-CITY','Demo City','CITY') RETURNING id INTO city;
- INSERT INTO administrative_area(country_id,parent_id,code,name,area_type) VALUES(vn,city,'DEMO-WARD','Demo Ward','WARD') RETURNING id INTO ward;
+ -- Dùng khu vực hành chính có sẵn thay vì tạo DEMO-CITY / DEMO-WARD (issue #11).
+ SELECT id INTO ward FROM administrative_area WHERE country_id=vn AND code NOT LIKE 'DEMO-%' ORDER BY id LIMIT 1;
  INSERT INTO address(country_id,administrative_area_id,address_line_1,address_line_2)
  VALUES(vn,ward,'12 Demo Street','Fictional training address') RETURNING id INTO addr;
 
