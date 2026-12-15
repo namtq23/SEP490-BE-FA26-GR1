@@ -6,7 +6,38 @@ import { BusinessRuleError, NotFoundError } from '../../../shared/errors/index.j
 import type { DayInput } from '../../tours/tours.schemas.js';
 import type { ItineraryPlan } from './planning.types.js';
 
-export function dayInput(day: ItineraryPlan['days'][number]): DayInput {
+/** Khoá tra đơn vị tính của giá xe: tuyến + loại xe (null khi chưa chọn loại). */
+export const transportUnitKey = (routeId: number, vehicleTypeId: number | null | undefined) =>
+  `${routeId}:${vehicleTypeId ?? ''}`;
+
+/**
+ * Đơn vị tính theo giá xe hiện có (vd PACKAGE), để báo giá từ tour khớp đơn vị và không rơi về "chờ giá".
+ * Giá mới nhất thắng; tuyến chưa có giá thì không có khoá và dòng xe giữ đơn vị mặc định.
+ */
+export async function transportUnits(db: Executor, plan: ItineraryPlan) {
+  const routeIds = [
+    ...new Set(
+      plan.days.flatMap((d) => d.items.flatMap((i) => (i.vehicleRouteId ? [i.vehicleRouteId] : []))),
+    ),
+  ];
+  const units = new Map<string, string>();
+  if (!routeIds.length) return units;
+  const rows = await db
+    .selectFrom('vPriceRepository')
+    .select(['vehicleRouteId', 'vehicleTypeId', 'pricingUnit'])
+    .where('serviceCategory', '=', 'TRANSPORT')
+    .where('vehicleRouteId', 'in', routeIds)
+    .where('pricingUnit', 'is not', null)
+    .orderBy('validFrom', 'desc')
+    .execute();
+  for (const r of rows) {
+    const key = transportUnitKey(r.vehicleRouteId!, r.vehicleTypeId);
+    if (!units.has(key)) units.set(key, r.pricingUnit!);
+  }
+  return units;
+}
+
+export function dayInput(day: ItineraryPlan['days'][number], units = new Map<string, string>()): DayInput {
   return {
     title: day.title,
     description: [
@@ -22,7 +53,12 @@ export function dayInput(day: ItineraryPlan['days'][number]): DayInput {
       description: (i.name || i.note).slice(0, 200),
       serviceCategory: i.kind,
       quantity: null,
-      unit: i.kind === 'ACCOMMODATION' ? 'ROOM' : i.kind === 'TRANSPORT' ? 'TRIP' : 'PAX',
+      unit:
+        i.kind === 'ACCOMMODATION'
+          ? 'ROOM'
+          : i.kind === 'TRANSPORT'
+            ? (units.get(transportUnitKey(i.vehicleRouteId!, i.vehicleTypeId)) ?? 'TRIP')
+            : 'PAX',
       meals: i.meals,
       resource: {
         category: i.kind,
@@ -101,8 +137,10 @@ export async function writePlanTour(
       dayTitles: plan.days.map((d) => d.title),
       tourRequestId: requestId,
     });
+  const units = await transportUnits(db, plan);
   for (const day of plan.days)
-    if (rewrite.includes(day.dayNumber)) await tourDaysRepository.save(db, id, day.dayNumber, dayInput(day));
+    if (rewrite.includes(day.dayNumber))
+      await tourDaysRepository.save(db, id, day.dayNumber, dayInput(day, units));
   const result = await tours.find(db, id, actorId);
   return { tourId: id, tourCode: result!.code };
 }

@@ -3,6 +3,7 @@ import type { Executor } from '../../../db/database.js';
 import { addTourDays } from '../../tours/tour-quotation.service.js';
 import type { PlanCandidate, PlanKind } from './planning.types.js';
 import { preferDietaryDining } from './planning-dietary.js';
+import { limitPlanCandidates } from './planning-candidate-limit.js';
 
 type Row = Omit<PlanCandidate, 'ref' | 'tags' | 'suggestedTags' | 'prefScore' | 'popularity' | 'validDays'>;
 const targetTypes = {
@@ -162,24 +163,17 @@ export const planningCandidatesRepository = {
         popularity: 0,
       });
     }
-    const counts = new Map<string, number>();
     // CONFIRMED dietary tag first, SUGGESTED next (soft only, §9.7/Q6), then market preference.
     const dietRank = (c: PlanCandidate) =>
       dietary.some((t) => c.tags.includes(t)) ? 2 : dietary.some((t) => c.suggestedTags.includes(t)) ? 1 : 0;
-    return preferDietaryDining(candidates, dietary)
-      .sort((a, b) => dietRank(b) - dietRank(a) || b.prefScore - a.prefScore || a.id - b.id)
-      .filter((c) => {
-        const key = `${c.kind}:${c.areaId}`;
-        const n = counts.get(key) ?? 0;
-        const cap = c.kind === 'ACCOMMODATION' ? 6 : c.kind === 'DINING' ? 8 : 10;
-        counts.set(key, n + 1);
-        return n < cap;
-      })
-      .slice(0, 120)
-      .map((c, i) => ({
-        ...c,
-        ref: `${{ ACCOMMODATION: 'H', DINING: 'R', ATTRACTION: 'A', TRANSPORT: 'V' }[c.kind]}${i + 1}`,
-      }));
+    return limitPlanCandidates(
+      preferDietaryDining(candidates, dietary).sort(
+        (a, b) => dietRank(b) - dietRank(a) || b.prefScore - a.prefScore || a.id - b.id,
+      ),
+    ).map((c, i) => ({
+      ...c,
+      ref: `${{ ACCOMMODATION: 'H', DINING: 'R', ATTRACTION: 'A', TRANSPORT: 'V' }[c.kind]}${i + 1}`,
+    }));
   },
   /** STRONG negative PACE evidence for this market (any target) lowers pace thresholds. */
   paceSensitive: async (db: Executor, marketSegmentId: number) =>
