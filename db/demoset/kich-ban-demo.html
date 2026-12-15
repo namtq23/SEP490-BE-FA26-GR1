@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kịch bản demo AI · BBK Travel · Bộ dữ liệu DEMOSET</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #1d2433; --muted: #5d6676; --line: #e3e6ec;
+    --brand: #1f5fbf; --brand-soft: #e8f0fc; --ok: #137a4b; --ok-soft: #e5f5ec; --bad: #b3261e; --bad-soft: #fcebea;
+    --warn: #8a5a00; --warn-soft: #fff4dc; --why: #5b3cc4; --why-soft: #f1ecff; --code: #f1f3f6;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: var(--bg); }
+  .layout { display: grid; grid-template-columns: 270px 1fr; min-height: 100vh; }
+  nav { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: #101827; color: #d5dbe6; padding: 20px 16px; }
+  nav .brand { font-weight: 700; color: #fff; font-size: 16px; margin-bottom: 4px; }
+  nav .sub { font-size: 12px; color: #8d97a8; margin-bottom: 18px; }
+  nav a { display: block; color: #d5dbe6; text-decoration: none; padding: 6px 10px; border-radius: 6px; font-size: 14px; }
+  nav a:hover { background: #1e2a3d; color: #fff; }
+  nav a .n { display: inline-block; min-width: 22px; color: #7fa7ec; font-weight: 600; }
+  nav .grp { margin: 14px 0 4px 10px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #6f7a8c; }
+  main { padding: 32px 44px 80px; max-width: 1100px; }
+  h1 { font-size: 28px; margin: 0 0 6px; }
+  h2 { font-size: 22px; margin: 0 0 4px; }
+  h3 { font-size: 17px; margin: 22px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 18px; }
+  section.flow { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 26px 30px; margin: 26px 0; scroll-margin-top: 16px; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--brand-soft); color: var(--brand); margin-right: 6px; }
+  .tag.time { background: #eef1f5; color: var(--muted); }
+  .hero { background: linear-gradient(135deg, #12306a, #1f5fbf); color: #fff; border-radius: 14px; padding: 26px 30px; }
+  .hero p { margin: 8px 0 0; color: #dbe6fb; }
+  .hero blockquote { margin: 16px 0 0; padding: 12px 16px; background: rgba(255,255,255,.1); border-left: 4px solid #8fb6ff; border-radius: 6px; color: #fff; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 18px; }
+  .stat { background: rgba(255,255,255,.1); border-radius: 10px; padding: 10px 12px; }
+  .stat b { display: block; font-size: 22px; color: #fff; }
+  .stat span { font-size: 12px; color: #c9d7f3; }
+  /* sơ đồ luồng */
+  .pipe { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0 6px; }
+  .step { flex: 1 1 140px; background: #f3f6fb; border: 1px solid #d6deeb; border-radius: 10px; padding: 10px 12px; font-size: 13px; position: relative; margin-right: 26px; }
+  .step:last-child { margin-right: 0; }
+  .step:not(:last-child)::after { content: "➜"; position: absolute; right: -21px; top: 50%; transform: translateY(-50%); color: #8a97ad; font-size: 16px; }
+  .step b { display: block; font-size: 13px; color: var(--brand); margin-bottom: 2px; }
+  .step.ai { background: var(--why-soft); border-color: #d4c7fb; }
+  .step.ai b { color: var(--why); }
+  .step.human { background: var(--ok-soft); border-color: #bfe3cf; }
+  .step.human b { color: var(--ok); }
+  .legend { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin: 0 4px 0 10px; vertical-align: -1px; }
+  ol.do { padding-left: 22px; }
+  ol.do li { margin: 5px 0; }
+  .box { border-radius: 10px; padding: 14px 18px; margin: 14px 0; border: 1px solid; }
+  .box h4 { margin: 0 0 6px; font-size: 14px; text-transform: uppercase; letter-spacing: .04em; }
+  .box p:last-child, .box ul:last-child { margin-bottom: 0; }
+  .out { background: #f7fbff; border-color: #cfe0f7; }
+  .out h4 { color: var(--brand); }
+  .why { background: var(--why-soft); border-color: #d9cdfb; }
+  .why h4 { color: var(--why); }
+  .say { background: var(--ok-soft); border-color: #bfe3cf; }
+  .say h4 { color: var(--ok); }
+  .warnbox { background: var(--warn-soft); border-color: #f0d9a6; }
+  .warnbox h4 { color: var(--warn); }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 14px; background: #fff; }
+  th, td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+  th { background: #f2f4f8; font-weight: 600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .neg { color: var(--bad); font-weight: 600; }
+  .pos { color: var(--ok); font-weight: 600; }
+  .mut { color: var(--muted); }
+  code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; background: var(--code); padding: 1px 5px; border-radius: 4px; }
+  pre { background: #0f1726; color: #e4e9f2; padding: 14px 16px; border-radius: 8px; overflow-x: auto; font-size: 13px; line-height: 1.5; }
+  pre code { background: none; color: inherit; padding: 0; }
+  details { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 10px 0; background: #fbfcfd; }
+  details summary { cursor: pointer; font-weight: 600; color: var(--why); }
+  .formula { font-family: ui-monospace, Menlo, Consolas, monospace; background: #fff; border: 1px dashed #c9bdf5; border-radius: 6px; padding: 8px 12px; margin: 8px 0; font-size: 13.5px; }
+  .bar { display: flex; height: 22px; border-radius: 6px; overflow: hidden; margin: 6px 0 2px; font-size: 11px; color: #fff; }
+  .bar span { display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; }
+  .vs { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .vs > div { border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+  .vs h4 { margin: 0 0 6px; }
+  .quote { font-style: italic; color: #3a4252; }
+  .k { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 4px; margin-right: 4px; }
+  .k.r { background: var(--bad-soft); color: var(--bad); }
+  .k.s { background: var(--ok-soft); color: var(--ok); }
+  .k.f { background: var(--brand-soft); color: var(--brand); }
+  .day { border-left: 3px solid #c9d6ee; padding: 4px 0 4px 12px; margin: 8px 0; }
+  .day b { color: var(--brand); }
+  .src { font-size: 11px; padding: 0 5px; border-radius: 4px; background: #eef1f5; color: var(--muted); margin-left: 3px; }
+  .src.ms { background: var(--ok-soft); color: var(--ok); }
+  .src.mr { background: var(--why-soft); color: var(--why); }
+  .src.cu { background: var(--brand-soft); color: var(--brand); }
+  .src.di { background: var(--warn-soft); color: var(--warn); }
+  .tag.main { background: #fff1e6; color: #a1460a; }
+  table.form td:first-child { width: 230px; color: var(--muted); font-size: 13.5px; }
+  .cp { display: inline-block; background: #fffbe6; border: 1px dashed #e2c46b; border-radius: 5px; padding: 1px 7px; cursor: copy; font-family: inherit; }
+  .cp:hover { background: #fff3c4; }
+  .cp.done { background: #e5f5ec; border-color: #7cc49c; }
+  .cp.done::after { content: " ✓ đã chép"; color: var(--ok); font-size: 12px; }
+  nav .grp.main { color: #f0a76b; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 40px; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } nav { position: static; height: auto; } main { padding: 20px; } .vs { grid-template-columns: 1fr; } }
+  @media print { nav { display: none; } .layout { grid-template-columns: 1fr; } section.flow { break-inside: avoid-page; } details { display: block; } details > * { display: block; } body { background: #fff; } }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav>
+  <div class="brand">Kịch bản demo AI</div>
+  <div class="sub">BBK Travel · DEMOSET · dữ liệu “hôm nay” 15/12/2026</div>
+  <a href="#tong-quan"><span class="n">★</span>Tổng quan</a>
+  <a href="#chuan-bi"><span class="n">0</span>Chuẩn bị</a>
+  <div class="grp main">Luồng nghiệp vụ chính</div>
+  <a href="#m1"><span class="n">M1</span>Cấu hình nền &amp; tài khoản</a>
+  <a href="#m2"><span class="n">M2</span>NCC → hợp đồng → bảng giá</a>
+  <a href="#m3"><span class="n">M3</span>Đối tác → yêu cầu tour</a>
+  <a href="#m4"><span class="n">M4</span>Chương trình → báo giá</a>
+  <a href="#m5"><span class="n">M5</span>Duyệt → gửi → chốt</a>
+  <a href="#m6"><span class="n">M6</span>Đoàn: dự toán, visa, trạng thái</a>
+  <div class="grp">AI học từ feedback</div>
+  <a href="#luong-1"><span class="n">1</span>Feedback → “Khách nói gì”</a>
+  <div class="grp">AI hỗ trợ Sale</div>
+  <a href="#luong-2"><span class="n">2</span>Yêu cầu → chuyến gợi ý</a>
+  <a href="#luong-3"><span class="n">3</span>Rủi ro → bản đã chỉnh</a>
+  <a href="#luong-4"><span class="n">4</span>Nháp lịch trình → tour</a>
+  <a href="#luong-5"><span class="n">5</span>Ít dữ liệu: AI biết mình không chắc</a>
+  <div class="grp">Vòng khép kín</div>
+  <a href="#luong-6"><span class="n">6</span>Khách gửi feedback → AI tách ý kiến</a>
+  <a href="#luong-7"><span class="n">7</span>Nhãn ăn kiêng: AI gợi ý, người duyệt</a>
+  <div class="grp">Trợ lý tài liệu</div>
+  <a href="#luong-8"><span class="n">8</span>Hỏi tài liệu (RAG)</a>
+  <a href="#luong-9"><span class="n">9</span>Dán yêu cầu đối tác</a>
+  <div class="grp">Bảo vệ kết quả</div>
+  <a href="#luong-10"><span class="n">10</span>Chứng minh AI đúng</a>
+  <a href="#phu-luc"><span class="n">+</span>Phụ lục: nhập liệu tay, giới hạn</a>
+</nav>
+
+<main>
+
+<!-- ================= TỔNG QUAN ================= -->
+<div class="hero" id="tong-quan">
+  <h1>AI lập lịch trình &amp; đề xuất tour theo feedback từng thị trường</h1>
+  <p>Kịch bản trình diễn gồm <b>6 luồng nghiệp vụ chính</b> (M1–M6, có sẵn nội dung để bấm chép khi nhập liệu) và <b>8 luồng AI</b>. Ở mỗi điểm quan trọng có khung <b>“Vì sao AI ra kết quả này”</b> giải thích công thức và dữ liệu đứng sau con số.</p>
+  <blockquote><b>Thông điệp chính:</b> Cùng một tour, khách Ấn chê mà khách Trung Quốc khen. AI đọc 6.653 phản hồi của 508 đoàn cũ, tính điểm từng dịch vụ <i>theo từng thị trường</i>, rồi gợi ý tour, cảnh báo rủi ro, đề xuất đổi dịch vụ và lập lịch trình nháp, kèm lý do trích từ feedback thật. Kết luận của AI được đối chiếu với 36 quy luật biết trước: <b>82/82 phép kiểm đúng chiều</b>.</blockquote>
+  <div class="stats">
+    <div class="stat"><b>508</b><span>đoàn đã đi (01/2025–11/2026)</span></div>
+    <div class="stat"><b>6.653</b><span>phản hồi khách, 5 ngôn ngữ</span></div>
+    <div class="stat"><b>112k</b><span>ý kiến (chữ + điểm sao)</span></div>
+    <div class="stat"><b>1.603</b><span>điểm sở thích thị trường</span></div>
+    <div class="stat"><b>139</b><span>nhà cung cấp · 790 dòng giá</span></div>
+    <div class="stat"><b>36 · 9 · 20</b><span>tour mẫu · thị trường · đại lý</span></div>
+    <div class="stat"><b>35</b><span>yêu cầu tour đang mở (12 để demo AI)</span></div>
+    <div class="stat"><b>82/82</b><span>quy luật AI tìm đúng chiều</span></div>
+  </div>
+</div>
+
+<section class="flow">
+  <h2>Bức tranh toàn cảnh</h2>
+  <p class="lead">8 luồng nối thành một vòng: feedback cũ → điểm thị trường → AI hỗ trợ Sale khi có yêu cầu mới → đoàn đi xong → feedback mới quay lại làm dữ liệu.</p>
+  <div class="legend">Chú thích: <i style="background:#f3f6fb;border:1px solid #d6deeb"></i>Backend tính (quy tắc, công thức) <i style="background:#f1ecff;border:1px solid #d4c7fb"></i>Model AI <i style="background:#e5f5ec;border:1px solid #bfe3cf"></i>Con người quyết định</div>
+  <div class="pipe">
+    <div class="step"><b>Feedback cũ</b>form web, CSV cũ, điểm 1–5</div>
+    <div class="step ai"><b>Tách ý kiến</b>khía cạnh · khen/chê · dịch vụ · ngày</div>
+    <div class="step"><b>Điểm thị trường</b>làm mượt + suy giảm theo thời gian</div>
+    <div class="step"><b>Gợi ý · rủi ro · đề xuất</b>xếp hạng tour cho yêu cầu mới</div>
+    <div class="step ai"><b>Nháp lịch trình</b>model chọn, bộ kiểm tra chặn</div>
+    <div class="step human"><b>Sale duyệt</b>áp dụng → báo giá → đoàn đi</div>
+  </div>
+  <table>
+    <tr><th>Luồng</th><th>Người thao tác</th><th>Yêu cầu/dữ liệu dùng</th><th>Thời lượng</th></tr>
+    <tr><td colspan="4" style="background:#fff7ef"><b>Luồng nghiệp vụ chính</b> · ô nền vàng nét đứt là nội dung bấm vào để chép</td></tr>
+    <tr><td><a href="#m1">M1. Cấu hình nền</a></td><td>QT-ADMIN</td><td>Tỷ giá, mùa, phân khúc</td><td>3 phút</td></tr>
+    <tr><td><a href="#m2">M2. NCC → bảng giá</a></td><td>NV-NH, QL-NH</td><td>NCC mới <i>Nhà hàng Chay Sen Hồ Tây</i></td><td>6 phút</td></tr>
+    <tr><td><a href="#m3">M3. Đối tác → yêu cầu</a></td><td>SALE-01</td><td>Đối tác mới <i>Formosa Joy Travel</i></td><td>4 phút</td></tr>
+    <tr><td><a href="#m4">M4. Chương trình → báo giá</a></td><td>SALE-01</td><td>Tour mẫu <code>TM-0002</code>, đại lý Lotus Path</td><td>6 phút</td></tr>
+    <tr><td><a href="#m5">M5. Duyệt → gửi → chốt</a></td><td>SALE-01, TBPS-01</td><td>Báo giá vừa tạo ở M4</td><td>6 phút</td></tr>
+    <tr><td><a href="#m6">M6. Đoàn</a></td><td>SALE-01, NV-XV, QL-XV</td><td>Đoàn tự sinh ở M5</td><td>8 phút</td></tr>
+    <tr><td colspan="4" style="background:#f4f0ff"><b>Luồng AI</b></td></tr>
+    <tr><td><a href="#luong-1">1. Feedback → “Khách nói gì”</a></td><td>QL-NH / Quản trị (xem)</td><td>NCC <i>Vịnh Ngọc</i>, <i>Buffet Hoa Hạ</i>, <i>Biển Xanh Mỹ Khê</i></td><td>4 phút</td></tr>
+    <tr><td><a href="#luong-2">2. Yêu cầu → chuyến gợi ý</a></td><td>SALE-01</td><td><code>DM-YC-IN-VEG</code>, <code>DM-YC-CN-HL</code>, <code>DM-YC-KR-BUDGET</code></td><td>7 phút</td></tr>
+    <tr><td><a href="#luong-3">3. Rủi ro → bản đã chỉnh</a></td><td>SALE-01</td><td><code>DM-YC-IN-VEG</code>, <code>DM-YC-TW-SAPA</code>, <code>DM-YC-CN-NT</code>, <code>DM-YC-KR-DN</code></td><td>5 phút</td></tr>
+    <tr><td><a href="#luong-4">4. Nháp lịch trình → tour</a></td><td>SALE-01</td><td><code>DM-YC-IN-VEG</code>, <code>DM-YC-IN-CUS</code>, <code>DM-YC-SG-CMP</code>, <code>DM-YC-MY-HALAL</code></td><td>7 phút</td></tr>
+    <tr><td><a href="#luong-5">5. Ít dữ liệu</a></td><td>SALE-01</td><td><code>DM-YC-JP-HL</code>, <code>DM-YC-US-TREK</code>, <code>DM-YC-HK-NTDL</code></td><td>3 phút</td></tr>
+    <tr><td><a href="#luong-6">6. Khách gửi feedback → tách ý kiến</a></td><td>SALE-01 + khách (form web)</td><td>Đoàn <code>BG-20260916-H0H1</code> (chờ feedback)</td><td>5 phút</td></tr>
+    <tr><td><a href="#luong-7">7. Nhãn ăn kiêng</a></td><td>QL-NH</td><td><i>Nhà hàng Buffet Sen Vàng</i></td><td>2 phút</td></tr>
+    <tr><td><a href="#luong-8">8. Hỏi tài liệu (RAG)</a></td><td>SALE-01</td><td>NCC <i>Vịnh Ngọc</i>, <i>Sea Pearl</i>; <code>DM-YC-IN-VEG</code></td><td>3 phút</td></tr>
+    <tr><td><a href="#luong-9">9. Dán yêu cầu đối tác</a></td><td>SALE-01</td><td>Email A ở Phụ lục</td><td>3 phút</td></tr>
+    <tr><td><a href="#luong-10">10. Chứng minh AI đúng</a></td><td>Người trình bày</td><td><code>verify.ts</code>, <code>answer-key.json</code></td><td>3 phút</td></tr>
+  </table>
+</section>
+
+<!-- ================= CHUẨN BỊ ================= -->
+<section class="flow" id="chuan-bi">
+  <span class="tag">Luồng 0</span><span class="tag time">làm trước buổi demo · 10 phút</span>
+  <h2>Chuẩn bị môi trường</h2>
+  <ol class="do">
+    <li>Nạp dữ liệu và nhúng RAG (trong repo backend, DB riêng <code>bbk_demoset</code>):
+<pre><code>export DATABASE_URL=postgres://bbk:bbk_dev_password@localhost:5433/bbk_demoset
+npx tsx db/demoset/seed.ts --fix-schema
+npm run ai:reindex
+AI_ENABLED=true AIT_ENABLED=true AI_FAKE=true npx tsx db/demoset/index-now.ts</code></pre></li>
+    <li>Chạy API trên DB demo:
+<pre><code>DATABASE_URL=postgres://bbk:bbk_dev_password@localhost:5433/bbk_demoset PORT=3100 \
+  AI_ENABLED=true AIT_ENABLED=true AI_FAKE=true npx tsx src/server.ts</code></pre></li>
+    <li>Chạy FE trỏ về API này (trong repo FE):
+<pre><code>VITE_USE_MOCK=false VITE_API_BASE_URL=/api/v1 VITE_API_PROXY_TARGET=http://localhost:3100 npm run dev</code></pre></li>
+    <li>Mở sẵn <code>db/demoset/out/refs.json</code> (mã/id, token form feedback của các đoàn).</li>
+  </ol>
+  <table>
+    <tr><th>Vai trò</th><th>Đăng nhập</th><th>Mật khẩu</th><th>Dùng cho</th></tr>
+    <tr><td>Sale chính</td><td><code>SALE-01</code></td><td rowspan="4"><code>Dev@123456</code></td><td>Yêu cầu tour, gợi ý, nháp lịch trình, báo giá, nhập feedback (phụ trách cả 3 đoàn chờ feedback)</td></tr>
+    <tr><td>Quản lý nhà hàng</td><td><code>QL-NH</code></td><td>Duyệt nhãn chay/halal, xem phân tích thị trường của NCC</td></tr>
+    <tr><td>Quản trị</td><td><code>QT-ADMIN</code></td><td>Chỉ số AI, độ tương đồng thị trường, tách lại ý kiến</td></tr>
+    <tr><td>Sale 2</td><td><code>SALE-02</code></td><td>Một phần báo giá lịch sử</td></tr>
+  </table>
+  <div class="box warnbox">
+    <h4>AI giả lập hay model thật?</h4>
+    <p>Với <code>AI_FAKE=true</code>, mọi luồng vẫn chạy thật. Các phần <b>chấm điểm, rủi ro, đề xuất đổi, ước giá, kiểm tra lịch trình đều do backend tính từ dữ liệu</b>, không phụ thuộc model. Phần do model viết (câu lý do, mô tả ngày, đọc email, tách ý kiến từ chữ, hỏi đáp tài liệu) có tiền tố <code>[AI giả lập]</code> và chỉ để chạy luồng. Để đo chất lượng model, xem <a href="#luong-10">luồng 10</a>.</p>
+  </div>
+</section>
+
+<!-- ================= LUỒNG CHÍNH M1 ================= -->
+<section class="flow" id="m1">
+  <span class="tag main">Luồng chính M1</span><span class="tag time">3 phút · QT-ADMIN</span>
+  <h2>Cấu hình nền: tỷ giá, mùa, phân khúc, tài khoản</h2>
+  <p class="lead">Không có các danh mục này thì mọi luồng sau đều bị chặn. Seed đã nạp sẵn, ở đây chỉ mở cho khán giả thấy.</p>
+  <ol class="do">
+    <li>Đăng nhập <code>QT-ADMIN</code> → <b>Cấu hình</b> → tab <b>Tỷ giá</b>: có kỳ tỷ giá <b>25.400 VND/USD</b> phủ ngày hôm nay.</li>
+    <li>Tab <b>Mùa</b>: <i>Quanh năm 2026</i> (Y2026), <i>Quanh năm 2027</i> (Y2027), phụ thu 0%.</li>
+    <li>Tab <b>Phân khúc thị trường</b>: 9 thị trường, mỗi thị trường có khoảng markup (Ấn Độ 10–15%, Trung Quốc 12–18%, Âu – Mỹ 18–25%…).</li>
+    <li><b>Quản trị</b> → <b>Người dùng</b>: chỉ các tài khoản dùng trong buổi demo (bảng bên dưới).</li>
+  </ol>
+  <table>
+    <tr><th>Tài khoản</th><th>Vai trò · bộ phận</th><th>Làm gì trong luồng chính</th></tr>
+    <tr><td><code>SALE-01</code></td><td>Sale · Thị trường</td><td>Đối tác, yêu cầu tour, chương trình, báo giá, đoàn, phiếu visa</td></tr>
+    <tr><td><code>TBPS-01</code></td><td>Trưởng BP Thị trường</td><td>Duyệt / trả về báo giá</td></tr>
+    <tr><td><code>NV-NH</code> / <code>QL-NH</code></td><td>Nhân viên / Quản lý · Nhà hàng–Cảnh điểm</td><td>Nhà cung cấp, hợp đồng, bảng giá / duyệt giá</td></tr>
+    <tr><td><code>NV-XV</code> / <code>QL-XV</code></td><td>Nhân viên / Quản lý · Xe–Visa</td><td>Nhận phiếu visa, hồ sơ khách / duyệt giá visa nội bộ</td></tr>
+    <tr><td><code>TQ-01</code></td><td>Tổng quản</td><td>Báo cáo</td></tr>
+  </table>
+  <p class="mut">Mật khẩu chung <code>Dev@123456</code>. Màn đăng nhập có mục <b>Tài khoản demo nhanh</b> để bấm đổi vai.</p>
+  <div class="box why">
+    <h4>Vì sao tỷ giá quan trọng?</h4>
+    <p>Giá NCC lưu bằng VND, báo giá bán bằng USD. Báo giá chốt tỷ giá của kỳ đang hiệu lực <b>vào ngày lập báo giá</b>, nên báo giá cũ không bị đổi số khi tỷ giá mới được nhập. Không có kỳ tỷ giá phủ hôm nay thì nút tạo báo giá bị khoá.</p>
+  </div>
+</section>
+
+<!-- ================= LUỒNG CHÍNH M2 ================= -->
+<section class="flow" id="m2">
+  <span class="tag main">Luồng chính M2</span><span class="tag time">6 phút · NV-NH, QL-NH</span>
+  <h2>Nhà cung cấp → hợp đồng → dịch vụ → bảng giá</h2>
+  <div class="pipe">
+    <div class="step human"><b>NCC</b>thông tin + liên hệ</div>
+    <div class="step human"><b>Hợp đồng</b>số HĐ, hiệu lực</div>
+    <div class="step human"><b>Dịch vụ</b>suất ăn / phòng / vé / tuyến xe</div>
+    <div class="step human"><b>Bảng giá</b>theo mùa × thị trường</div>
+    <div class="step"><b>Duyệt</b>giá có hiệu lực → vào Kho giá</div>
+  </div>
+  <h3>Bước 1 · Thêm nhà cung cấp</h3>
+  <p><code>NV-NH</code> → <b>Nhà cung cấp</b> → <b>Thêm nhà cung cấp</b>, điền:</p>
+  <table class="form">
+    <tr><th>Trường</th><th>Nội dung (bấm để chép)</th></tr>
+    <tr><td>Tên nhà cung cấp</td><td><span class="cp">Nhà hàng Chay Sen Hồ Tây</span></td></tr>
+    <tr><td>Tên tiếng Trung</td><td><span class="cp">西湖莲花素食餐厅</span></td></tr>
+    <tr><td>Mã NCC</td><td><span class="cp">NH-901</span> <span class="mut">(hệ thống tự gợi ý NH-xxx, kiểm tra trùng ngay khi gõ)</span></td></tr>
+    <tr><td>Loại dịch vụ</td><td>Nhà hàng</td></tr>
+    <tr><td>Khu vực · Tỉnh/thành</td><td>Việt Nam · Hà Nội</td></tr>
+    <tr><td>Địa chỉ</td><td><span class="cp">58 Quảng An, Tây Hồ, Hà Nội</span></td></tr>
+    <tr><td>Mã số thuế</td><td><span class="cp">0109876543</span></td></tr>
+    <tr><td>Liên hệ chính</td><td><span class="cp">Nguyễn Thu Sen</span> · Quản lý · <span class="cp">0912345678</span> · <span class="cp">sen.hotay@demo-supplier.test</span></td></tr>
+  </table>
+  <h3>Bước 2 · Hợp đồng</h3>
+  <p>Hồ sơ NCC → tab <b>Hợp đồng</b> → <b>Thêm HĐ</b>:</p>
+  <table class="form">
+    <tr><td>Số HĐ</td><td><span class="cp">SENHT-2027-01</span> <span class="mut">(mẫu bắt buộc: CHỮ-NĂM-SỐ, vd HGD-2026-01)</span></td></tr>
+    <tr><td>Loại HĐ · Hiệu lực</td><td>Hằng năm · <span class="cp">01/01/2027</span> → <span class="cp">31/12/2027</span></td></tr>
+    <tr><td>Ghi chú</td><td><span class="cp">Giá đã gồm VAT, phục vụ đoàn từ 10 khách</span></td></tr>
+  </table>
+  <h3>Bước 3 · Dịch vụ (suất ăn)</h3>
+  <p>Tab <b>Dịch vụ</b> → <b>Thêm suất ăn</b>:</p>
+  <table class="form">
+    <tr><td>Tên suất ăn</td><td><span class="cp">Set chay trưa 7 món</span></td></tr>
+    <tr><td>Bữa · Khách tối thiểu</td><td>Ăn trưa · <span class="cp">10</span></td></tr>
+    <tr><td>Món</td><td><span class="cp">Gỏi cuốn chay, đậu hũ sốt cà, canh nấm, rau xào, cơm, chè sen, trái cây</span></td></tr>
+  </table>
+  <h3>Bước 4 · Bảng giá</h3>
+  <p><b>Bảng giá</b> → <b>Tạo bảng giá</b> → chọn NCC <i>Nhà hàng Chay Sen Hồ Tây</i> → HĐ <i>SENHT-2027-01</i> → Mùa <i>Quanh năm 2027</i> → <b>Tạo bảng nháp và nhập giá</b>. Ô “Giá chung” của <i>Set chay trưa 7 món</i>: <span class="cp">12.5</span> (USD/khách) → <b>Gửi duyệt</b>.</p>
+  <div class="box out">
+    <h4>Kết quả (đã chạy thử)</h4>
+    <ul>
+      <li>NCC <code>NH-901</code>, HĐ <code>SENHT-2027-01</code>, suất ăn mã dịch vụ <code>MENU:…</code> được tạo.</li>
+      <li>Bảng giá nhà hàng có tiền tệ <b>USD</b> (khách sạn/xe/vé là VND), không chia cột theo thị trường.</li>
+      <li>Bấm <b>Gửi duyệt</b> bằng <code>NV-NH</code> → bảng giá chuyển thẳng sang <b>Đã duyệt</b>, hiệu lực <b>01/01/2027 – 31/12/2027</b>.</li>
+    </ul>
+  </div>
+  <div class="box why">
+    <h4>Vì sao bảng giá được duyệt ngay, không vào hàng “Duyệt giá”?</h4>
+    <p>Vai trò Nhân viên giá có quyền <code>price_sheet.submit_direct</code> (gửi thẳng). Khi đó hệ thống tự duyệt và lấy <b>trọn khoảng của mùa</b> làm hiệu lực. Người không có quyền này gửi thì bảng giá nằm ở <b>Duyệt giá</b> chờ <code>QL-NH</code> bấm <b>Duyệt</b> (chọn hiệu lực) hoặc <b>Trả về</b>.</p>
+    <p><b>Vì sao phải duyệt?</b> Bước tạo báo giá chỉ lấy giá <b>đã duyệt, đang bật và có hiệu lực đúng ngày sử dụng</b>. Giá nháp không bao giờ lọt vào báo giá.</p>
+  </div>
+</section>
+
+<!-- ================= LUỒNG CHÍNH M3 ================= -->
+<section class="flow" id="m3">
+  <span class="tag main">Luồng chính M3</span><span class="tag time">4 phút · SALE-01</span>
+  <h2>Đối tác đại lý → yêu cầu tour</h2>
+  <h3>Bước 1 · Thêm đối tác</h3>
+  <p><b>Đối tác đại lý</b> → <b>Thêm đối tác</b>:</p>
+  <table class="form">
+    <tr><td>Tên đối tác</td><td><span class="cp">Formosa Joy Travel (Đài Bắc)</span></td></tr>
+    <tr><td>Mã đối tác</td><td><span class="cp">TW-FJ</span></td></tr>
+    <tr><td>Quốc gia</td><td>Đài Loan (TW) <span class="mut">(form chỉ có TW/CN/SG/HK)</span></td></tr>
+    <tr><td>Người liên hệ · Email · Điện thoại</td><td><span class="cp">Lin Mei-Hua</span> · <span class="cp">meihua.lin@formosajoy.test</span> · <span class="cp">0912345678</span></td></tr>
+  </table>
+  <h3>Bước 2 · Ghi nhận yêu cầu tour</h3>
+  <p><b>Yêu cầu tour</b> → <b>Ghi nhận yêu cầu</b>:</p>
+  <table class="form">
+    <tr><td>Đối tác gửi</td><td>Formosa Joy Travel (Đài Bắc)</td></tr>
+    <tr><td>Ngày khởi hành · Ngày về</td><td><span class="cp">12/04/2027</span> → <span class="cp">16/04/2027</span></td></tr>
+    <tr><td>Người lớn · Trẻ em · HDV</td><td><span class="cp">22</span> · <span class="cp">0</span> · <span class="cp">1</span></td></tr>
+    <tr><td>Tỉnh/thành của chuyến</td><td>Hà Nội, Quảng Ninh, Ninh Bình</td></tr>
+    <tr><td>Hạng khách sạn · Thị trường khách</td><td>4★ tiêu chuẩn · Đài Loan</td></tr>
+    <tr><td>Ngân sách / khách</td><td><span class="cp">520</span> USD</td></tr>
+    <tr><td>Yêu cầu cụ thể</td><td><span class="cp">Đoàn hưu trí, tuổi TB 63: tránh leo bậc nhiều, xe đời mới. 3 khách ăn chay. Muốn ngủ 1 đêm du thuyền Hạ Long.</span></td></tr>
+  </table>
+  <div class="box out">
+    <h4>Kết quả (đã chạy thử)</h4>
+    <p>Mã yêu cầu tự sinh dạng <code>YC-000xx</code>. Trang chi tiết có mục <b>Chuyến gợi ý</b>, khung <b>Nháp lịch trình AI</b>, nút <b>Hỏi tài liệu</b> và <b>Tạo chương trình từ yêu cầu →</b>. Bấm nút cuối tạo chương trình nháp riêng (<code>TM-0xxx</code>, 5 ngày, tên “Chương trình Formosa Joy Travel (Đài Bắc) YC-000xx”) và mở trang soạn ngày 1.</p>
+  </div>
+  <div class="box why">
+    <h4>Vì sao không có ô “ăn kiêng” khi ghi nhận tay?</h4>
+    <p>Form ghi nhận tay chỉ có <b>Yêu cầu cụ thể</b> dạng chữ. Ăn kiêng có cấu trúc (loại, số khách) chỉ sinh ra khi dùng <b>Dán yêu cầu đối tác</b>, lúc đó AI tách email rồi Sale soát lại. Luật ăn chay/halal cứng trong nháp lịch trình (luồng 4) dựa vào phần có cấu trúc này, nên với khách ăn kiêng nên đi đường “Dán yêu cầu”.</p>
+  </div>
+</section>
+
+<!-- ================= LUỒNG CHÍNH M4 ================= -->
+<section class="flow" id="m4">
+  <span class="tag main">Luồng chính M4</span><span class="tag time">6 phút · SALE-01</span>
+  <h2>Chương trình tour → báo giá</h2>
+  <p class="lead">Cách nhanh cho buổi demo: nhân bản một tour mẫu có sẵn rồi lập báo giá. Cách đầy đủ: soạn từng ngày từ chương trình sinh ra ở M3.</p>
+  <h3>Bước 1 · Lấy chương trình</h3>
+  <ul>
+    <li><b>Nhanh:</b> <b>Chương trình tour</b> → mở <code>TM-0002</code> <i>Hà Nội – Hạ Long – Ninh Bình 5N4Đ (thực đơn chay, Bái Đính)</i> → <b>Nhân bản</b> → tên: <span class="cp">Lotus Path – HN HL NB 5N4Đ chay (03/2027)</span>. Bản sao có mã <code>TM-0002-BS1</code> và thuộc người bấm.</li>
+    <li><b>Đầy đủ:</b> ở chương trình của M3 → ngày 1 → <b>Thêm dịch vụ</b> → <b>Chọn từ nhà cung cấp</b> (khách sạn, nhà hàng, vé, xe), chọn bữa → <b>Lưu &amp; sang ngày 2 →</b>…</li>
+  </ul>
+  <h3>Bước 2 · Tạo báo giá cho đoàn</h3>
+  <p>Trên chương trình → <b>Tạo báo giá</b>:</p>
+  <table class="form">
+    <tr><td>Đối tác (To) · Thị trường khách</td><td>Lotus Path Holidays (New Delhi) · Ấn Độ</td></tr>
+    <tr><td>Ngày khởi hành</td><td><span class="cp">08/03/2027</span> <span class="mut">(ngày kết thúc tự tính: 12/03/2027)</span></td></tr>
+    <tr><td>Khách trả tiền · FOC</td><td><span class="cp">18</span> · <span class="cp">1</span></td></tr>
+    <tr><td>Chuyến bay / ghi chú</td><td><span class="cp">VN 0984 DEL-HAN 08/03 06:40 · VN 0985 HAN-DEL 12/03 19:30</span></td></tr>
+    <tr><td>Markup mặc định (%)</td><td><span class="cp">12</span></td></tr>
+    <tr><td>Phụ thu phòng đơn (USD/khách)</td><td><span class="cp">95</span></td></tr>
+    <tr><td>Hiệu lực báo giá đến</td><td><span class="cp">31/01/2027</span></td></tr>
+    <tr><td>Không mua sắm</td><td>Bật</td></tr>
+  </table>
+  <p>Panel <b>Xác nhận số lượng dịch vụ</b> đã điền sẵn số lượng gợi ý. Giữ nguyên → <b>Tạo &amp; mở chương trình đoàn</b>.</p>
+  <div class="box out">
+    <h4>Kết quả (đã chạy thử)</h4>
+    <table>
+      <tr><th>Trường</th><th class="num">Giá trị</th></tr>
+      <tr><td>Số báo giá · trạng thái</td><td class="num"><code>BG-yyyymmdd-xxxx</code> v1 · Nháp</td></tr>
+      <tr><td>Dịch vụ có giá</td><td class="num">26/26 dòng “PRICED”</td></tr>
+      <tr><td>Tỷ giá chốt</td><td class="num">25.400</td></tr>
+      <tr><td>Tổng giá vốn</td><td class="num">6.452,16 USD</td></tr>
+      <tr><td>Tổng giá bán</td><td class="num">7.226,43 USD</td></tr>
+      <tr><td>Giá / khách trả tiền</td><td class="num"><b>401,47 USD</b></td></tr>
+    </table>
+  </div>
+  <div class="box why">
+    <h4>Vì sao số lượng và giá ra như vậy?</h4>
+    <p><b>Số lượng gợi ý</b> tính theo <b>19 người = 18 khách trả tiền + 1 FOC</b>, vì khách FOC vẫn ngủ, ăn, vào cổng:</p>
+    <ul>
+      <li>Phòng: 19 ÷ 2, làm tròn lên = <b>10 phòng</b>.</li>
+      <li>Vé tham quan, suất ăn: <b>19</b> (1 / khách).</li>
+      <li>Xe: cần 19 khách + 1 HDV = 20 chỗ → chọn <b>xe 29 chỗ</b> (16 chỗ không đủ).</li>
+    </ul>
+    <p><b>Giá:</b> mỗi dòng lấy giá NCC đã duyệt đúng ngày sử dụng (VND) × 1/25.400 → giá vốn USD, nhân (1 + markup 12%) ra giá bán.</p>
+    <div class="formula">giá bán = 6.452,16 × 1,12 = 7.226,42 ≈ 7.226,43 (làm tròn từng dòng) · giá/khách = 7.226,43 ÷ 18 = 401,47</div>
+    <p>Chi phí của khách FOC được chia vào 18 khách trả tiền, nên chia cho 18 chứ không phải 19.</p>
+  </div>
+</section>
+
+<!-- ================= LUỒNG CHÍNH M5 ================= -->
+<section class="flow" id="m5">
+  <span class="tag main">Luồng chính M5</span><span class="tag time">6 phút · SALE-01, TBPS-01</span>
+  <h2>Kiểm tra → duyệt → gửi → đối tác xem xét → chốt</h2>
+  <div class="pipe">
+    <div class="step"><b>Kiểm tra trước khi gửi</b>chặn / cảnh báo</div>
+    <div class="step human"><b>Gửi duyệt</b>TBPS-01 duyệt hoặc trả về</div>
+    <div class="step"><b>Gửi</b>lưu bản chụp gửi khách</div>
+    <div class="step human"><b>Đang xem xét</b>đối tác thương lượng</div>
+    <div class="step"><b>Xác nhận chốt</b>→ tự sinh đoàn</div>
+  </div>
+  <ol class="do">
+    <li>Trên báo giá → <b>Gửi duyệt</b>. Hộp thoại kiểm tra hiện cảnh báo về <b>sàn lãi</b> (bên dưới).</li>
+    <li>Đổi sang <code>TBPS-01</code> → <b>Việc của tôi</b> (hàng “Báo giá chờ duyệt”) → mở báo giá → <b>Duyệt</b>, ghi chú: <span class="cp">Đồng ý lãi 10,7% vì đoàn đầu năm, đại lý mới.</span></li>
+    <li>Về <code>SALE-01</code> → <b>Gửi báo giá</b>. Xem trước email: gửi tới liên hệ của đại lý, tiêu đề “[BBK Travel] Báo giá … · BG-… v1”.</li>
+    <li><b>Đối tác đang xem xét</b>, lý do: <span class="cp">Đại lý xin giảm giá, đang thương lượng</span></li>
+    <li><b>Xác nhận chốt</b>, căn cứ: <span class="cp">Email đồng ý của Mr. Arjun Mehta ngày 20/12/2026</span></li>
+    <li>Thử sửa báo giá đã chốt (vd đổi số khách) → bị chặn (thông báo bên dưới). Muốn đổi thì <b>Tạo phiên bản mới</b>, lý do: <span class="cp">Đại lý tăng lên 20 khách</span>.</li>
+  </ol>
+  <div class="box out">
+    <h4>Kết quả (đã chạy thử)</h4>
+    <ul>
+      <li>Kiểm tra trước khi gửi: <b>được gửi</b>, đạt “Mọi dịch vụ đã có giá”, “Giá khớp ngày dùng và phân khúc”. Cảnh báo <code>BELOW_MARGIN_FLOOR</code>: <i>“Lãi gộp 10,71% dưới sàn 12%”</i>, thiếu <b>5,87 USD/khách</b>.</li>
+      <li>Trạng thái duyệt: Chưa gửi → Chờ duyệt → Đã duyệt.</li>
+      <li>Lịch sử trạng thái: Nháp → Đã gửi → Đang xem xét → Đã xác nhận (mỗi bước ghi người và giờ).</li>
+      <li>Ngay khi xác nhận: hệ thống <b>tự tạo đoàn</b> “BG-… · Lotus Path…” trạng thái <b>Chuẩn bị</b>, lý do “Tự tạo khi khách xác nhận báo giá v1”.</li>
+      <li>Sửa sau khi chốt: <i>“Báo giá … đang ở trạng thái CONFIRMED: chỉ sửa được bản DRAFT/READY chưa gửi, hãy tạo phiên bản mới”</i>.</li>
+    </ul>
+  </div>
+  <div class="box why">
+    <h4>Vì sao markup 12% mà lãi gộp chỉ 10,71%, và 5,87 USD từ đâu ra?</h4>
+    <p><b>Markup</b> tính trên giá vốn, còn <b>lãi gộp</b> tính trên giá bán:</p>
+    <div class="formula">lãi gộp = markup / (1 + markup) = 12 / 112 = 10,71%</div>
+    <p>Sàn lãi 12% (quy tắc giá) đòi giá bán ít nhất = giá vốn / (1 − 12%):</p>
+    <div class="formula">6.452,16 / 0,88 = 7.332,00 USD → 7.332,00 / 18 = 407,333 USD/khách → thiếu 407,333 − 401,468 = 5,87 USD/khách</div>
+    <p>Muốn đạt sàn thì markup phải ≥ 12 / 88 = <b>13,64%</b>. Đây là cảnh báo chứ không chặn: Sale có quyền gửi thẳng, nhưng nên xin Trưởng BP duyệt để có dấu vết.</p>
+    <p><b>Vì sao khoá sửa sau khi gửi?</b> Lúc gửi, hệ thống lưu bản chụp đúng những gì đối tác nhận. Đổi gì sau đó phải thành <b>phiên bản mới</b> (v2) có lý do, để không bao giờ lệch giữa giá đã báo và giá trong hệ thống.</p>
+  </div>
+</section>
+
+<!-- ================= LUỒNG CHÍNH M6 ================= -->
+<section class="flow" id="m6">
+  <span class="tag main">Luồng chính M6</span><span class="tag time">8 phút · SALE-01, NV-XV, QL-XV</span>
+  <h2>Đoàn: dự toán → phiếu visa &amp; hồ sơ khách → chạy tour → chờ feedback</h2>
+  <h3>Bước 1 · Dự toán</h3>
+  <p>Báo giá đã chốt → <b>Dự toán</b> → <b>Lập dự toán</b>.</p>
+  <div class="box out">
+    <h4>Kết quả (đã chạy thử)</h4>
+    <p>Số dự toán <code>DT-BG-…-v1</code>: dự thu <b>7.226,43</b>, dự chi <b>6.452,16</b>, chênh lệch <b>774,27 USD</b>. Mỗi dòng ghi ngày, dịch vụ, số lượng, đơn giá, NCC, ví dụ “Xe 29 chỗ: Đón/tiễn sân bay Nội Bài – Hà Nội · 75,83 · Công ty Vận tải Bắc Hành”. Có <b>In</b> và <b>Xuất Excel (CSV)</b>.</p>
+  </div>
+  <div class="box why"><h4>Vì sao số dự toán trùng báo giá?</h4><p>Dự toán sinh bằng hàm DB <code>generate_cost_estimate</code> từ đúng các dòng của phiên bản đã chốt, nên dự thu = tổng giá bán và dự chi = tổng giá vốn. 774,27 = 7.226,43 − 6.452,16. Sau đó dự toán là căn cứ đặt dịch vụ và đối chiếu chi phí thật.</p></div>
+
+  <h3>Bước 2 · Giá visa nội bộ (làm một lần)</h3>
+  <p><code>NV-XV</code> → <b>Yêu cầu Visa</b> → <b>Bảng giá visa nội bộ</b> → <b>Thêm giá visa nội bộ</b>:</p>
+  <table class="form">
+    <tr><td>Tên · Khu vực</td><td><span class="cp">E-visa 1 lần 30 ngày – Ấn Độ</span> · <span class="cp">Ấn Độ</span></td></tr>
+    <tr><td>Đơn giá · Tiền tệ</td><td><span class="cp">25</span> · USD</td></tr>
+    <tr><td>Hiệu lực</td><td><span class="cp">01/01/2027</span> → <span class="cp">31/12/2027</span></td></tr>
+  </table>
+  <p>Gửi duyệt (ghi chú <span class="cp">Giá e-visa 2027 theo công văn mới</span>) → <code>QL-XV</code> <b>Duyệt</b>. Giá ở trạng thái nháp không chọn được trong phiếu visa (“Giá visa không có hiệu lực ngày khởi hành”).</p>
+
+  <h3>Bước 3 · Phiếu visa (Sale ↔ Xe–Visa)</h3>
+  <p><code>SALE-01</code> → <b>Đoàn khách</b> → mở đoàn → tab <b>Phiếu visa</b> → <b>Giao yêu cầu visa</b>:</p>
+  <table class="form">
+    <tr><td>Người phụ trách</td><td>Để mở (ai trong Xe–Visa nhận trước thì phụ trách)</td></tr>
+    <tr><td>Tiêu đề</td><td><span class="cp">Xin e-visa 18 khách Ấn Độ</span></td></tr>
+    <tr><td>Hạn cần hoàn thành</td><td><span class="cp">15/02/2027</span></td></tr>
+    <tr><td>Yêu cầu cụ thể</td><td><span class="cp">E-visa 1 lần, nhập cảnh Nội Bài 08/03/2027, xuất cảnh 12/03/2027. Danh sách hộ chiếu đại lý gửi kèm.</span></td></tr>
+  </table>
+  <table>
+    <tr><th>#</th><th>Ai</th><th>Thao tác</th><th>Trạng thái phiếu</th></tr>
+    <tr><td>1</td><td>SALE-01</td><td>Lưu phiếu nháp → Gửi bộ phận Xe–Visa</td><td>Nháp → Đã gửi</td></tr>
+    <tr><td>2</td><td>NV-XV</td><td>Nhận xử lý</td><td>Đã nhận (phiếu gán cho NV-XV)</td></tr>
+    <tr><td>3</td><td>NV-XV</td><td>Tab <b>Hồ sơ khách</b> → <b>Thêm khách</b> hoặc <b>Nhập danh sách khách từ Excel</b></td><td>—</td></tr>
+    <tr><td>4</td><td>NV-XV</td><td>Chuẩn hoá danh sách, chọn giá <i>E-visa 1 lần 30 ngày – Ấn Độ</i></td><td>3 khách × 25 = 75 USD</td></tr>
+    <tr><td>5</td><td>SALE-01</td><td>Ghi nhận đối tác đã xác nhận: <span class="cp">Đại lý đã xác nhận danh sách và phí visa</span></td><td>—</td></tr>
+    <tr><td>6</td><td>NV-XV</td><td>Hồ sơ từng khách: đủ → Đang xử lý → Có kết quả</td><td>Đang xử lý</td></tr>
+    <tr><td>7</td><td>SALE-01 / NV-XV</td><td>Sale bàn giao kết quả từng khách → Hoàn tất</td><td>Hoàn tất</td></tr>
+  </table>
+  <p>Khách mẫu (họ tên chữ Latin in hoa không dấu, quốc tịch mã ISO):</p>
+  <table class="form">
+    <tr><th>Họ tên</th><th>Quốc tịch</th><th>Giới tính · Ngày sinh</th><th>Số hộ chiếu · Hết hạn</th></tr>
+    <tr><td><span class="cp">MEHTA ARJUN</span></td><td>IN</td><td>Nam · 12/04/1968</td><td><span class="cp">Z4821733</span> · 30/05/2032</td></tr>
+    <tr><td><span class="cp">SHARMA PRIYA</span></td><td>IN</td><td>Nữ · 03/09/1972</td><td><span class="cp">Z4821734</span> · 30/05/2032</td></tr>
+    <tr><td><span class="cp">KUMAR JAIN RAJESH</span></td><td>IN</td><td>Nam · 22/01/1959</td><td><span class="cp">Z4821735</span> · 30/05/2032</td></tr>
+  </table>
+  <p class="mut">Nhập nhanh cả đoàn: file mẫu <code>DEMO_KHACH_VISA.xlsx</code> ở <code>SEP490-FE-FA26-GR1/public/demo/group-operations/</code> (nút <b>Tải mẫu Excel</b> trong hộp thoại nhập).</p>
+  <div class="box out">
+    <h4>Các chặn nghiệp vụ sẽ gặp (đã chạy thử, nên chủ động trình diễn)</h4>
+    <table>
+      <tr><th>Làm sai thứ tự</th><th>Thông báo</th></tr>
+      <tr><td>Sale tự thêm khách</td><td>“Chỉ nhân viên được giao phiếu visa đã gửi mới được quản lý khách”</td></tr>
+      <tr><td>Sale ghi nhận đối tác xác nhận khi chưa chọn giá</td><td>“Chờ nhân viên visa chuẩn hoá danh sách và chọn giá”</td></tr>
+      <tr><td>Chuyển Đang xử lý khi đối tác chưa xác nhận</td><td>“Cần seller ghi nhận partner đã xác nhận trước khi thực hiện”</td></tr>
+      <tr><td>Đánh dấu khách “đủ hồ sơ” khi thiếu thông tin</td><td>“Hồ sơ e-visa còn thiếu: Nơi sinh, Loại hộ chiếu, Ngày cấp hộ chiếu, … Ảnh chân dung, Ảnh trang hộ chiếu, Đối chiếu hồ sơ gốc”</td></tr>
+      <tr><td>Chuyển Đang xử lý khi còn khách thiếu hồ sơ</td><td>“Còn khách thiếu hồ sơ”</td></tr>
+      <tr><td>NV-XV bàn giao kết quả</td><td>“Nhân viên kiểm tra/xử lý, seller bàn giao kết quả”</td></tr>
+    </table>
+  </div>
+  <div class="box why"><h4>Vì sao chia vai chặt như vậy?</h4><p>Phiếu visa là một quy trình hai bên. <b>Sale</b> chịu trách nhiệm với đối tác: gửi phiếu, ghi nhận đối tác đồng ý phí, bàn giao kết quả. <b>Xe–Visa</b> chịu trách nhiệm hồ sơ: nhận phiếu, chuẩn hoá khách, chọn giá, nộp hồ sơ. Mỗi thao tác kèm <code>revision</code> của phiếu, nên hai người sửa cùng lúc sẽ không đè lên nhau, và mọi bước được ghi vào dòng trao đổi của phiếu.</p></div>
+
+  <h3>Bước 4 · Trạng thái đoàn</h3>
+  <p><b>Đoàn khách</b> (bảng hoặc kanban) → <b>Bắt đầu chạy tour</b> → <b>Kết thúc tour · chờ feedback</b> → (luồng 6: khách gửi feedback) → <b>Hoàn tất đoàn</b>.</p>
+  <div class="box out"><h4>Kết quả (đã chạy thử)</h4><p>Chuẩn bị → Đang chạy → Chờ feedback, mỗi bước ghi người và giờ. Bấm <b>Hoàn tất</b> khi đoàn chưa có feedback: <i>“Đoàn chưa có feedback: phải ghi lý do khi hoàn tất”</i>. Ghi lý do <span class="cp">Đại lý không gửi feedback</span> thì đóng được.</p></div>
+  <div class="box why"><h4>Vì sao bắt ghi lý do?</h4><p>Feedback là đầu vào của AI (luồng 1). Đoàn đóng mà không có feedback là mất dữ liệu, nên hệ thống buộc ghi lý do. Báo cáo <b>Feedback</b> có riêng bảng “Đoàn hoàn tất không có feedback” để quản lý nhắc lại.</p></div>
+</section>
+
+<!-- ================= LUỒNG 1 ================= -->
+<section class="flow" id="luong-1">
+  <span class="tag">Luồng 1</span><span class="tag time">4 phút</span>
+  <h2>Feedback cũ → “Khách nói gì” theo thị trường</h2>
+  <p class="lead">Đây là “bộ nhớ” của AI. Mọi gợi ý ở các luồng sau đều đọc từ bảng điểm này. Trên giao diện, điểm −1…+1 được hiện thành phần trăm (−0,81 → −81%).</p>
+  <div class="pipe">
+    <div class="step"><b>Phản hồi khách</b>điểm 1–5 theo 8 tiêu chí + câu BEST/IMPROVE</div>
+    <div class="step ai"><b>Ý kiến</b>“Hang Múa quá nhiều bậc” → PACE, chê, Hang Múa, ngày 4</div>
+    <div class="step"><b>Gộp theo đoàn</b>mỗi đoàn 1 tín hiệu / dịch vụ / khía cạnh</div>
+    <div class="step"><b>Làm mượt + suy giảm</b>kéo về prior, feedback cũ nhẹ dần</div>
+    <div class="step"><b>Điểm −1…+1</b>+ độ tin cậy WEAK/MODERATE/STRONG</div>
+  </div>
+  <h3>Thao tác</h3>
+  <ol class="do">
+    <li>Đăng nhập <code>QL-NH</code> → <b>Nhà cung cấp</b> → tìm <span class="cp">Vịnh Ngọc</span> → mở <i>Nhà hàng Hải Sản Vịnh Ngọc</i> → tab <b>Khách nói gì</b> (hoặc thêm <span class="cp">?tab=market</span> vào cuối URL).</li>
+    <li>Mỗi dòng có dạng <i>Thị trường · KHÍA CẠNH · N đoàn · ĐỘ TIN CẬY · điểm%</i> và các câu trích có mã phản hồi <i>[#id]</i>. Cuối tab là mục <b>Nhãn dịch vụ</b> (Vịnh Ngọc: <code>SEAFOOD_HEAVY</code> đã duyệt).</li>
+    <li>Chỉ cho khán giả cùng một nhà hàng nhưng điểm ngược nhau theo thị trường (bảng dưới).</li>
+    <li>Mở tiếp <span class="cp">Buffet Hoa Hạ</span> (Đà Nẵng) và <span class="cp">Biển Xanh Mỹ Khê</span> (Đà Nẵng), cũng tab <b>Khách nói gì</b>.</li>
+  </ol>
+  <div class="box out">
+    <h4>Kết quả mong đợi: Nhà hàng Hải Sản Vịnh Ngọc (tab “Khách nói gì”)</h4>
+    <table>
+      <tr><th>Thị trường</th><th>Khía cạnh</th><th class="num">Số đoàn</th><th class="num">Điểm</th><th>Độ tin cậy</th><th>Câu trích tiêu biểu</th></tr>
+      <tr><td>Trung Quốc</td><td>FOOD_TASTE (khẩu vị)</td><td class="num">45</td><td class="num pos">81%</td><td>STRONG</td><td class="quote">“玉湾海鲜餐厅海鲜大餐太棒了” (bữa hải sản tuyệt vời)</td></tr>
+      <tr><td>Trung Quốc</td><td>FOOD_QUALITY</td><td class="num">45</td><td class="num pos">83%</td><td>STRONG</td><td></td></tr>
+      <tr><td>Hàn / Đài Loan / Nhật / Singapore</td><td>FOOD_QUALITY</td><td class="num"></td><td class="num pos">73 / 71 / 64 / 64%</td><td></td><td></td></tr>
+      <tr><td>Ấn Độ</td><td>FOOD_DIETARY (ăn kiêng)</td><td class="num">12</td><td class="num neg">−81%</td><td>STRONG</td><td class="quote">“Ở Nhà hàng Hải Sản Vịnh Ngọc gần như không có món chay”</td></tr>
+      <tr><td>Ấn Độ</td><td>FOOD_QUALITY</td><td class="num">12</td><td class="num neg">−15%</td><td>STRONG</td><td class="mut">từ điểm sao “Ăn uống” thấp</td></tr>
+      <tr><td>Malaysia</td><td>FOOD_DIETARY</td><td class="num">4</td><td class="num neg">−77%</td><td>STRONG</td><td class="mut">không có món halal</td></tr>
+      <tr><td>Singapore</td><td>FOOD_DIETARY</td><td class="num">2</td><td class="num neg">−70%</td><td><b>MODERATE</b></td><td class="mut">khách Malaysia đi ghép đoàn Singapore</td></tr>
+    </table>
+  </div>
+  <div class="box why">
+    <h4>Vì sao AI ra kết quả này?</h4>
+    <p><b>1. Mỗi đoàn chỉ “bỏ một phiếu”.</b> 20 khách cùng chê một nhà hàng vẫn tính là 1 đoàn, để một đoàn đông không lấn át cả thị trường. Tín hiệu của đoàn = trung bình (khen/chê × cường độ/3) của các ý kiến, nhân hệ số theo tỉ lệ khách cùng nói (đủ 30% khách nói → đủ lực).</p>
+    <p><b>2. Feedback cũ nhẹ dần.</b> Mỗi đoàn có trọng số <span class="mono">0,5^(tuổi/365 ngày)</span>, nên đoàn đi 1 năm trước chỉ còn nửa trọng số. Tổng trọng số gọi là <i>số đoàn hiệu dụng</i> (effN).</p>
+    <p><b>3. Làm mượt về prior.</b> Điểm của một thị trường được kéo về điểm chung của mọi thị trường (prior) với lực <span class="mono">K = 2</span> đoàn, để vài đoàn lẻ không tạo kết luận cực đoan:</p>
+    <div class="formula">điểm thị trường = (effN × trung bình + K × prior) / (effN + K)</div>
+    <p>Ví dụ thật, Vịnh Ngọc, khách Ấn, khía cạnh ăn kiêng: 12 đoàn, effN = 6,60, trung bình = −0,827, prior (mọi thị trường) = −0,747:</p>
+    <div class="formula">(6,60 × −0,827 + 2 × −0,747) / (6,60 + 2) = (−5,458 − 1,494) / 8,60 = <b>−0,809</b> → hiện <b>−81%</b></div>
+    <p><b>4. Độ tin cậy:</b> STRONG khi ≥ 3 đoàn và effN ≥ 2; MODERATE khi ≥ 2 đoàn; còn lại WEAK. Điểm WEAK <b>không</b> được dùng để cảnh báo hay chấm tour; MODERATE chỉ tính 60%. Vì vậy dòng Singapore (2 đoàn) hiện MODERATE.</p>
+    <p><b>5. Vì sao khách Trung Quốc lại khen?</b> 45 đoàn Trung Quốc liên tục khen hải sản ở đây. Đây không phải quy tắc ai viết tay mà là thống kê từ phản hồi: cùng dịch vụ, mỗi thị trường một kết luận.</p>
+  </div>
+  <div class="box out">
+    <h4>Kết quả mong đợi: Nhà hàng Buffet Hoa Hạ Đà Nẵng</h4>
+    <p>Trung Quốc · FOOD_TASTE · 26 đoàn · <span class="pos">71%</span>; Hàn Quốc · FOOD_TASTE · 20 đoàn · <span class="neg">−65%</span>. FOOD_QUALITY: Trung Quốc 60%, Đài Loan 46%, Hàn chỉ 4%. Nhãn <code>CHINESE_CUISINE</code> đã duyệt.</p>
+    <p class="mut">Nếu chỉ nhìn điểm chung mọi thị trường thì nhà hàng này “bình thường”, nên sẽ không ai cảnh báo cho đoàn Hàn. Tách theo thị trường mới thấy vấn đề (dùng lại ở <a href="#luong-3">luồng 3</a>, yêu cầu Hàn Quốc ở Đà Nẵng).</p>
+  </div>
+  <div class="box out">
+    <h4>Kết quả mong đợi: Biển Xanh Mỹ Khê (độ mới của dữ liệu)</h4>
+    <p>FOOD_QUALITY dương nhưng thấp ở mọi thị trường: Trung Quốc <span class="pos">20%</span> (34 đoàn), Hàn <span class="pos">10%</span> (38), Đài Loan <span class="pos">17%</span> (26), Hồng Kông 25% (5), Singapore 15% (3). Câu trích mới nhất kiểu <span class="quote">“sau khi sửa sang rất sạch”</span>.</p>
+  </div>
+  <div class="box why">
+    <h4>Vì sao điểm dương dù nhà hàng từng bị chê nhiều?</h4>
+    <p>Trong seed, trước 04/2026 nhà hàng này bị chê chất lượng; từ 04/2026 đổi bếp và được khen. Các đoàn đầu 2025 chỉ còn khoảng 0,3–0,5 trọng số, các đoàn sau khi đổi bếp gần như đủ trọng số. Phần chê cũ vẫn kéo điểm xuống (nên chỉ 10–25% chứ không cao), nhưng dữ liệu mới thắng. Kết quả: nhà hàng <b>không</b> bị gắn rủi ro trong các yêu cầu ở Đà Nẵng. Đây là lý do có cơ chế suy giảm 365 ngày.</p>
+  </div>
+  <div class="box say"><h4>Câu chốt</h4><p>“AI không đánh giá dịch vụ tốt hay xấu chung chung mà tốt hay xấu <b>với thị trường nào</b>, có số đoàn, độ tin cậy và câu trích làm bằng chứng.”</p></div>
+</section>
+
+<!-- ================= LUỒNG 2 ================= -->
+<section class="flow" id="luong-2">
+  <span class="tag">Luồng 2</span><span class="tag time">7 phút · cảnh chính</span>
+  <h2>Yêu cầu tour → “Chuyến gợi ý” theo thị trường</h2>
+  <p class="lead">Hai yêu cầu cùng tuyến, cùng số ngày, chỉ khác thị trường, ra hai thứ hạng ngược nhau.</p>
+  <div class="pipe">
+    <div class="step human"><b>Yêu cầu</b>email đại lý → các trường đã soát</div>
+    <div class="step"><b>Lọc ứng viên</b>chương trình mẫu ACTIVE, ±1 ngày, trùng tỉnh</div>
+    <div class="step"><b>Các phần điểm</b>khu vực · số ngày · hạng KS · thị trường · nội dung · phản hồi khách</div>
+    <div class="step"><b>Engine giá</b>giá/khách thật từ bảng giá</div>
+    <div class="step ai"><b>Lý do</b>model chỉ viết lời giải thích</div>
+  </div>
+  <h3>Thao tác</h3>
+  <ol class="do">
+    <li>Đăng nhập <code>SALE-01</code> → <b>Yêu cầu tour</b> → tìm <span class="cp">DM-YC-IN-VEG</span>: <i>Lotus Path Holidays (New Delhi)</i>, 18 khách ăn chay (6 khách Jain), 6 khách trên 65 tuổi, không mua sắm, 780 USD, Hà Nội – Hạ Long – Ninh Bình, 08–12/03/2027.</li>
+    <li>Kéo xuống mục <b>Chuyến gợi ý</b>. Lần đầu mở sau khi seed, mục này trống: bấm <b>Tìm chuyến giống</b> (vài giây). Kết quả được lưu, có dòng <i>“Tính lúc … · giá do bảng giá tính, trợ lý chỉ viết lý do.”</i> và nút <b>Tính lại</b>. <b>Nên bấm trước buổi demo cho cả 12 yêu cầu <code>DM-YC-*</code></b>.</li>
+    <li>Bấm <b>Xem chi tiết</b> trên từng thẻ để xem <i>Điểm giống …/100</i>, các phần điểm, <i>Lịch trình đã chạy</i>.</li>
+    <li>Mở <span class="cp">DM-YC-CN-HL</span>: <i>Hoa Hạ (Quảng Châu)</i>, 26 khách, cùng tuyến, 15/03/2027 → xem <b>Chuyến gợi ý</b>.</li>
+  </ol>
+  <div class="vs">
+    <div>
+      <h4>Khách Ấn Độ (<code>DM-YC-IN-VEG</code>)</h4>
+      <table>
+        <tr><th>#</th><th>Chương trình mẫu</th><th class="num">Điểm</th><th class="num">US$/khách</th></tr>
+        <tr><td>1</td><td>T02 HN – HL – NB 5N4Đ <b>(thực đơn chay, Bái Đính)</b></td><td class="num pos">82</td><td class="num">388,26</td></tr>
+        <tr><td>2</td><td>T01 HN – HL – NB 5N4Đ (hải sản, Hang Múa) · <span class="neg">10 rủi ro đỏ</span></td><td class="num">79</td><td class="num">419,44</td></tr>
+        <tr><td>3</td><td>T10 HN – HL – NB 6N5Đ (mua sắm)</td><td class="num">55</td><td class="num">522,49</td></tr>
+      </table>
+    </div>
+    <div>
+      <h4>Khách Trung Quốc (<code>DM-YC-CN-HL</code>)</h4>
+      <table>
+        <tr><th>#</th><th>Chương trình mẫu</th><th class="num">Điểm</th><th class="num">US$/khách</th></tr>
+        <tr><td>1</td><td>T01 HN – HL – NB 5N4Đ <b>(hải sản, Hang Múa)</b></td><td class="num pos">86</td><td class="num">405,25</td></tr>
+        <tr><td>2</td><td>T02 bản chay · <span class="neg">4 rủi ro</span> (món chay “quá nhạt”)</td><td class="num">73</td><td class="num">374,07</td></tr>
+        <tr><td>3</td><td>T10 bản 6N5Đ có mua sắm</td><td class="num">68</td><td class="num"></td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="box out">
+    <h4>Đọc thẻ #1 của khách Ấn (T02), từ trên xuống</h4>
+    <ul>
+      <li><b>“Chương trình mẫu · đã chốt N lần”</b> và điểm <b>82</b> (0–100).</li>
+      <li>Các phần điểm dạng %: <i>Khu vực, Số ngày, Hạng KS, Thị trường, Nội dung</i>; dòng <b>“Phản hồi khách: 78% (trọng số 15%)”</b>; dòng <b>“Hợp khách Ấn Độ: 4/5 · 25 đoàn”</b>.</li>
+      <li>Thế mạnh (xanh) / Rủi ro (đỏ), mỗi dòng dạng <i>tên dịch vụ · KHÍA CẠNH · N đoàn › câu trích</i>.</li>
+      <li>Giá: <b>“388,26 US$ / khách ước tính · 17 khách trả tiền + 1 FOC”</b> và <b>“Vừa ngân sách · thấp hơn 391,74 US$”</b> (780 − 388,26).</li>
+      <li>Câu lý do có tiền tố <code>[AI giả lập]</code> khi chạy <code>AI_FAKE=true</code>.</li>
+      <li>Nút: <b>Xem chi tiết</b>, <b>Tạo báo giá từ tour này →</b> (và <b>Xem bản đã chỉnh</b> nếu có đề xuất đổi, xem <a href="#luong-3">luồng 3</a>).</li>
+    </ul>
+  </div>
+  <div class="box why">
+    <h4>Vì sao T02 thắng ở khách Ấn mà T01 thắng ở khách Trung Quốc?</h4>
+    <p>Điểm gợi ý do backend tính, model không đổi được. Có 6 phần, mỗi phần từ 0 đến 1:</p>
+    <div class="formula">điểm = 0,30·khu vực + 0,15·số ngày + 0,10·hạng KS + 0,10·thị trường đã chốt + 0,20·nội dung + 0,15·phản hồi khách</div>
+    <ul>
+      <li><b>Khu vực</b>: Jaccard tỉnh yêu cầu vs tỉnh của tour. <b>Số ngày</b>: khớp = 1, lệch 1 ngày = 0,5. <b>Hạng KS</b>: lệch 1 sao còn 0,5.</li>
+      <li><b>Thị trường</b>: tour được thị trường này chốt bao nhiêu lần (đủ 3 lần = 1), giảm một nửa mỗi năm kể từ lần chốt gần nhất.</li>
+      <li><b>Nội dung</b>: độ giống (cosine) giữa yêu cầu và tài liệu tour đã nhúng (RAG).</li>
+      <li><b>Phản hồi khách</b> = (marketFit + 1)/2, với <span class="mono">marketFit = 0,4 × điểm cấp tour + 0,6 × trung bình điểm các dịch vụ trong tour</span> theo thị trường của yêu cầu.</li>
+    </ul>
+    <p>Ba phần đầu như nhau cho T01 và T02 (cùng tuyến, cùng 5 ngày, cùng 4 sao) = 0,55. Khác biệt nằm ở 3 phần cuối:</p>
+    <table>
+      <tr><th>Yêu cầu · Tour</th><th class="num">Thị trường ×0,10</th><th class="num">Nội dung ×0,20</th><th class="num">Phản hồi khách ×0,15</th><th class="num">Tổng</th></tr>
+      <tr><td>Ấn · T02 chay</td><td class="num">0,79</td><td class="num">0,39</td><td class="num pos">0,78</td><td class="num"><b>0,824 → 82</b></td></tr>
+      <tr><td>Ấn · T01 hải sản</td><td class="num">0,86</td><td class="num">0,35</td><td class="num neg">0,57</td><td class="num">0,791 → 79</td></tr>
+      <tr><td>Trung Quốc · T01 hải sản</td><td class="num">1,00</td><td class="num">0,43</td><td class="num pos">0,82</td><td class="num"><b>0,860 → 86</b></td></tr>
+      <tr><td>Trung Quốc · T02 chay</td><td class="num">0,74</td><td class="num">0,00</td><td class="num">0,72</td><td class="num">0,733 → 73</td></tr>
+    </table>
+    <p>Kiểm tra lại phép cộng cho Ấn · T02: 0,55 + 0,1×0,79 + 0,2×0,39 + 0,15×0,78 = 0,55 + 0,079 + 0,078 + 0,117 = <b>0,824</b>.</p>
+    <p>T01 có lịch sử chốt của khách Ấn cao hơn (0,86) nhưng phần <b>phản hồi khách</b> chỉ 0,57: marketFit của T01 với khách Ấn là +0,13 vì Vịnh Ngọc (−81%), Hang Múa (−81%), trung tâm ngọc trai (−56%) kéo xuống. Với khách Trung Quốc, chính các dịch vụ đó là thế mạnh, nên marketFit +0,64 → 0,82.</p>
+  </div>
+  <div class="box why">
+    <h4>Vì sao “17 khách trả tiền + 1 FOC” khi yêu cầu ghi 18 khách?</h4>
+    <p>Số khách trong yêu cầu là <b>tổng cả đoàn, đã gồm FOC</b>. Quy tắc 1 FOC cho mỗi 15 khách trả tiền nên FOC = floor(18 / 16) = 1 → 17 trả tiền + 1 miễn phí. Giá/khách = tổng chi phí ÷ 17. Giá lấy từ <b>bảng giá kỳ 2027</b> trong kho (tỷ giá 25.400), không do model đoán.</p>
+  </div>
+  <div class="box out">
+    <h4>Cùng tour T01, “Phản hồi khách” theo từng thị trường (khối thị trường khác trong <b>Xem chi tiết</b>)</h4>
+    <div class="bar"><span style="width:82%;background:#137a4b">Khách Trung Quốc đại lục: 82% (88 đoàn)</span><span style="width:18%;background:#e3e6ec"></span></div>
+    <div class="bar"><span style="width:77%;background:#2f8a5f">Hàn Quốc 77% (43)</span><span style="width:23%;background:#e3e6ec"></span></div>
+    <div class="bar"><span style="width:75%;background:#3d9469">Đài Loan 75% (38)</span><span style="width:25%;background:#e3e6ec"></span></div>
+    <div class="bar"><span style="width:68%;background:#6a9e3f">Singapore 68% (16)</span><span style="width:32%;background:#e3e6ec"></span></div>
+    <div class="bar"><span style="width:64%;background:#9a9a2e">Malaysia 64% (18)</span><span style="width:36%;background:#e3e6ec"></span></div>
+    <div class="bar"><span style="width:57%;background:#b3261e">Ấn Độ 57% (25)</span><span style="width:43%;background:#e3e6ec"></span></div>
+    <p class="mut">50% là trung tính. Cùng một lịch trình, nhưng mỗi thị trường cảm nhận khác nhau. (Số % có thể lệch 1–2 điểm so với trên màn hình vì UI làm tròn khác.)</p>
+  </div>
+  <h3>Cảnh phụ: ngân sách và bộ lọc (<span class="cp">DM-YC-KR-BUDGET</span>, 1 phút)</h3>
+  <p>28 khách Hàn, 3 sao, ngân sách 360 USD/khách. Thẻ #1 T01 ước <b>401,82 US$</b> → <span class="neg">“Vượt ngân sách 41,82 US$”</span>; thẻ #2 T02 ước <b>370,73 US$</b> → <span class="pos">“Vừa ngân sách · cao hơn 10,73 US$”</span>. Bấm các chip <b>Tất cả / ≤ ngân sách / &gt; ngân sách / Chưa so được</b> và đổi sắp xếp <b>Giá thấp → cao</b>.</p>
+  <div class="box why">
+    <h4>Vì sao 370,73 vẫn “Vừa ngân sách” nhưng lại nằm trong chip “&gt; ngân sách”?</h4>
+    <p>Backend dùng dung sai ±5%: 360 × 1,05 = 378 USD. 370,73 ≤ 378 → <code>withinBudget = true</code> → chữ xanh “Vừa ngân sách · cao hơn 10,73”. Còn chip lọc của FE chỉ nhìn dấu của chênh lệch (<code>budgetGap &gt; 0</code> → “&gt; ngân sách”), nên T02 vẫn rơi vào chip “&gt; ngân sách”. Tour nào còn dòng thiếu giá thì rơi vào “Chưa so được”, vì hệ thống chỉ dám nói “vượt” chứ không khẳng định “vừa”.</p>
+  </div>
+  <div class="box say"><h4>Câu chốt</h4><p>“Cùng nhà hàng Vịnh Ngọc: khách Ấn −81%, khách Trung Quốc +81%. Vì vậy cùng tour T01, với khách Ấn đứng thứ 2 kèm 10 rủi ro đỏ, với khách Trung Quốc đứng thứ nhất.”</p></div>
+</section>
+
+<!-- ================= LUỒNG 3 ================= -->
+<section class="flow" id="luong-3">
+  <span class="tag">Luồng 3</span><span class="tag time">5 phút</span>
+  <h2>Rủi ro → “Xem bản đã chỉnh”</h2>
+  <p class="lead">AI không chỉ nói “tour này có vấn đề”, mà chỉ ra dịch vụ nào, ngày nào, đổi sang dịch vụ nào và điểm sau khi chỉnh.</p>
+  <div class="pipe">
+    <div class="step"><b>Rủi ro</b>dịch vụ điểm ≤ −0,3, không WEAK</div>
+    <div class="step"><b>Tìm thay thế</b>cùng loại, cùng tỉnh, điểm cao hơn</div>
+    <div class="step"><b>Lọc cứng</b>nhãn ăn kiêng đã duyệt · sao ±1 · còn giá ngày đi</div>
+    <div class="step"><b>Điểm sau chỉnh</b>tính lại marketFit sau khi đổi</div>
+    <div class="step human"><b>Sale xem bản đã chỉnh</b>chọn thao tác áp dụng</div>
+  </div>
+  <h3>Thao tác</h3>
+  <ol class="do">
+    <li>Trong <code>DM-YC-IN-VEG</code>, ở thẻ <b>#2 T01</b>: đọc 10 dòng <span class="neg">Rủi ro</span> màu đỏ và dòng <b>“Nên dùng bản đã chỉnh · điểm sau chỉnh 80”</b>.</li>
+    <li>Bấm <b>Xem bản đã chỉnh</b>: mở khung <b>Nháp lịch trình AI</b> dựng từ T01 có áp sẵn các đề xuất đổi (chi tiết ở <a href="#luong-4">luồng 4, cảnh 4a</a>).</li>
+    <li>Mở tiếp <span class="cp">DM-YC-TW-SAPA</span>, <span class="cp">DM-YC-CN-NT</span>, <span class="cp">DM-YC-KR-DN</span> để thấy cùng cơ chế với khía cạnh khác: nhịp độ, khách sạn, khẩu vị, mua sắm.</li>
+  </ol>
+  <div class="box out">
+    <h4>Kết quả mong đợi: thẻ T01 với khách Ấn (10 rủi ro → 7 đề xuất đổi, 79 → 80 sau chỉnh)</h4>
+    <table>
+      <tr><th>Rủi ro (đỏ trên thẻ)</th><th>Khía cạnh</th><th class="num">Điểm · đoàn</th><th>Đề xuất trong bản đã chỉnh</th></tr>
+      <tr><td>Nhà hàng Hải Sản Vịnh Ngọc (ngày 3)</td><td>FOOD_DIETARY</td><td class="num neg">−81% · 12</td><td><span class="k f">ĐỔI</span>Nhà hàng Ấn Độ Masala Hạ Long (nhãn VEGETARIAN_OK, JAIN_OK)</td></tr>
+      <tr><td>Hang Múa (ngày 4)</td><td>PACE</td><td class="num neg">−81% · 12</td><td><span class="k f">ĐỔI</span>Chùa Bái Đính (ELDERLY_FRIENDLY)</td></tr>
+      <tr><td>Trung tâm ngọc trai Hạ Long (ngày 3)</td><td>SHOPPING</td><td class="num neg">−56% · 11</td><td><span class="k f">ĐỔI</span>Du thuyền vịnh Hạ Long 4 giờ</td></tr>
+      <tr><td>Dê Núi Hoa Lư, Tràng An Quán (ngày 4) · Hoa Viên Quảng Đông (ngày 2) · Hồng Ngọc (ngày 3)</td><td>FOOD_DIETARY</td><td class="num neg">−38 … −45%</td><td><span class="k f">ĐỔI</span>Chay Bái Đính Viên / Spice Route Hà Nội / Masala</td></tr>
+      <tr><td>Chặng xe Hạ Long – Ninh Bình (ngày 4)</td><td>TRANSPORT</td><td class="num neg">−58%</td><td><span class="k r">CHỈ CẢNH BÁO</span>không có tuyến thay thế</td></tr>
+      <tr><td>Nhà hàng Phố Cổ Hương Việt (ngày 1, 2, 5); “Lịch trình quá dày” (cả tour)</td><td>FOOD_DIETARY; PACE</td><td class="num neg">−43%; −41%</td><td><span class="k r">CHỈ CẢNH BÁO</span></td></tr>
+    </table>
+  </div>
+  <div class="box why">
+    <h4>Vì sao lại chọn đúng Masala, Bái Đính, Du thuyền?</h4>
+    <ol>
+      <li><b>Chỉ coi là rủi ro</b> khi điểm ≤ −0,3 và độ tin cậy không phải WEAK. Rủi ro ăn kiêng được xử lý trước.</li>
+      <li><b>Ứng viên thay thế</b>: cùng loại (nhà hàng/điểm/khách sạn), <b>cùng tỉnh</b> với ngày bị ảnh hưởng, đủ số khách tối thiểu, và có điểm của thị trường này <b>cao hơn</b> dịch vụ đang dùng. Thị trường chưa có dữ liệu thì lấy điểm chung × 0,5. Xếp theo điểm giảm dần.</li>
+      <li><b>Lọc cứng</b>: rủi ro ăn kiêng → backend đọc câu trích (“chay/vegetarian”, “Jain”, “halal”, “vegan”) để biết cần nhãn nào, rồi chỉ nhận nhà hàng có nhãn đó ở trạng thái <b>CONFIRMED</b> (người đã duyệt). Khách sạn: hạng sao lệch tối đa 1. Mọi ứng viên phải <b>có giá hiệu lực đúng ngày sử dụng</b>.</li>
+      <li><b>Điểm sau chỉnh</b>: thay dịch vụ vào danh sách, tính lại marketFit, rồi <span class="mono">điểm mới = điểm cũ + 0,15 × (phản hồi khách sau − trước)</span> → 0,791 → <b>0,804</b> (hiện “80”).</li>
+      <li>Tuyến xe không tự đổi (chỉ đổi khách sạn/nhà hàng/điểm), nên rủi ro chặng Hạ Long – Ninh Bình chỉ hiển thị để Sale cân nhắc.</li>
+    </ol>
+  </div>
+  <table>
+    <tr><th>Yêu cầu</th><th>Rủi ro đỏ nổi bật trên thẻ #1</th><th>Đề xuất trong bản đã chỉnh</th><th class="num">Điểm → sau chỉnh</th></tr>
+    <tr><td><code>DM-YC-TW-SAPA</code><br><span class="mut">Đài Loan, tuổi TB 62</span></td><td>Bản Cát Cát <span class="neg">−81%</span> “quá nhiều bậc thang”; Cáp treo Fansipan <span class="neg">−75%</span>; xe Hà Nội ↔ Sa Pa <span class="neg">−51/−49%</span>; “Lịch trình quá gấp” <span class="neg">−52%</span></td><td>Thung lũng Mường Hoa (ELDERLY_FRIENDLY) thay Cát Cát (ngày 2) và Fansipan (ngày 3)</td><td class="num">80 → 80</td></tr>
+    <tr><td><code>DM-YC-CN-NT</code><br><span class="mut">Trung Quốc, Nha Trang</span></td><td>Khách sạn Sea Pearl <span class="neg">−32%</span> “phòng cũ, điều hòa ồn” (mọi thị trường đều chê)</td><td>Khách sạn Trần Phú Seaview cho cả 3 đêm</td><td class="num">84 → 85</td></tr>
+    <tr><td><code>DM-YC-KR-DN</code><br><span class="mut">Hàn Quốc, Đà Nẵng</span></td><td>Buffet Hoa Hạ <span class="neg">−65%</span> “không hợp khẩu vị”; Làng đá Non Nước <span class="neg">−68%</span> “xin bỏ điểm mua sắm”</td><td>BBQ Seoul Garden Đà Nẵng; Phố cổ Hội An</td><td class="num">85 → 86</td></tr>
+  </table>
+  <div class="box why">
+    <h4>Vì sao điểm sau chỉnh chỉ tăng 0–1?</h4>
+    <p>Đề xuất chỉ thay phần <b>phản hồi khách</b> (trọng số 15%), các phần khu vực/số ngày/nội dung giữ nguyên. Đổi 2–3 dịch vụ trong một tour 20–30 dịch vụ chỉ dịch marketFit vài phần trăm. Giá trị thật của đề xuất nằm ở chỗ <b>bỏ đúng dịch vụ bị chê</b>, có câu trích và số đoàn làm bằng chứng, chứ không ở điểm tổng.</p>
+  </div>
+  <div class="box say"><h4>Câu chốt</h4><p>“Mỗi đề xuất đổi đều có số đoàn đã phàn nàn, câu trích, nhãn ăn kiêng đã được người duyệt và giá thật của ngày đi. Sale chỉ việc chọn.”</p></div>
+</section>
+
+<!-- ================= LUỒNG 4 ================= -->
+<section class="flow" id="luong-4">
+  <span class="tag">Luồng 4</span><span class="tag time">8 phút</span>
+  <h2>Nháp lịch trình AI → chương trình → báo giá</h2>
+  <p class="lead">Model đề xuất lịch trình nhưng chỉ được chọn trong danh sách dịch vụ hợp lệ, và bộ kiểm tra của backend có quyền phủ quyết. Nháp đạt thì Sale bấm <b>Tạo lịch trình từ bản này</b> để thành chương trình tour thật.</p>
+  <div class="pipe">
+    <div class="step"><b>Khung ngày + luật</b>tỉnh từng ngày, ăn kiêng, không mua sắm, ≤ 6h xe, ≤ 4 điểm/ngày</div>
+    <div class="step"><b>Ứng viên</b>chỉ dịch vụ có giá ngày đi, đủ nhãn ăn kiêng</div>
+    <div class="step ai"><b>Model lập kế hoạch</b>+ bằng chứng phản hồi (khen/chê)</div>
+    <div class="step"><b>Bộ kiểm tra</b>sai luật → gửi lại model sửa (tối đa 2 lần)</div>
+    <div class="step"><b>Ước giá + đánh giá</b></div>
+    <div class="step human"><b>Tạo lịch trình</b>→ trang tour → báo giá</div>
+  </div>
+  <table>
+    <tr><th>Nút trên màn hình</th><th>Chế độ (API)</th><th>Khi nào nút hiện</th><th>Yêu cầu demo</th><th class="num">Đánh giá · US$/khách</th></tr>
+    <tr><td><b>Xem bản đã chỉnh</b> (trên thẻ gợi ý)</td><td><code>FROM_TEMPLATE</code></td><td>Thẻ có đề xuất đổi và điểm sau chỉnh tốt</td><td><code>DM-YC-IN-VEG</code> (T01)</td><td class="num">90 · 349,64</td></tr>
+    <tr><td><b>Dựng lịch trình bằng AI</b></td><td><code>FROM_CUSTOMER</code></td><td>Yêu cầu có lịch từng ngày của khách</td><td><code>DM-YC-IN-CUS</code></td><td class="num">89 · 356,72</td></tr>
+    <tr><td><b>Ghép lịch trình từ ngày mẫu</b></td><td><code>COMPOSE</code></td><td>Không có lịch của khách <b>và</b> chuyến gợi ý #1 &lt; 55 điểm</td><td><code>DM-YC-SG-CMP</code></td><td class="num">84 · 536,52</td></tr>
+  </table>
+
+  <h3>Cảnh 4a: “Xem bản đã chỉnh”, khách Ấn ăn chay (<span class="cp">DM-YC-IN-VEG</span>)</h3>
+  <ol class="do">
+    <li>Thẻ <b>#2 T01</b> → <b>Xem bản đã chỉnh</b>. Chờ khung <b>Nháp lịch trình AI</b> hiện (vài giây).</li>
+    <li>Mở từng ngày, đọc mục <b>Vì sao chọn</b>; mã <i>[Phản hồi #id]</i> là phản hồi gốc làm bằng chứng.</li>
+    <li>Kéo xuống phần tóm tắt: <b>Đánh giá 90/100</b>, các phần <i>Nhịp độ, Ngân sách, Đa dạng, Hợp thị trường, Khớp yêu cầu, Đủ giá</i>, <i>Ước giá</i>, <b>Giả định cần kiểm tra</b> và danh sách thao tác có ô tích.</li>
+    <li><b>Dừng ở đây, không bấm “Tạo lịch trình từ bản này”</b> với nháp này (xem hộp cảnh báo bên dưới). Bấm <b>Đóng nháp</b>.</li>
+  </ol>
+  <div class="box out">
+    <h4>Kết quả mong đợi (nháp 5 ngày · Đánh giá 90/100 · 349,64 USD/khách · 2 dòng thiếu giá · 24 thao tác so với T01)</h4>
+    <div class="day"><b>Ngày 1–2 Hà Nội</b>: nhà hàng Ấn Độ Spice Route<span class="src di">ăn chay</span> thay Phố Cổ Hương Việt / Hoa Viên Quảng Đông<span class="src mr">thay rủi ro</span></div>
+    <div class="day"><b>Ngày 3 Quảng Ninh</b>: Du thuyền vịnh Hạ Long<span class="src ms">thay trung tâm ngọc trai</span>, Nhà hàng Ấn Độ Masala<span class="src mr">thay Vịnh Ngọc</span></div>
+    <div class="day"><b>Ngày 4 Ninh Bình</b>: Chùa Bái Đính + Cố đô Hoa Lư<span class="src mr">“Tránh Hang Múa: 12 đoàn thị trường này chê nhịp độ”</span>, Nhà hàng Chay Bái Đính Viên<span class="src di">ăn chay</span></div>
+    <p class="mut">Ước giá ghi “2 dòng thiếu giá · chưa kết luận ngân sách”: còn 2 dịch vụ chưa có giá kỳ 2027, nên hệ thống không khẳng định “trong ngân sách”.</p>
+  </div>
+  <div class="box why">
+    <h4>Vì sao nháp này đúng ý khách, và 90/100 đến từ đâu?</h4>
+    <p><b>Ăn chay là luật cứng, không phải gợi ý.</b> Yêu cầu có “VEGETARIAN”, nên backend chỉ đưa cho model các nhà hàng có nhãn <code>VEGETARIAN_OK</code> đã duyệt. Nếu model chọn Vịnh Ngọc thì bộ kiểm tra báo lỗi <code>DIETARY</code> và bắt sửa. Tương tự với <code>NO_SHOPPING</code>, <code>TRANSFER_TIME</code> (&gt; 6 giờ xe), <code>PRICE_EXPIRED</code>, <code>WRONG_AREA</code>, <code>DUPLICATE</code>, <code>CUSTOMER_MUSTS</code>.</p>
+    <div class="formula">đánh giá = 0,30·khớp yêu cầu + 0,25·hợp thị trường + 0,15·nhịp độ + 0,15·ngân sách + 0,10·đủ giá + 0,05·đa dạng</div>
+    <p>Nháp này: khớp yêu cầu 1 · hợp thị trường 0,79 · nhịp độ 1 · ngân sách 1 · đủ giá 0,92 · đa dạng 0,11 (lặp nhà hàng chay vì ít lựa chọn) → 0,30 + 0,198 + 0,15 + 0,15 + 0,092 + 0,006 = <b>0,896 → 90/100</b>.</p>
+  </div>
+  <div class="box warnbox">
+    <h4>Lỗi đã biết: “Tạo lịch trình từ bản này” trả 409 với nháp “Xem bản đã chỉnh”</h4>
+    <p>Đã thử trên cả 6 yêu cầu có nút “Xem bản đã chỉnh” (IN-VEG, CN-HL, KR-DN, TW-SAPA, CN-NT, KR-BUDGET): nút trả 409 <i>“Dữ liệu đã đổi kể từ khi tạo nháp.”</i> kèm xung đột <code>DUPLICATE</code>, <code>NO_SHOPPING</code>, <code>UNKNOWN_REF</code>, <code>WRONG_AREA</code>. Nguyên nhân (backend, không do seed): khi model (kể cả giả lập) dời điểm tham quan sang ngày khác, phần tính thao tác (<code>planning-operations.ts</code>) chỉ sinh <code>SWAP_RESOURCE</code>/<code>SET_NOTE</code> theo vị trí, không có thao tác <b>xoá</b> mục cũ của tour mẫu, nên tour sau khi áp vẫn còn điểm cũ (trung tâm ngọc trai, điểm bị lặp). Trong demo: <b>chỉ trình bày nháp, không bấm tạo</b>; phần “tạo lịch trình” dùng cảnh 4b và 4c.</p>
+  </div>
+
+  <h3>Cảnh 4b: “Dựng lịch trình bằng AI” theo lịch của khách (<span class="cp">DM-YC-IN-CUS</span>)</h3>
+  <p>Email của <i>Saffron Global Tours</i> ghi từng ngày bằng tiếng Anh (“Day 3 Ninh Binh: Trang An Boat Tour, Mua Cave…”), đã nằm trong mục <b>Văn bản gốc đối tác gửi</b> của yêu cầu.</p>
+  <ol class="do">
+    <li>Mở yêu cầu → khung <b>Nháp lịch trình AI</b> → <b>Dựng lịch trình bằng AI</b>.</li>
+    <li>Xem các mục có lý do “Khách yêu cầu: Hoan Kiem Lake”, “Khách yêu cầu: Mua Cave”…; phần tóm tắt <b>Đánh giá 89/100</b>, ước giá <b>356,72 USD/khách</b>.</li>
+    <li>Bấm <b>Tạo lịch trình từ bản này</b> → trình duyệt chuyển sang trang tour mới (mã dạng <code>TM-xxxx</code>, 26 dịch vụ, <b>26/26 gắn NCC</b>).</li>
+    <li>Trên trang tour bấm tạo báo giá để nối tiếp <a href="#m4">luồng chính M4</a>.</li>
+  </ol>
+  <div class="box out">
+    <h4>Kết quả mong đợi</h4>
+    <div class="day"><b>Ngày 1 Hà Nội</b>: Hồ Hoàn Kiếm<span class="src cu">khách yêu cầu</span>, Văn Miếu<span class="src cu">khách yêu cầu</span>, Spice Route<span class="src di">ăn chay</span></div>
+    <div class="day"><b>Ngày 2 Quảng Ninh</b>: Du thuyền vịnh Hạ Long<span class="src cu">khách</span>, Hang Sửng Sốt<span class="src cu">khách</span>, Masala<span class="src di">ăn chay</span></div>
+    <div class="day"><b>Ngày 3 Ninh Bình</b>: Tràng An<span class="src cu">khách</span>, <b>Hang Múa</b><span class="src cu">khách</span>, Chay Bái Đính Viên<span class="src di">ăn chay</span></div>
+    <div class="day"><b>Ngày 4 Hà Nội</b>: Lăng Bác<span class="src cu">khách</span>, Phố cổ bằng xích lô<span class="src cu">khách</span></div>
+    <p>Giữ đủ 8/8 điểm khách xin → khớp yêu cầu = 1.</p>
+  </div>
+  <div class="box why">
+    <h4>Vì sao vẫn giữ Hang Múa dù khách Ấn chê?</h4>
+    <p>Ở chế độ này, “khớp yêu cầu” = số điểm khách xin được giữ / tổng số điểm khách xin, trọng số 30%, lớn nhất trong công thức. Bỏ điểm khách xin là lỗi <code>CUSTOMER_MUSTS</code>. Nguyên tắc: <b>khách yêu cầu thì giữ, AI chỉ cảnh báo</b> (rủi ro Hang Múa vẫn hiện đỏ trong <b>Chuyến gợi ý</b> để Sale tư vấn lại cho đại lý). Tên tiếng Anh “Mua Cave” khớp được vì mỗi điểm trong kho có tên Việt/Anh/Trung.</p>
+  </div>
+
+  <h3>Cảnh 4c: “Ghép lịch trình từ ngày mẫu” (<span class="cp">DM-YC-SG-CMP</span>)</h3>
+  <p><i>Merlion Discovery Tours</i> (Singapore), 14 khách, 7N6Đ từ 17/05/2027: Đà Nẵng + Nha Trang + Đà Lạt trong một chuyến, 4 sao, 900 USD. Không chương trình mẫu nào phủ cả ba nơi.</p>
+  <ol class="do">
+    <li>Mở yêu cầu → <b>Chuyến gợi ý</b> (bấm <b>Tìm chuyến giống</b> nếu trống; nút “Ghép” chỉ hiện sau bước này): #1 là T22 Nha Trang – Đà Lạt 6N5Đ chỉ <b>49 điểm</b> (644 US$), #2 T29 48 điểm.</li>
+    <li>Vì #1 &lt; 55 điểm, khung <b>Nháp lịch trình AI</b> hiện nút <b>Ghép lịch trình từ ngày mẫu</b> → bấm.</li>
+    <li>Nháp 7 ngày qua Đà Nẵng → Khánh Hoà → Lâm Đồng, <b>Đánh giá 84/100</b>, <b>536,52 USD/khách</b>, 0 dòng thiếu giá. Có nhà hàng halal Bismillah ở Đà Nẵng.</li>
+    <li><b>Tạo lịch trình từ bản này</b> → sang trang tour mới.</li>
+  </ol>
+  <div class="box why">
+    <h4>Vì sao lúc này mới có nút “Ghép”, và vì sao lại có nhà hàng halal?</h4>
+    <p>Ngưỡng <code>COMPOSE_MAX_TOP_SCORE = 0,55</code>: còn chương trình mẫu đủ giống thì sửa từ mẫu tốt hơn ghép mới; chỉ khi mẫu tốt nhất dưới 55 điểm, AI mới lấy từng <b>ngày mẫu</b> đã chạy thật của các tour khác (Đà Nẵng của tour này, Nha Trang – Đà Lạt của tour kia) rồi ghép và nối chặng xe. Khoảng 1/3 đoàn Singapore trong lịch sử có khách Malaysia đi ghép và chê nhà hàng không halal (Vịnh Ngọc: Singapore · FOOD_DIETARY −70%, MODERATE), nên bằng chứng phản hồi đẩy nhà hàng halal lên. Không ai cài tay quy tắc này.</p>
+  </div>
+
+  <h3>Cảnh 4d: Halal, không cần chỉnh (<span class="cp">DM-YC-MY-HALAL</span>)</h3>
+  <p>20 khách Hồi giáo, Đà Nẵng. <b>Chuyến gợi ý</b> #1 là T16 Đà Nẵng – Hội An 4N3Đ (halal), <b>84 điểm</b>, 434,29 US$, <b>không có rủi ro đỏ</b>; thế mạnh xanh là <i>Nhà hàng Halal Bismillah Đà Nẵng</i> (Malaysia +82%, 9 đoàn). Vì không có gì cần đổi nên thẻ <b>không</b> có nút “Xem bản đã chỉnh”: Sale bấm thẳng <b>Tạo báo giá từ tour này →</b>.</p>
+  <div class="box why">
+    <h4>Vì sao không có “bản đã chỉnh”?</h4>
+    <p>Nút chỉ hiện khi thẻ có đề xuất đổi và điểm sau chỉnh đủ tốt (<code>recommendFixed</code>). Tour halal đã dùng đúng nhà hàng có nhãn <code>HALAL</code> đã duyệt, không dịch vụ nào bị khách Malaysia chê ≤ −30%, nên không có gì để đổi. Đây là trường hợp “AI xác nhận lựa chọn đã đúng”, đối lập với T01 ở khách Ấn.</p>
+  </div>
+  <div class="box warnbox">
+    <h4>Lưu ý khi demo bằng AI giả lập</h4>
+    <p>AI giả lập chọn trùng một nhà hàng cho cả trưa lẫn tối (điểm “Đa dạng” thấp) và câu lý do có tiền tố <code>[AI giả lập]</code>. Phần luật cứng (ăn kiêng, không mua sắm, giá, khách yêu cầu) vẫn do backend bảo đảm. Mỗi lần bấm tạo lịch trình sinh một tour mới: chạy lại seed trước buổi demo thật.</p>
+  </div>
+  <div class="box say"><h4>Câu chốt</h4><p>“Model đề xuất, backend phủ quyết. Lịch trình nào ra tới tay Sale cũng đã qua bộ kiểm tra luật, có giá thật và có lý do cho từng lựa chọn, rồi đi thẳng thành tour và báo giá.”</p></div>
+</section>
+
+<!-- ================= LUỒNG 5 ================= -->
+<section class="flow" id="luong-5">
+  <span class="tag">Luồng 5</span><span class="tag time">3 phút</span>
+  <h2>Ít dữ liệu: AI biết mình không chắc</h2>
+  <p>Mở lần lượt <span class="cp">DM-YC-JP-HL</span>, <span class="cp">DM-YC-US-TREK</span>, <span class="cp">DM-YC-HK-NTDL</span> → mục <b>Chuyến gợi ý</b>.</p>
+  <table>
+    <tr><th>Yêu cầu</th><th>Thị trường</th><th>Kết quả mong đợi</th><th>Vì sao</th></tr>
+    <tr><td><code>DM-YC-JP-HL</code></td><td>Nhật (2 đoàn)</td><td>#1 T32 Hà Nội – Hạ Long 4N3Đ, <b>74 điểm</b>, không có rủi ro đỏ</td><td>Chỉ 2 đoàn → MODERATE → điểm dịch vụ chỉ tính 60%. Thứ hạng dựa nhiều vào nội dung (“du thuyền, múa rối nước”).</td></tr>
+    <tr><td><code>DM-YC-US-TREK</code></td><td>Âu – Mỹ (0 đoàn)</td><td>#1 T33 “Sa Pa trekking”, <b>70 điểm</b>, không rủi ro/thế mạnh</td><td>Khởi động lạnh: phần thị trường = 0, phản hồi khách = 50% (trung tính). Thứ hạng chỉ dựa vào tuyến, số ngày, nội dung (“hiking, village”).</td></tr>
+    <tr><td><code>DM-YC-HK-NTDL</code></td><td>Hồng Kông (2 đoàn)</td><td>#1 T20 Nha Trang – Đà Lạt, <b>70 điểm</b>, 368,94 US$</td><td>Dịch vụ nào Hồng Kông chưa có điểm, backend mượn điểm Đài Loan × 0,7 (độ tương đồng thị trường, chỉnh ở Quản trị). Không có thì lấy điểm chung × 0,5.</td></tr>
+  </table>
+  <div class="box why">
+    <h4>Vì sao AI không “bịa” rủi ro khi thiếu dữ liệu?</h4>
+    <p>Ba lớp bảo vệ: (1) làm mượt kéo điểm về prior khi ít đoàn (K = 2); (2) điểm WEAK bị bỏ khỏi marketFit và không bao giờ thành rủi ro/thế mạnh; (3) MODERATE chỉ tính 60%. Vì vậy với Nhật Bản và Âu – Mỹ, AI im lặng thay vì đưa kết luận thiếu căn cứ, và dòng “Hợp khách …: N đoàn” cho Sale biết dữ liệu mỏng tới đâu.</p>
+  </div>
+  <div class="box say"><h4>Câu chốt</h4><p>“Không đủ dữ liệu thì AI nói là không đủ. Số đoàn và độ tin cậy cho Sale biết khi nào nên tin, khi nào nên hỏi lại.”</p></div>
+</section>
+
+<!-- ================= LUỒNG 6 ================= -->
+<section class="flow" id="luong-6">
+  <span class="tag">Luồng 6</span><span class="tag time">5 phút</span>
+  <h2>Đoàn về → khách gửi feedback → AI tách ý kiến (vòng khép kín)</h2>
+  <div class="pipe">
+    <div class="step human"><b>Khách điền form</b>link/QR <code>/f/:token</code>, 3 ngôn ngữ</div>
+    <div class="step"><b>Lưu phản hồi</b>nguồn WEB_FORM, gắn đúng đoàn</div>
+    <div class="step"><b>Điểm sao → ý kiến</b>chia đều cho dịch vụ của tour</div>
+    <div class="step ai"><b>Câu chữ → ý kiến</b>worker 10 giây/lần</div>
+    <div class="step"><b>Tính lại điểm</b>02:00 hằng đêm</div>
+  </div>
+  <table>
+    <tr><th>Báo giá / đoàn</th><th>Thị trường</th><th>Trạng thái</th><th>Link form (FE)</th></tr>
+    <tr><td><code>BG-20260916-H0H1</code></td><td>Ấn Độ</td><td>Chờ feedback</td><td><code>&lt;FE&gt;/f/2ec53354ca764e46bf7f6b01b93ae94f</code></td></tr>
+    <tr><td><code>BG-20261021-H0H2</code></td><td>Trung Quốc</td><td>Chờ feedback</td><td><code>&lt;FE&gt;/f/d4381155bbb642c49a0f5eccbd733361</code></td></tr>
+    <tr><td><code>BG-20261021-H0H3</code></td><td>Hàn Quốc</td><td>Chờ feedback</td><td><code>&lt;FE&gt;/f/f34685d583c14db59e7cc13f14f658b4</code></td></tr>
+    <tr><td><code>BG-20261104-H0H4</code></td><td>Đài Loan</td><td>Đang chạy</td><td><code>&lt;FE&gt;/f/8c35bed5e911489895fcd06027d68dde</code></td></tr>
+  </table>
+  <p class="mut">Token đổi mỗi lần chạy lại seed: lấy lại trong <code>db/demoset/out/refs.json</code> hoặc trên tab <b>Feedback</b> của đoàn (link hiện cạnh dòng “Form feedback · Đang nhận phản hồi”, kèm QR).</p>
+  <h3>Thao tác</h3>
+  <ol class="do">
+    <li><code>SALE-01</code> → mở <span class="cp">/quotes/613/feedback</span> (báo giá <code>BG-20260916-H0H1</code>): hệ thống chuyển sang <b>Đoàn khách → tab Feedback</b> của đoàn. Thấy “Form feedback · Đang nhận phản hồi · &lt;link&gt;” và “Ý kiến đã tách · Chưa có phản hồi nào”.</li>
+    <li>Mở link form trong tab ẩn danh (hoặc quét QR bằng điện thoại, không cần đăng nhập): chọn <b>English</b>, chấm sao: <b>Ăn uống 2★</b>, các tiêu chí khác 4★, giới thiệu 7/10.</li>
+    <li>“Điều bạn hài lòng nhất”: <span class="cp">The Ha Long Bay cruise was beautiful and the guide was very patient with our elderly guests.</span></li>
+    <li>“Điều chúng tôi nên cải thiện”: <span class="cp">Hang Mua had too many stairs for our seniors. Vinh Ngoc Seafood Restaurant had almost no vegetarian dishes.</span></li>
+    <li>Họ tên <span class="cp">Neha Gupta</span>, quốc tịch <span class="cp">India</span>, tích đồng ý liên hệ → <b>Gửi đánh giá</b>.</li>
+    <li>Quay lại tab <b>Feedback</b> của đoàn: phản hồi mới hiện ngay. Chờ khoảng 10 giây, mục <b>Ý kiến đã tách</b> hiện các ý kiến. Sale có thể <b>xác nhận</b> hoặc <b>sửa</b> (ý kiến đã xác nhận có trọng số ×1,5).</li>
+  </ol>
+  <div class="box out">
+    <h4>Kết quả (đã chạy thử)</h4>
+    <table>
+      <tr><th>Nguồn</th><th>Khía cạnh</th><th>Gắn vào</th><th>Chiều</th><th class="num">Trọng số mỗi ý kiến</th></tr>
+      <tr><td>Điểm sao Ăn uống 2★</td><td>FOOD_QUALITY</td><td>6 nhà hàng của tour</td><td class="neg">chê</td><td class="num">0,5 ÷ 6 = 0,083</td></tr>
+      <tr><td>Điểm sao Khách sạn 4★</td><td>HOTEL_QUALITY</td><td>3 khách sạn</td><td class="pos">khen</td><td class="num">0,5 ÷ 3 = 0,167</td></tr>
+      <tr><td>Điểm sao Xe 4★</td><td>TRANSPORT</td><td>5 tuyến xe (<code>VEHICLE_ROUTE</code>)</td><td class="pos">khen</td><td class="num">0,5 ÷ 5 = 0,100</td></tr>
+      <tr><td>Điểm sao HDV, Lịch trình, Giá trị, An toàn, Tổng thể</td><td>tương ứng</td><td>cả tour</td><td class="pos">khen</td><td class="num">0,5</td></tr>
+      <tr><td>Câu “Hang Mua had too many stairs…”</td><td>do model tách</td><td>model chọn</td><td>chê</td><td class="num">1,0</td></tr>
+    </table>
+    <p>Phản hồi lưu với nguồn <code>WEB_FORM</code>. Job tách ý kiến chạy <code>DONE</code>.</p>
+  </div>
+  <div class="box why">
+    <h4>Vì sao điểm sao cũng thành “ý kiến”, và vì sao trọng số nhỏ?</h4>
+    <p>Phần lớn khách chỉ chấm sao, không viết chữ. Backend đổi điểm 1–5 của mỗi tiêu chí thành ý kiến (4–5★ khen, 1–2★ chê) gắn vào đúng loại dịch vụ của tour: Khách sạn → các khách sạn, Ăn uống → các nhà hàng, Xe → các tuyến xe, tiêu chí khác → cả tour. Tổng trọng số 0,5 cho mỗi tiêu chí được <b>chia đều</b> cho các dịch vụ, vì điểm sao không nói rõ nhà hàng nào dở. Câu chữ thì chỉ đích danh (“Hang Mua”, “Vinh Ngoc”), nên một ý kiến bằng chữ có trọng số 1,0, gấp nhiều lần.</p>
+    <p>Với AI giả lập, phần câu chữ chỉ được gắn chung (khía cạnh thô, không gắn dịch vụ). Với model thật, câu “Hang Mua had too many stairs” sẽ thành <i>PACE · chê · Hang Múa · ngày 4</i>, đúng như các ý kiến lịch sử ở luồng 1. Điểm trên tab “Khách nói gì” chỉ đổi sau job tính lại lúc 02:00 (hoặc Quản trị chạy tay).</p>
+  </div>
+  <div class="box warnbox">
+    <h4>Nhập file CSV (Google Form / 问卷星)</h4>
+    <p>FE hiện tại đã bỏ hộp thoại nhập CSV, thay bằng form web ở trên. API nhập CSV vẫn còn (<code>POST /quotations/:id/feedback/preview</code> → <code>/import</code>). Seed vẫn sinh 3 file mẫu trong <code>db/demoset/out/feedback-csv/</code> để kiểm API: nhập lại cùng file thì hệ thống báo trùng toàn bộ (chống trùng bằng mã băm từng dòng). Muốn dùng file có chấm điểm “Xe” thì DB phải có migration 0064 (hoặc seed với <code>--fix-schema</code>), nếu không job tách ý kiến sẽ lỗi.</p>
+  </div>
+</section>
+
+<!-- ================= LUỒNG 7 ================= -->
+<section class="flow" id="luong-7">
+  <span class="tag">Luồng 7</span><span class="tag time">2 phút</span>
+  <h2>Nhãn ăn kiêng: AI gợi ý từ menu, người duyệt</h2>
+  <div class="pipe">
+    <div class="step"><b>Thông tin nhà hàng</b>ẩm thực, mô tả, menu</div>
+    <div class="step ai"><b>Gợi ý nhãn từ menu</b>SUGGESTED (nguồn AI)</div>
+    <div class="step human"><b>QL-NH duyệt</b>Duyệt nhãn / Loại nhãn</div>
+    <div class="step"><b>Luật lịch trình</b>chỉ nhận nhãn CONFIRMED</div>
+  </div>
+  <ol class="do">
+    <li>Đăng nhập <code>QL-NH</code> → <b>Nhà cung cấp</b> → tìm <span class="cp">Buffet Sen Vàng</span> (Hà Nội) → tab <b>Khách nói gì</b>. Mục <b>Nhãn dịch vụ</b> đang trống, nhưng ẩm thực ghi “Buffet Á – Âu (có quầy chay riêng)”.</li>
+    <li>Bấm <b>Gợi ý nhãn từ menu</b> (chỉ tài khoản QL-NH thấy nút này). Việc chạy nền: chờ 10–20 giây rồi tải lại trang.</li>
+    <li>Nhãn <code>VEGETARIAN_OK</code> hiện ở trạng thái <b>SUGGESTED</b>, nguồn AI → bấm <b>Duyệt nhãn</b> (thành CONFIRMED) hoặc <b>Loại nhãn</b>.</li>
+  </ol>
+  <div class="box why">
+    <h4>Vì sao phải có người duyệt?</h4>
+    <p>Nhãn ăn kiêng là cam kết với khách (chay, halal). Vì vậy bộ kiểm tra lịch trình và bộ đề xuất đổi ở luồng 3 chỉ chấp nhận nhãn <b>CONFIRMED</b>: nhãn AI mới gợi ý sẽ bị báo “nhãn … mới do AI gợi ý, chưa xác nhận; cần duyệt nhãn hoặc đổi nhà hàng”. Seed có sẵn 118 nhãn đã duyệt và 3 nhãn AI đang chờ duyệt. Sau khi duyệt, Buffet Sen Vàng mới trở thành ứng viên thay thế cho khách ăn chay ở Hà Nội.</p>
+  </div>
+</section>
+
+<!-- ================= LUỒNG 8 (Hỏi tài liệu) ================= -->
+<section class="flow" id="luong-8">
+  <span class="tag">Luồng 8</span><span class="tag time">3 phút</span>
+  <h2>Hỏi tài liệu (RAG có trích nguồn)</h2>
+  <p class="lead">Sale hỏi bằng tiếng Việt về điều kiện NCC, huỷ phòng, visa, chất lượng; AI chỉ trả lời từ tài liệu trong hệ thống và ghi nguồn.</p>
+  <div class="pipe">
+    <div class="step"><b>Phân loại câu hỏi</b>POLICY · PRICE_FACT · VISA · QUALITY · OUT_OF_SCOPE</div>
+    <div class="step"><b>Tìm lai</b>vector cosine + full-text, gộp RRF (k = 60)</div>
+    <div class="step"><b>Lọc phạm vi</b>theo NCC / yêu cầu đang mở</div>
+    <div class="step ai"><b>Model trả lời</b>chỉ từ đoạn tìm được</div>
+    <div class="step"><b>Kiểm trích dẫn</b>câu trích, số tiền phải có trong nguồn</div>
+  </div>
+  <h3>Thao tác</h3>
+  <ol class="do">
+    <li>Mở hồ sơ NCC <span class="cp">Vịnh Ngọc</span> → nút <b>Hỏi tài liệu</b> ở đầu trang (phạm vi = NCC này). Ô hỏi có gợi ý “Hỏi về điều kiện hợp đồng, huỷ phòng, trẻ em, visa, đánh giá NCC…”. Hỏi: <span class="cp">Đoàn dưới 10 khách có bị phụ thu không?</span></li>
+    <li>Mở hồ sơ NCC <span class="cp">Sea Pearl</span> → <b>Hỏi tài liệu</b>: <span class="cp">Huỷ phòng trước mấy ngày thì không mất phí?</span></li>
+    <li>Mở yêu cầu <code>DM-YC-IN-VEG</code> → <b>Hỏi tài liệu</b>: <span class="cp">E-visa cho khách Ấn Độ cần hồ sơ gì, nộp trước mấy ngày?</span></li>
+    <li>Cũng ở đó: <span class="cp">Khách sạn Sea Pearl có vấn đề gì trong các khảo sát gần đây?</span></li>
+  </ol>
+  <div class="box out">
+    <h4>Kết quả mong đợi (đã chạy thử với AI giả lập)</h4>
+    <table>
+      <tr><th>Câu hỏi</th><th>Phân loại</th><th>Nguồn được trích</th></tr>
+      <tr><td>Đoàn dưới 10 khách có bị phụ thu không?</td><td>PRICE_FACT</td><td>Điều kiện dịch vụ của Vịnh Ngọc (SERVICE_CONDITION)</td></tr>
+      <tr><td>Huỷ phòng trước mấy ngày thì không mất phí?</td><td>POLICY</td><td>Điều kiện huỷ của Sea Pearl</td></tr>
+      <tr><td>E-visa cho khách Ấn Độ…</td><td>VISA</td><td>Ghi chú visa Ấn Độ (VISA_NOTE)</td></tr>
+      <tr><td>Sea Pearl có vấn đề gì trong khảo sát…</td><td>QUALITY</td><td>Câu phản hồi khách của báo giá <code>BG-20250303-H096</code> (FEEDBACK_COMMENT)</td></tr>
+    </table>
+  </div>
+  <div class="box why">
+    <h4>Vì sao trả lời có nguồn, và vì sao phải đặt đúng phạm vi?</h4>
+    <p><b>Tìm lai</b>: mỗi câu hỏi tìm song song bằng vector (nghĩa) và full-text (từ khoá như “phụ thu”, “huỷ”), rồi gộp hai danh sách bằng Reciprocal Rank Fusion: <span class="mono">điểm = Σ 1/(60 + hạng)</span>. Đoạn nào đứng cao ở cả hai danh sách thì lên đầu.</p>
+    <p><b>Phạm vi</b>: hỏi từ hồ sơ NCC thì chỉ tìm trong tài liệu của NCC đó; hỏi từ yêu cầu thì ưu tiên thị trường/khu vực của yêu cầu. Kho tài liệu của seed: 5.851 câu phản hồi khách, 790 điều kiện dịch vụ, 516 chương trình báo giá, 170 ngày tour, 36 chương trình mẫu, 5 ghi chú visa.</p>
+    <p><b>Kiểm trích dẫn</b>: câu trích và số tiền trong câu trả lời phải xuất hiện nguyên văn trong nguồn, nếu không bị gạt. Câu hỏi ngoài phạm vi (OUT_OF_SCOPE) được từ chối thay vì bịa.</p>
+  </div>
+  <div class="box warnbox">
+    <h4>Giới hạn khi chạy AI giả lập</h4>
+    <p>Vector giả không hiểu nghĩa, nên câu hỏi <b>không đặt phạm vi</b> có thể trích sai nguồn (vd “Khách Hàn Quốc có cần visa không?” trả về ghi chú visa Trung Quốc; hỏi khách sạn chung chung ra nhầm khách sạn). Khi demo, hãy dùng đúng 4 câu trên. Seed chưa có tài liệu hợp đồng/khảo sát dạng file (CONTRACT_DOC, SURVEY_NOTE, PRICE_SHEET_DOC), nên câu hỏi về điều khoản hợp đồng sẽ không có nguồn.</p>
+  </div>
+</section>
+
+<!-- ================= LUỒNG 9 (Dán yêu cầu) ================= -->
+<section class="flow" id="luong-9">
+  <span class="tag">Luồng 9</span><span class="tag time">3 phút</span>
+  <h2>Dán yêu cầu đối tác → AI đọc thành form</h2>
+  <div class="pipe">
+    <div class="step human"><b>Dán email / tải PDF, Word</b></div>
+    <div class="step ai"><b>Đọc yêu cầu</b>trích số khách, ngày, khu vực, ăn kiêng, ngân sách</div>
+    <div class="step"><b>Ánh xạ</b>đối tác, tỉnh, thị trường về mã trong DB</div>
+    <div class="step human"><b>Sale soát</b>sửa trường còn trống → lưu</div>
+  </div>
+  <ol class="do">
+    <li><b>Yêu cầu tour</b> → <b>Dán yêu cầu đối tác</b>. Dán Email A ở <a href="#phu-luc">Phụ lục A</a> (hoặc bấm <b>Tải file PDF/Word</b>) → <b>Đọc yêu cầu</b>. Hộp thoại chạy qua các bước “Đang đọc yêu cầu…”, “Đang nhận diện khu vực, số khách, ngân sách…”.</li>
+    <li>Soát các trường, điền phần còn thiếu theo dòng “Cần điền” của email → lưu thành yêu cầu mới. Email gốc nằm trong mục <b>Văn bản gốc đối tác gửi</b>.</li>
+  </ol>
+  <div class="box out">
+    <h4>Kết quả với AI giả lập (Email A)</h4>
+    <p>Chỉ trích được <b>18 người lớn</b> và <b>5 ngày / 4 đêm</b>; cảnh báo <i>“Chưa xác định ngày đi.”</i>, <i>“Chưa xác định đối tác: chọn trong danh sách.”</i> Sale tự điền phần còn lại.</p>
+  </div>
+  <div class="box why">
+    <h4>Vì sao vẫn cần Sale soát dù có model thật?</h4>
+    <p>Model chỉ trả về văn bản có cấu trúc; backend mới ánh xạ tên đối tác, tỉnh, thị trường về mã trong DB và gắn cảnh báo cho trường không chắc. Ăn kiêng loại lạ (vd “Jain”) có thể thành <code>OTHER</code>, không ánh xạ ra nhãn nào: Sale nên ghi Jain vào ghi chú của mục “ăn chay”. Đây là chỗ con người chịu trách nhiệm trước khi dữ liệu đi vào chấm điểm.</p>
+  </div>
+</section>
+
+<!-- ================= LUỒNG 10 ================= -->
+<section class="flow" id="luong-10">
+  <span class="tag">Luồng 10</span><span class="tag time">3 phút · cho hội đồng</span>
+  <h2>Chứng minh AI hoạt động đúng</h2>
+  <p class="lead">Feedback được sinh từ 36 quy luật biết trước, nên kết quả của AI có thể chấm như bài thi có đáp án.</p>
+  <pre><code>npx tsx db/demoset/verify.ts            # điểm thị trường vs quy luật → out/kiem-chung-quy-luat.txt
+npx tsx db/demoset/verify.ts --opinions # ý kiến model tách vs đáp án (Precision/Recall/F1)
+npx tsx db/demoset/probe.ts             # gợi ý cho 12 yêu cầu → so với out/ket-qua-goi-y.txt</code></pre>
+  <div class="box out">
+    <h4>Kết quả: 82/82 phép kiểm đúng chiều (trích)</h4>
+    <table>
+      <tr><th>Quy luật cài sẵn</th><th>Thị trường</th><th>Dịch vụ</th><th>Kỳ vọng</th><th>AI tính được</th></tr>
+      <tr><td>Khách Ấn chê nhà hàng hải sản (ăn kiêng)</td><td>Ấn Độ</td><td>Hải Sản Vịnh Ngọc</td><td class="neg">−</td><td class="neg">−0,81 · STRONG · 12 đoàn</td></tr>
+      <tr><td>Khách Trung Quốc thích hải sản</td><td>Trung Quốc</td><td>Hải Sản Vịnh Ngọc</td><td class="pos">+</td><td class="pos">+0,81 · STRONG · 45 đoàn</td></tr>
+      <tr><td>Khách lớn tuổi Đài Loan ngại leo bậc</td><td>Đài Loan</td><td>Bản Cát Cát</td><td class="neg">−</td><td class="neg">−0,81 · STRONG · 10 đoàn</td></tr>
+      <tr><td>Khách Hàn không hợp buffet Trung Hoa</td><td>Hàn Quốc</td><td>Buffet Hoa Hạ</td><td class="neg">−</td><td class="neg">−0,65 · STRONG · 20 đoàn</td></tr>
+      <tr><td>Khách Malaysia khen nhà hàng halal</td><td>Malaysia</td><td>Halal Bismillah</td><td class="pos">+</td><td class="pos">+0,82 · STRONG · 9 đoàn</td></tr>
+      <tr><td>Khách sạn xuống cấp (mọi thị trường)</td><td>Tất cả</td><td>Sea Pearl Nha Trang</td><td class="neg">−</td><td class="neg">−0,33 · STRONG · 23 đoàn</td></tr>
+      <tr><td>Chặng xe dài, đường xấu</td><td>Tất cả</td><td>Hạ Long – Ninh Bình</td><td class="neg">−</td><td class="neg">−0,52 · STRONG · 91 đoàn</td></tr>
+      <tr><td>Nhà hàng đổi bếp từ 04/2026</td><td>Tất cả</td><td>Biển Xanh Mỹ Khê</td><td class="pos">+ (hiện tại)</td><td class="pos">dương ở mọi thị trường (10–25%)</td></tr>
+    </table>
+  </div>
+  <table>
+    <tr><th>Phần</th><th>Do ai làm</th><th>Phụ thuộc chất lượng model?</th></tr>
+    <tr><td>Điểm thị trường, độ tin cậy, rủi ro/thế mạnh</td><td>Backend (công thức ở luồng 1)</td><td>Không, chỉ phụ thuộc ý kiến đầu vào</td></tr>
+    <tr><td>Đề xuất đổi dịch vụ, điểm sau chỉnh</td><td>Backend (luồng 3)</td><td>Không</td></tr>
+    <tr><td>Điểm gợi ý tour, ước giá, ngân sách</td><td>Backend + engine giá</td><td>Không (trừ phần nội dung dùng vector nhúng)</td></tr>
+    <tr><td>Kiểm tra lịch trình, đánh giá nháp</td><td>Backend (luật cứng)</td><td>Không</td></tr>
+    <tr><td>Tách ý kiến từ câu chữ feedback</td><td>Model</td><td><b>Có</b>, đo bằng <code>verify.ts --opinions</code> với <code>answer-key.json</code></td></tr>
+    <tr><td>Chọn dịch vụ trong nháp, câu lý do, mô tả ngày</td><td>Model (bị bộ kiểm tra chặn nếu sai luật)</td><td><b>Có</b></td></tr>
+    <tr><td>Đọc email yêu cầu, hỏi tài liệu, gợi ý nhãn từ menu</td><td>Model + RAG</td><td><b>Có</b></td></tr>
+  </table>
+  <div class="box why">
+    <h4>Vì sao cách chứng minh này đáng tin?</h4>
+    <p>Mỗi phản hồi lịch sử có “đáp án” (khía cạnh, khen/chê, dịch vụ, ngày) lưu trong <code>answer-key.json</code>, khớp theo mã băm của phản hồi. Khi bật model thật, Quản trị → <b>Tách lại ý kiến</b> (<code>POST /ai/admin/opinions/reextract</code>) cho model đọc lại toàn bộ câu chữ, rồi <code>verify.ts --opinions</code> in ra Precision/Recall/F1. Đây là con số chất lượng model có thể đưa vào báo cáo.</p>
+  </div>
+</section>
+
+<!-- ================= PHỤ LỤC ================= -->
+<section class="flow" id="phu-luc">
+  <span class="tag">Phụ lục</span>
+  <h2>Nhập liệu tay &amp; giới hạn đã biết</h2>
+  <h3>A. Tạo yêu cầu bằng cách dán email</h3>
+  <p><b>Yêu cầu tour</b> → <b>Dán yêu cầu đối tác</b> → AI trích xuất → Sale soát từng trường → Lưu. Với AI giả lập, hãy tự điền theo phần “Cần điền”. Lưu ý: chỉ đường “Dán yêu cầu” mới có mục ăn kiêng có cấu trúc; form <b>Ghi nhận yêu cầu</b> tay chỉ có ô chữ “Yêu cầu cụ thể”.</p>
+  <details open>
+    <summary>Email A: khách Ấn ăn chay (Lotus Path Holidays)</summary>
+<pre><code>Dear team,
+Lotus Path Holidays would like a quotation for a group of 18 adults + 1 tour leader from New Delhi.
+Travel: 08 Mar 2027 – 12 Mar 2027 (5 days 4 nights): Hanoi – Ha Long Bay – Ninh Binh.
+Hotels 4 star. All 18 guests are strict vegetarian (6 of them follow Jain diet), please arrange vegetarian or Indian restaurants for every meal.
+6 senior guests (above 65) - please avoid long climbing or too many stairs.
+No shopping stops please. Budget around USD 780 per person.
+Best regards, Arjun Mehta</code></pre>
+    <p><b>Cần điền:</b> đại lý Lotus Path Holidays (New Delhi) · thị trường Ấn Độ · 08/03/2027, 4 đêm · 18 người lớn + 1 HDV · Hà Nội, Quảng Ninh, Ninh Bình · 4 sao · 780 USD · ăn chay ×18 (ghi chú: 6 khách Jain) · không mua sắm.</p>
+  </details>
+  <details>
+    <summary>Email B: cùng tuyến, khách Trung Quốc (Hoa Hạ International Travel)</summary>
+<pre><code>您好！
+华夏国际旅行社（广州）询价：2027年3月15日出发，河内—下龙湾—宁平 5天4晚，成人26位+领队1位。
+酒店要求四星，下龙湾安排海鲜餐，想坐游船，可以安排珍珠店购物。
+预算每人约620美元。请尽快报价，谢谢！李明</code></pre>
+    <p><b>Cần điền:</b> 15/03/2027, 4 đêm · 26 người lớn + 1 HDV · Hà Nội, Quảng Ninh, Ninh Bình · 4 sao · 620 USD · không ăn kiêng.</p>
+  </details>
+  <details>
+    <summary>Email C: khách gửi lịch từng ngày (Saffron Global Tours)</summary>
+<pre><code>Saffron Global Tours - proposed itinerary for 15 pax (vegetarian), 29 Mar - 02 Apr 2027:
+Day 1 Hanoi: Hoan Kiem Lake, Temple of Literature. Hotel 4*.
+Day 2 Ha Long: Ha Long Bay Cruise, Sung Sot Cave.
+Day 3 Ninh Binh: Trang An Boat Tour, Mua Cave.
+Day 4 Hanoi: Ho Chi Minh Mausoleum, Old Quarter Cyclo Tour.
+Day 5 Hanoi: departure.
+Vegetarian meals for all. Budget USD 820.</code></pre>
+    <p><b>Cần điền:</b> 15 người lớn · ăn chay ×15 · 820 USD · <b>lịch của khách</b>: ngày 1 Hà Nội (Hoan Kiem Lake, Temple of Literature), ngày 2 Quảng Ninh (Ha Long Bay Cruise, Sung Sot Cave), ngày 3 Ninh Bình (Trang An Boat Tour, Mua Cave), ngày 4 Hà Nội (Ho Chi Minh Mausoleum, Old Quarter Cyclo Tour), ngày 5 Hà Nội. Giữ đúng tên tiếng Anh để khớp kho.</p>
+  </details>
+  <p class="mut">Email gốc của các yêu cầu trình diễn khác (Hàn, Nhật, Malaysia, Đài Loan, Hồng Kông, Mỹ, Singapore) nằm trong <code>db/demoset/data/current.ts</code> (trường <code>sourceText</code>) và đã có sẵn trong các yêu cầu <code>DM-YC-*</code>.</p>
+
+  <h3>B. Từ gợi ý đến báo giá</h3>
+  <ol class="do">
+    <li>Trong yêu cầu → mục <b>Chuyến gợi ý</b> → thẻ tour → <b>Tạo báo giá từ tour này →</b> (hệ thống ghi nhận để đo chất lượng gợi ý), hoặc dựng nháp ở khung <b>Nháp lịch trình AI</b> → <b>Tạo lịch trình từ bản này</b> → trang tour → tạo báo giá (<a href="#luong-4">luồng 4</a>).</li>
+    <li>Tạo báo giá từ tour: giá kỳ 2027 lấy từ kho, tỷ giá 25.400, markup theo thị trường (Ấn 10–15%, Trung Quốc 12–18%, Âu – Mỹ 18–25%…).</li>
+    <li><b>Gửi khách</b> → khách đồng ý → <b>Xác nhận</b> → hệ thống tự tạo đoàn ở trạng thái Chuẩn bị.</li>
+  </ol>
+  <p>Có sẵn 18 yêu cầu <code>DM-YC-27xx</code> với báo giá ở mọi trạng thái: nháp ×3, chờ duyệt ×1, đã gửi ×4, khách đang xem xét ×2, đã xác nhận ×3 (đã sinh đoàn), đã huỷ ×1, 4 yêu cầu chưa báo giá; cùng 508 báo giá lịch sử và 90 báo giá không thành để xem báo cáo.</p>
+
+  <h3>C. Giới hạn và lỗi đã biết</h3>
+  <table>
+    <tr><th>Vấn đề</th><th>Ảnh hưởng</th><th>Cách xử lý trong demo</th></tr>
+    <tr><td><b>Lỗi schema</b>: <code>target_type VARCHAR(12)</code> không chứa <code>VEHICLE_ROUTE</code></td><td>Feedback có điểm “Xe” làm worker tách ý kiến lỗi; sửa nháp lịch trình đổi xe cũng lỗi</td><td>Migration <code>0064_widen_opinion_target_type.sql</code> (gửi kèm, chờ team merge); trước đó seed với <code>--fix-schema</code></td></tr>
+    <tr><td>Ăn kiêng loại <code>OTHER</code> (vd “Jain”) không ánh xạ ra nhãn nào</td><td>Mọi nhà hàng bị loại, nháp để trống bữa ăn và báo <code>DIETARY_UNAVAILABLE</code></td><td>Ghi Jain vào ghi chú của mục “ăn chay”. Model thật cũng có thể trích Jain thành <code>OTHER</code>: Sale cần soát lại</td></tr>
+    <tr><td>AI giả lập chọn trùng vé người lớn + trẻ em</td><td>Nháp lỗi <code>DUPLICATE</code>, không ước được giá</td><td>Vé trẻ em để ẩn trong seed</td></tr>
+    <tr><td><b>Lỗi backend</b>: nháp “Xem bản đã chỉnh” (<code>FROM_TEMPLATE</code>) → <b>Tạo lịch trình từ bản này</b> trả 409</td><td>Gặp ở IN-VEG, CN-HL, KR-DN, TW-SAPA, CN-NT, KR-BUDGET: xung đột <code>DUPLICATE</code>/<code>NO_SHOPPING</code>/<code>UNKNOWN_REF</code>/<code>WRONG_AREA</code> vì phần sinh thao tác không có thao tác xoá mục cũ khi model dời điểm sang ngày khác</td><td>Chỉ trình bày nháp; tạo lịch trình bằng IN-CUS hoặc SG-CMP (<a href="#luong-4">luồng 4</a>)</td></tr>
+    <tr><td>AI giả lập: một nhà hàng cho cả trưa và tối, hỏi đáp tài liệu dùng vector giả</td><td>Đa dạng món thấp; trích nguồn không sát câu hỏi</td><td>Nói rõ đây là chế độ chạy luồng; dùng model thật để đánh giá chất lượng</td></tr>
+    <tr><td>Chạy lại <code>seed.ts</code></td><td>Xoá mọi thứ đã bấm trong buổi demo</td><td>Sau khi seed phải chạy lại <code>ai:reindex</code> và <code>index-now.ts</code></td></tr>
+  </table>
+</section>
+
+<footer>Tạo từ bộ dữ liệu DEMOSET (<code>db/demoset/</code>). Số liệu lấy từ lần chạy thật trên DB <code>bbk_demoset</code>; chạy lại seed cho cùng dữ liệu, điểm có thể lệch ở chữ số thứ 3 nếu đổi model.</footer>
+</main>
+</div>
+<script>
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('.cp'); if (!el) return;
+  const text = el.textContent.trim();
+  try { await navigator.clipboard.writeText(text); } catch {
+    const r = document.createRange(); r.selectNodeContents(el); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); document.execCommand('copy'); sel.removeAllRanges();
+  }
+  el.classList.add('done'); setTimeout(() => el.classList.remove('done'), 1200);
+});
+</script>
+</body>
+</html>
