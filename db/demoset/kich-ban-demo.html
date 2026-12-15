@@ -173,7 +173,7 @@
     <tr><td><a href="#m2">M2. NCC → bảng giá</a></td><td>NV-NH, QL-NH</td><td>NCC mới <i>Nhà hàng Chay Sen Hồ Tây</i></td><td>6 phút</td></tr>
     <tr><td><a href="#m3">M3. Đối tác → yêu cầu</a></td><td>SALE-01</td><td>Đối tác mới <i>Formosa Joy Travel</i></td><td>4 phút</td></tr>
     <tr><td><a href="#m4">M4. Chương trình → báo giá</a></td><td>SALE-01</td><td>Tour mẫu <code>TM-0002</code>, đại lý Lotus Path</td><td>6 phút</td></tr>
-    <tr><td><a href="#m5">M5. Duyệt → gửi → chốt</a></td><td>SALE-01, TBPS-01</td><td>Báo giá vừa tạo ở M4</td><td>6 phút</td></tr>
+    <tr><td><a href="#m5">M5. Duyệt → gửi → chốt</a></td><td>SALE-01, TBPS-01</td><td>Báo giá vừa tạo ở M4 + 1 báo giá chờ duyệt có sẵn</td><td>6 phút</td></tr>
     <tr><td><a href="#m6">M6. Đoàn</a></td><td>SALE-01, NV-XV, QL-XV</td><td>Đoàn tự sinh ở M5</td><td>8 phút</td></tr>
     <tr><td colspan="4" style="background:#f4f0ff"><b>Luồng AI</b></td></tr>
     <tr><td><a href="#luong-1">1. Feedback → “Khách nói gì”</a></td><td>QL-NH / Quản trị (xem)</td><td>NCC <i>Vịnh Ngọc</i>, <i>Buffet Hoa Hạ</i>, <i>Biển Xanh Mỹ Khê</i></td><td>4 phút</td></tr>
@@ -388,25 +388,24 @@ AI_ENABLED=true AIT_ENABLED=true AI_FAKE=true npx tsx db/demoset/index-now.ts</c
   <h2>Kiểm tra → duyệt → gửi → đối tác xem xét → chốt</h2>
   <div class="pipe">
     <div class="step"><b>Kiểm tra trước khi gửi</b>chặn / cảnh báo</div>
-    <div class="step human"><b>Gửi duyệt</b>TBPS-01 duyệt hoặc trả về</div>
-    <div class="step"><b>Gửi</b>lưu bản chụp gửi khách</div>
+    <div class="step"><b>Gửi báo giá</b>Sale gửi thẳng, lưu bản chụp gửi khách</div>
     <div class="step human"><b>Đang xem xét</b>đối tác thương lượng</div>
     <div class="step"><b>Xác nhận chốt</b>→ tự sinh đoàn</div>
   </div>
   <ol class="do">
-    <li>Trên báo giá → <b>Gửi duyệt</b>. Hộp thoại kiểm tra hiện cảnh báo về <b>sàn lãi</b> (bên dưới).</li>
-    <li>Đổi sang <code>TBPS-01</code> → <b>Việc của tôi</b> (hàng “Báo giá chờ duyệt”) → mở báo giá → <b>Duyệt</b>, ghi chú: <span class="cp">Đồng ý lãi 10,7% vì đoàn đầu năm, đại lý mới.</span></li>
-    <li>Về <code>SALE-01</code> → <b>Gửi báo giá</b>. Xem trước email: gửi tới liên hệ của đại lý, tiêu đề “[BBK Travel] Báo giá … · BG-… v1”.</li>
+    <li>Trên báo giá vừa tạo ở M4 (<code>SALE-01</code>) → <b>Gửi báo giá</b>. Sale có quyền gửi thẳng (<code>quotation.send_direct</code>) nên <b>không có bước “Gửi duyệt”</b>; trang ghi “Không cần Trưởng BP Thị trường duyệt”. Hộp thoại <b>Kiểm tra trước khi gửi</b> hiện cảnh báo về <b>sàn lãi</b> (bên dưới).</li>
+    <li>Bấm <b>Xem trước email</b>: gửi tới liên hệ của đại lý, tiêu đề “[BBK Travel] Báo giá … · BG-… v1”. <b>Tắt công tắc “Gửi email cho đối tác”</b> (máy demo không nên gửi email thật), nút đổi thành <b>Đánh dấu đã gửi</b> → bấm.</li>
     <li><b>Đối tác đang xem xét</b>, lý do: <span class="cp">Đại lý xin giảm giá, đang thương lượng</span></li>
     <li><b>Xác nhận chốt</b>, căn cứ: <span class="cp">Email đồng ý của Mr. Arjun Mehta ngày 20/12/2026</span></li>
     <li>Thử sửa báo giá đã chốt (vd đổi số khách) → bị chặn (thông báo bên dưới). Muốn đổi thì <b>Tạo phiên bản mới</b>, lý do: <span class="cp">Đại lý tăng lên 20 khách</span>.</li>
+    <li><b>Phần Trưởng BP duyệt</b> (báo giá của Sale không được gửi thẳng thì phải qua bước này; seed có sẵn 1 báo giá chờ duyệt: <i>TP. Hồ Chí Minh – Cần Thơ 5N4Đ (halal)</i>, Penang Halal Holidays, 18 khách, lãi gộp 12,3%): đăng nhập <code>TBPS-01</code> → <b>Việc của tôi</b> (hàng “Báo giá chờ bạn duyệt”) → <b>Mở duyệt</b> → có hai nút <b>Trả về</b> và <b>Duyệt</b> → <b>Duyệt</b>, ghi chú: <span class="cp">Đồng ý lãi 12,3% vì đoàn đầu năm.</span> Trạng thái duyệt: Chờ duyệt → Đã duyệt, Sale gửi tiếp.</li>
   </ol>
   <div class="box out">
     <h4>Kết quả (đã chạy thử)</h4>
     <ul>
       <li>Kiểm tra trước khi gửi: <b>được gửi</b>, đạt “Mọi dịch vụ đã có giá”, “Giá khớp ngày dùng và phân khúc”. Cảnh báo <code>BELOW_MARGIN_FLOOR</code>: <i>“Lãi gộp 10,71% dưới sàn 12%”</i>, thiếu <b>5,87 USD/khách</b>.</li>
-      <li>Trạng thái duyệt: Chưa gửi → Chờ duyệt → Đã duyệt.</li>
-      <li>Lịch sử trạng thái: Nháp → Đã gửi → Đang xem xét → Đã xác nhận (mỗi bước ghi người và giờ).</li>
+      <li>Báo giá của Sale: Nháp → Đã gửi trong một bước (không qua “Chờ duyệt”). Báo giá có sẵn cho <code>TBPS-01</code>: Chờ duyệt → Đã duyệt.</li>
+      <li>Lịch sử trạng thái: Nháp → Đã gửi → Đang xem xét → Đã xác nhận (mỗi bước ghi người và giờ). Dòng cuối (Đang xem xét → Đã xác nhận) đang hiện <b>lý do của bước trước</b> thay vì căn cứ vừa nhập (lỗi đã biết, xem mục C).</li>
       <li>Ngay khi xác nhận: hệ thống <b>tự tạo đoàn</b> “BG-… · Lotus Path…” trạng thái <b>Chuẩn bị</b>, lý do “Tự tạo khi khách xác nhận báo giá v1”.</li>
       <li>Sửa sau khi chốt: <i>“Báo giá … đang ở trạng thái CONFIRMED: chỉ sửa được bản DRAFT/READY chưa gửi, hãy tạo phiên bản mới”</i>.</li>
     </ul>
@@ -417,7 +416,7 @@ AI_ENABLED=true AIT_ENABLED=true AI_FAKE=true npx tsx db/demoset/index-now.ts</c
     <div class="formula">lãi gộp = markup / (1 + markup) = 12 / 112 = 10,71%</div>
     <p>Sàn lãi 12% (quy tắc giá) đòi giá bán ít nhất = giá vốn / (1 − 12%):</p>
     <div class="formula">6.452,16 / 0,88 = 7.332,00 USD → 7.332,00 / 18 = 407,333 USD/khách → thiếu 407,333 − 401,468 = 5,87 USD/khách</div>
-    <p>Muốn đạt sàn thì markup phải ≥ 12 / 88 = <b>13,64%</b>. Đây là cảnh báo chứ không chặn: Sale có quyền gửi thẳng, nhưng nên xin Trưởng BP duyệt để có dấu vết.</p>
+    <p>Muốn đạt sàn thì markup phải ≥ 12 / 88 = <b>13,64%</b>. Đây là cảnh báo chứ không chặn: Sale có quyền gửi thẳng nên báo giá lãi dưới sàn vẫn gửi được; Trưởng BP chỉ duyệt báo giá của Sale không có quyền gửi thẳng (Quản trị bật/tắt quyền này).</p>
     <p><b>Vì sao khoá sửa sau khi gửi?</b> Lúc gửi, hệ thống lưu bản chụp đúng những gì đối tác nhận. Đổi gì sau đó phải thành <b>phiên bản mới</b> (v2) có lý do, để không bao giờ lệch giữa giá đã báo và giá trong hệ thống.</p>
   </div>
 </section>
@@ -454,7 +453,7 @@ AI_ENABLED=true AIT_ENABLED=true AI_FAKE=true npx tsx db/demoset/index-now.ts</c
   <table>
     <tr><th>#</th><th>Ai</th><th>Thao tác</th><th>Trạng thái phiếu</th></tr>
     <tr><td>1</td><td>SALE-01</td><td>Lưu phiếu nháp → Gửi bộ phận Xe–Visa</td><td>Nháp → Đã gửi</td></tr>
-    <tr><td>2</td><td>NV-XV</td><td>Nhận xử lý</td><td>Đã nhận (phiếu gán cho NV-XV)</td></tr>
+    <tr><td>2</td><td>NV-XV</td><td>Menu <b>Yêu cầu Visa</b> (<code>NV-XV</code> không có menu Đoàn khách) → hàng đợi “chờ nhận việc” → <b>Nhận việc</b> → <b>Mở xử lý</b></td><td>Đã nhận (phiếu gán cho NV-XV)</td></tr>
     <tr><td>3</td><td>NV-XV</td><td>Tab <b>Hồ sơ khách</b> → <b>Thêm khách</b> hoặc <b>Nhập danh sách khách từ Excel</b></td><td>—</td></tr>
     <tr><td>4</td><td>NV-XV</td><td>Chuẩn hoá danh sách, chọn giá <i>E-visa 1 lần 30 ngày – Ấn Độ</i></td><td>3 khách × 25 = 75 USD</td></tr>
     <tr><td>5</td><td>SALE-01</td><td>Ghi nhận đối tác đã xác nhận: <span class="cp">Đại lý đã xác nhận danh sách và phí visa</span></td><td>—</td></tr>
@@ -1034,6 +1033,7 @@ Vegetarian meals for all. Budget USD 820.</code></pre>
     <tr><td>AI giả lập chọn trùng vé người lớn + trẻ em</td><td>Nháp lỗi <code>DUPLICATE</code>, không ước được giá</td><td>Vé trẻ em để ẩn trong seed</td></tr>
     <tr><td><b>Lỗi backend</b>: nháp “Xem bản đã chỉnh” (<code>FROM_TEMPLATE</code>) → <b>Tạo lịch trình từ bản này</b> trả 409</td><td>Gặp ở IN-VEG, CN-HL, KR-DN, TW-SAPA, CN-NT, KR-BUDGET: xung đột <code>DUPLICATE</code>/<code>NO_SHOPPING</code>/<code>UNKNOWN_REF</code>/<code>WRONG_AREA</code> vì phần sinh thao tác không có thao tác xoá mục cũ khi model dời điểm sang ngày khác</td><td>Chỉ trình bày nháp; tạo lịch trình bằng IN-CUS hoặc SG-CMP (<a href="#luong-4">luồng 4</a>)</td></tr>
     <tr><td>AI giả lập: một nhà hàng cho cả trưa và tối, hỏi đáp tài liệu dùng vector giả</td><td>Đa dạng món thấp; trích nguồn không sát câu hỏi</td><td>Nói rõ đây là chế độ chạy luồng; dùng model thật để đánh giá chất lượng</td></tr>
+    <tr><td>Lịch sử trạng thái báo giá: bước <b>Đang xem xét → Đã xác nhận</b> lưu lại lý do của bước trước</td><td>Mục lịch sử hiện “Đại lý xin giảm giá…” thay vì “Email đồng ý của Mr. Arjun Mehta…”</td><td>Căn cứ chốt vẫn nhập được và hiện ở phần xác nhận; chỉ dòng lịch sử sai. Đừng mở lịch sử khi trình bày</td></tr>
     <tr><td>Chạy lại <code>seed.ts</code></td><td>Xoá mọi thứ đã bấm trong buổi demo</td><td>Sau khi seed phải chạy lại <code>ai:reindex</code> và <code>index-now.ts</code></td></tr>
   </table>
 </section>
