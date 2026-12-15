@@ -1690,11 +1690,11 @@ CREATE TABLE bbk_travel.group_request_message (
 );
 CREATE INDEX ON bbk_travel.travel_group(seller_id);
 CREATE INDEX ON bbk_travel.group_service_request(assigned_to);
-DO $ DECLARE t TEXT; BEGIN
+DO $$ DECLARE t TEXT; BEGIN
  FOREACH t IN ARRAY ARRAY['internal_visa_rate','travel_group','group_guest','group_service_request','group_request_message','group_status_history'] LOOP
  EXECUTE format('CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON bbk_travel.%I FOR EACH ROW EXECUTE FUNCTION bbk_travel.audit_change()',t);
  END LOOP;
-END $;
+END $$;
 
 
 
@@ -1952,7 +1952,7 @@ CREATE TABLE IF NOT EXISTS bbk_travel.feedback_opinion (
   is_mixed BOOLEAN NOT NULL DEFAULT FALSE,
   intensity SMALLINT NOT NULL CHECK (intensity BETWEEN 1 AND 3),
   weight NUMERIC(4,3) NOT NULL DEFAULT 1 CHECK (weight > 0 AND weight <= 1),
-  target_type VARCHAR(12) NOT NULL CHECK (target_type IN
+  target_type VARCHAR(16) NOT NULL CHECK (target_type IN
     ('TOUR','TOUR_DAY','AREA','HOTEL','RESTAURANT','ATTRACTION','VEHICLE_ROUTE','NONE')),
   target_id BIGINT,                                             -- NULL khi NONE
   day_number SMALLINT,
@@ -1974,7 +1974,7 @@ CREATE INDEX IF NOT EXISTS ix_feedback_opinion_root ON bbk_travel.feedback_opini
 
 CREATE TABLE IF NOT EXISTS bbk_travel.market_preference_stat (
   market_segment_id BIGINT REFERENCES bbk_travel.market_segment(id),   -- NULL = toàn thị trường (prior)
-  target_type VARCHAR(12) NOT NULL,
+  target_type VARCHAR(16) NOT NULL,
   target_id BIGINT NOT NULL,
   aspect VARCHAR(20) NOT NULL,
   group_count INTEGER NOT NULL,
@@ -2040,7 +2040,7 @@ CREATE TABLE IF NOT EXISTS bbk_travel.itinerary_draft_edit (
   draft_id BIGINT NOT NULL REFERENCES bbk_travel.itinerary_draft(id) ON DELETE CASCADE,
   day_number SMALLINT,
   change VARCHAR(10) NOT NULL CHECK (change IN ('ADDED','REMOVED','REPLACED')),
-  target_type VARCHAR(12), from_id BIGINT, to_id BIGINT,
+  target_type VARCHAR(16), from_id BIGINT, to_id BIGINT,
   edited_by BIGINT REFERENCES bbk_travel.app_user(id),
   edited_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
