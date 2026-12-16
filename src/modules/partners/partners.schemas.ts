@@ -34,6 +34,8 @@ export const PartnerUpdateSchema = PartnerInputSchema.partial()
 export const PartnerQuerySchema = PaginationQuerySchema.extend({
   search: z.string().trim().max(255).optional(),
   country: z.string().trim().max(100).optional(),
+  /** Phân khúc thị trường: đối tác có quốc gia thuộc danh sách nước của phân khúc (mã hoặc tên). */
+  marketSegmentId: z.coerce.number().int().positive().optional(),
 }).openapi('PartnerQuery');
 export const PartnerSchema = z
   .object({

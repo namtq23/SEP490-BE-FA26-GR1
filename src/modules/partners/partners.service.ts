@@ -2,6 +2,7 @@ import type { Executor } from '../../db/database.js';
 import type { TxRunner } from '../../db/transaction.js';
 import { ConflictError, NotFoundError, BusinessRuleError } from '../../shared/errors/index.js';
 import { toPage } from '../../shared/http/pagination.js';
+import { countryTerms } from './partner-country.js';
 import type { PartnersRepository } from './partners.repository.js';
 import type { PartnerInput, PartnerQuery, PartnerUpdate } from './partners.schemas.js';
 
@@ -29,7 +30,14 @@ export function createPartnersService({
   return {
     get,
     async list(query: PartnerQuery) {
-      const { rows, total } = await repo.list(db, query);
+      let terms: string[] | undefined;
+      if (query.marketSegmentId) {
+        const segment = await repo.segmentCountries(db, query.marketSegmentId);
+        terms = segment ? countryTerms(segment.codes, segment.names) : [];
+        // Phân khúc không tồn tại hoặc chưa gắn nước nào → không đối tác nào khớp.
+        if (!terms.length) return toPage([], 0, query);
+      }
+      const { rows, total } = await repo.list(db, query, terms);
       return toPage(rows, total, query);
     },
     create: (actorId: number, input: PartnerInput) =>
