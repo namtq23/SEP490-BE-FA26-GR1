@@ -45,6 +45,22 @@ function columns(input: TourRequestInput | TourRequestUpdate) {
   };
 }
 
+type DetailsQuery = ReturnType<typeof details>;
+
+/** Sắp xếp danh sách; luôn chốt bằng id để phân trang ổn định khi trùng giá trị. */
+function ordered(q: DetailsQuery, sort: TourRequestQuery['sort'] = 'newest') {
+  switch (sort) {
+    case 'oldest':
+      return q.orderBy('r.createdAt', 'asc').orderBy('r.id', 'asc');
+    case 'departure_asc':
+      return q.orderBy('r.startDate', (ob) => ob.asc().nullsLast()).orderBy('r.id', 'desc');
+    case 'departure_desc':
+      return q.orderBy('r.startDate', (ob) => ob.desc().nullsLast()).orderBy('r.id', 'desc');
+    default:
+      return q.orderBy('r.createdAt', 'desc').orderBy('r.id', 'desc');
+  }
+}
+
 export const tourRequestsRepository = {
   async list(db: Executor, query: TourRequestQuery) {
     let base = details(db);
@@ -59,13 +75,9 @@ export const tourRequestsRepository = {
       );
     }
     if (query.partnerAgentId) base = base.where('r.partnerAgentId', '=', query.partnerAgentId);
+    if (query.marketSegmentId) base = base.where('r.marketSegmentId', '=', query.marketSegmentId);
     const [rows, count] = await Promise.all([
-      base
-        .orderBy('r.createdAt', 'desc')
-        .orderBy('r.id', 'desc')
-        .limit(query.pageSize)
-        .offset(offsetOf(query))
-        .execute(),
+      ordered(base, query.sort).limit(query.pageSize).offset(offsetOf(query)).execute(),
       base
         .clearSelect()
         .select((eb) => eb.fn.countAll<number>().as('n'))

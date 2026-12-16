@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fakeDb, fakeTxRunner } from '../../../test/helpers/fakes.js';
 import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/errors/index.js';
 import type { TourRequestsRepository } from './tour-requests.repository.js';
+import { TourRequestQuerySchema } from './tour-requests.schemas.js';
 import { createTourRequestsService } from './tour-requests.service.js';
 
 const row = {
@@ -56,9 +57,24 @@ const input = {
 
 describe('tour-requests.service', () => {
   it('lists requests with paging metadata', async () => {
-    const page = await setup().service.list({ page: 1, pageSize: 20 });
+    const page = await setup().service.list({ page: 1, pageSize: 20, sort: 'newest' });
     expect(page.data).toHaveLength(1);
     expect(page.meta).toMatchObject({ page: 1, pageSize: 20, total: 1, totalPages: 1 });
+  });
+
+  it('parses the segment filter and sort (newest by default) and passes them to the repository', async () => {
+    const query = TourRequestQuerySchema.parse({ marketSegmentId: '3' });
+    expect(query.marketSegmentId).toBe(3);
+    expect(TourRequestQuerySchema.safeParse({ marketSegmentId: '0' }).success).toBe(false);
+    expect(query.sort).toBe('newest');
+    expect(TourRequestQuerySchema.parse({ sort: 'departure_asc' }).sort).toBe('departure_asc');
+    expect(TourRequestQuerySchema.safeParse({ sort: 'random' }).success).toBe(false);
+    const { service, repo } = setup();
+    await service.list(query);
+    expect(repo.list).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ marketSegmentId: 3 }),
+    );
   });
 
   it('rejects an unknown partner', async () => {

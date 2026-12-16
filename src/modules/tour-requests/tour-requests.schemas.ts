@@ -76,10 +76,16 @@ export const TourRequestUpdateSchema = base
   .refine(datesInOrder, DATES_MESSAGE)
   .openapi('TourRequestUpdate');
 
+export const TOUR_REQUEST_SORTS = ['newest', 'oldest', 'departure_asc', 'departure_desc'] as const;
+
 export const TourRequestQuerySchema = PaginationQuerySchema.extend({
   /** Tìm theo mã yêu cầu, mã hoặc tên đối tác. */
   search: z.string().trim().max(255).optional(),
   partnerAgentId: z.coerce.number().int().positive().optional(),
+  /** Lọc theo phân khúc thị trường của yêu cầu. */
+  marketSegmentId: z.coerce.number().int().positive().optional(),
+  /** Thứ tự: mới/cũ nhất theo lúc ghi nhận, hoặc theo ngày khởi hành (chưa có ngày xếp cuối). */
+  sort: z.enum(TOUR_REQUEST_SORTS).default('newest'),
 }).openapi('TourRequestQuery');
 
 export const TourRequestSchema = z
