@@ -171,7 +171,7 @@ BEGIN
       ELSE 'The seafood restaurant on day 2 was excellent.' END;
     INSERT INTO quotation_feedback(quotation_id,group_id,source,nationality,country_code,market_segment_id,
       improve_comment,best_comment,response_hash,imported_by)
-      VALUES(quote_id,grp,'GOOGLE_FORM',country_code,country_code,market,
+      VALUES(quote_id,grp,'WEB_FORM',country_code,country_code,market,
         CASE WHEN country_code='IN' THEN message END,CASE WHEN country_code='CN' THEN message END,
         repeat(md5('DEMO-AIT-'||i),2),actor) ON CONFLICT(group_id,response_hash) DO NOTHING;
     SELECT id INTO feedback FROM quotation_feedback WHERE quotation_id=quote_id AND response_hash=repeat(md5('DEMO-AIT-'||i),2);
@@ -180,7 +180,7 @@ BEGIN
       ON CONFLICT(feedback_id,criterion_code) DO NOTHING;
     IF i IN (5,6) THEN
       INSERT INTO quotation_feedback(quotation_id,group_id,source,nationality,country_code,market_segment_id,improve_comment,response_hash,imported_by)
-      VALUES(quote_id,grp,'GOOGLE_FORM','IN','IN',market,'Too much walking at Demo Trang An on day 4.',repeat(md5('DEMO-AIT-PACE-'||i),2),actor)
+      VALUES(quote_id,grp,'WEB_FORM','IN','IN',market,'Too much walking at Demo Trang An on day 4.',repeat(md5('DEMO-AIT-PACE-'||i),2),actor)
       ON CONFLICT(group_id,response_hash) DO NOTHING;
     END IF;
     IF NOT EXISTS(SELECT 1 FROM ai_index_job WHERE source_type='FEEDBACK_OPINION' AND source_id=quote_id) THEN
