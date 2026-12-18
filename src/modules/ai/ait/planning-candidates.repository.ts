@@ -3,6 +3,7 @@ import type { Executor } from '../../../db/database.js';
 import { addTourDays } from '../../tours/tour-quotation.service.js';
 import type { PlanCandidate, PlanKind } from './planning.types.js';
 import { preferDietaryDining } from './planning-dietary.js';
+import { capCandidates } from './planning-candidates-cap.js';
 
 type Row = Omit<PlanCandidate, 'ref' | 'tags' | 'suggestedTags' | 'prefScore' | 'popularity' | 'validDays'>;
 const targetTypes = {
@@ -52,7 +53,10 @@ export const planningCandidatesRepository = {
         WHERE vr.is_active AND s.status='ACTIVE'
           AND EXISTS(SELECT 1 FROM administrative_area aa WHERE aa.id=ANY(${areas}::bigint[])
             AND (vr.origin ILIKE '%' || aa.name || '%' OR vr.destination ILIKE '%' || aa.name || '%'))
-      ) SELECT * FROM resources ORDER BY kind,area_id,id,vehicle_type_id LIMIT 400
+      ) SELECT * FROM resources
+      -- Cùng tuyến: loại xe nhỏ nhất đủ chỗ đứng trước (capCandidates giữ dòng đầu của mỗi tuyến).
+      ORDER BY kind,area_id,id,(SELECT seat_capacity FROM vehicle_type v WHERE v.id=resources.vehicle_type_id),vehicle_type_id
+      LIMIT 400
     `.execute(db);
     const tags = await sql<{ targetType: string; targetId: number; tag: string; status: string }>`
       SELECT target_type,target_id,tag,status FROM service_tag WHERE status IN ('CONFIRMED','SUGGESTED')
@@ -162,21 +166,18 @@ export const planningCandidatesRepository = {
         popularity: 0,
       });
     }
-    const counts = new Map<string, number>();
+    const areaNames = await sql<{ name: string }>`
+      SELECT name FROM administrative_area WHERE id=ANY(${areas}::bigint[])
+    `.execute(db);
     // CONFIRMED dietary tag first, SUGGESTED next (soft only, §9.7/Q6), then market preference.
     const dietRank = (c: PlanCandidate) =>
       dietary.some((t) => c.tags.includes(t)) ? 2 : dietary.some((t) => c.suggestedTags.includes(t)) ? 1 : 0;
-    return preferDietaryDining(candidates, dietary)
-      .sort((a, b) => dietRank(b) - dietRank(a) || b.prefScore - a.prefScore || a.id - b.id)
-      .filter((c) => {
-        const key = `${c.kind}:${c.areaId}`;
-        const n = counts.get(key) ?? 0;
-        const cap = c.kind === 'ACCOMMODATION' ? 6 : c.kind === 'DINING' ? 8 : 10;
-        counts.set(key, n + 1);
-        return n < cap;
-      })
-      .slice(0, 120)
-      .map((c, i) => ({
+    return capCandidates(
+      preferDietaryDining(candidates, dietary).sort(
+        (a, b) => dietRank(b) - dietRank(a) || b.prefScore - a.prefScore || a.id - b.id,
+      ),
+      areaNames.rows.map((r) => r.name),
+    ).map((c, i) => ({
         ...c,
         ref: `${{ ACCOMMODATION: 'H', DINING: 'R', ATTRACTION: 'A', TRANSPORT: 'V' }[c.kind]}${i + 1}`,
       }));
