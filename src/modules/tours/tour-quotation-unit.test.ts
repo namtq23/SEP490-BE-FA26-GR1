@@ -13,4 +13,12 @@ describe('matching tour quotation units to a price', () => {
     expect(tourQuoteUnitsMatch('Xe', 'TRIP', 'TRANSPORT')).toBe(false);
     expect(tourQuoteUnitsMatch('Phòng', 'ROOM', 'ACCOMMODATION')).toBe(true);
   });
+
+  it('prices a transport trip with the route package price, but not a vehicle day', () => {
+    expect(tourQuoteUnitsMatch('TRIP', 'PACKAGE', 'TRANSPORT')).toBe(true);
+    expect(tourQuoteUnitsMatch('Chuyến', 'Gói', 'TRANSPORT')).toBe(true);
+    expect(tourQuoteUnitsMatch('PACKAGE', 'TRIP', 'TRANSPORT')).toBe(true);
+    expect(tourQuoteUnitsMatch('VEHICLE_DAY', 'PACKAGE', 'TRANSPORT')).toBe(false);
+    expect(tourQuoteUnitsMatch('TRIP', 'PACKAGE', 'ATTRACTION')).toBe(false);
+  });
 });
