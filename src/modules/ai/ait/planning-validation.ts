@@ -37,6 +37,7 @@ export function validatePlan(plan: ItineraryPlan, candidates: PlanCandidate[], r
     const mealSlots = new Set<string>();
     let drive = 0;
     let unknownDrive = false;
+    const departed = plan.days.find((d) => d.dayNumber === day.dayNumber - 1)?.overnightArea?.id;
     for (const item of day.items) {
       const c = refs.get(item.ref);
       if (!c || c.kind !== item.kind) {
@@ -47,7 +48,9 @@ export function validatePlan(plan: ItineraryPlan, candidates: PlanCandidate[], r
         issue('PRICE_EXPIRED', 'Dịch vụ không còn giá hiệu lực cho ngày sử dụng.', day.dayNumber, item.ref);
       if (
         c.kind !== 'TRANSPORT' &&
-        c.areaId !== (c.kind === 'ACCOMMODATION' ? day.overnightArea?.id : day.area.id)
+        c.areaId !== (c.kind === 'ACCOMMODATION' ? day.overnightArea?.id : day.area.id) &&
+        // Ngày chuyển tỉnh: buổi sáng còn tham quan, ăn ở tỉnh vừa rời (vd Đảo Ti Tốp trước khi xe sang Ninh Bình).
+        !(c.kind !== 'ACCOMMODATION' && departed && departed !== day.area.id && c.areaId === departed)
       )
         issue('WRONG_AREA', 'Dịch vụ không thuộc khu vực của ngày.', day.dayNumber, item.ref);
       for (const meal of item.meals) {

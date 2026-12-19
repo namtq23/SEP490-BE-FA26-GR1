@@ -40,6 +40,11 @@ function parseReply(req: ChatRequest) {
 
 const REPLIES: Record<string, (req: ChatRequest) => unknown> = {
   ItineraryPlan: (req) => fakeItinerary(req.user),
+  // Nháp lịch trình gửi mỗi ngày một ô day1…dayN (drafts-generate.planDaySlotsSchema).
+  ItineraryPlanDays: (req) => {
+    const plan = fakeItinerary(req.user);
+    return { ...plan, days: Object.fromEntries(plan.days.map((day, i) => [`day${i + 1}`, day])) };
+  },
   FeedbackOpinionExtraction: (req) => opinionsReply(req.user),
   ServiceTags: (req) => tagsReply(req.user),
   TourSuggestionReasons: (req) => reasonsReply(req.user),

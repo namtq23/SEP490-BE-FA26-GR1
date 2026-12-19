@@ -140,6 +140,30 @@ describe('BE-AIT hard planning validation', () => {
     move.days[1]!.items.push(mappedItem(long[3]!));
     expect(validatePlan(move, long, rules).violations.map((v) => v.code)).toContain('TRANSFER_TIME');
   });
+  it('lets a transfer day keep a sight or meal in the province it leaves, but not a hotel', () => {
+    const qn = (c: PlanCandidate) => ({ ...c, areaId: 2 });
+    const list = [
+      ...candidates,
+      qn({ ...candidates[2]!, ref: 'A2', id: 5, targetId: 5 }),
+      qn({ ...candidates[1]!, ref: 'H2', id: 6, targetId: 6 }),
+    ];
+    const transfer = plan();
+    transfer.days[0]!.area = { id: 2, name: 'Quảng Ninh' };
+    transfer.days[0]!.overnightArea = { id: 2, name: 'Quảng Ninh' };
+    transfer.days[1]!.items.push(mappedItem(list[4]!));
+    const areaIssues = (p: ItineraryPlan, day = 2) =>
+      validatePlan(p, list, rules).violations.filter(
+        (v) => v.code === 'WRONG_AREA' && v.ref && v.day === day,
+      );
+    expect(areaIssues(transfer)).toEqual([]);
+    // Ngày không chuyển tỉnh vẫn chặn dịch vụ tỉnh khác.
+    const stay = plan();
+    stay.days[1]!.items.push(mappedItem(list[4]!));
+    expect(areaIssues(stay).map((v) => v.ref)).toEqual(['A2']);
+    const hotel = plan();
+    hotel.days[0]!.items[1] = mappedItem(list[5]!);
+    expect(areaIssues(hotel, 1).map((v) => v.ref)).toEqual(['H2']);
+  });
   it('rejects excess drive hours but unknown hours only warn', () => {
     // Ngày 2 chuyển Hà Nội → Quảng Ninh bằng tuyến nối đúng hai tỉnh.
     const leg = { origin: 'Hà Nội', destination: 'Quảng Ninh' };
