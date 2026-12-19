@@ -17,6 +17,7 @@ import { evisaMissingFields, validateEvisaDocuments } from './evisa-profile.serv
 import { EvisaProfile } from './evisa-profile.schemas.js';
 import { groupStatusRepository as statusRepo } from './group-status.repository.js';
 import type { GroupStatusInput } from './group-status.schemas.js';
+import { assertVisaReadyToRun } from './group-run-visa.js';
 
 export function createOperationsService(db: Executor, tx: TxRunner) {
   const guestsService = createGroupGuestsService(tx);
@@ -134,6 +135,7 @@ export function createOperationsService(db: Executor, tx: TxRunner) {
       tx(actor, async (ex) => {
         const a = await access(ex, actor, id, true);
         if (!a.seller) throw new ForbiddenError('Chỉ Seller phụ trách đoàn được đổi trạng thái đoàn');
+        if (input.to === 'RUNNING') assertVisaReadyToRun(await r.guests(ex, id));
         await statusRepo.set(ex, id, input.to, input.reason?.trim() || null, actor);
         return get(actor, id, ex);
       }),

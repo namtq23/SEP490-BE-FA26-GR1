@@ -508,6 +508,9 @@ describe('Group operations persisted workflow', () => {
     expect(group.guests.find((g: { id: number }) => g.id === guestId).visaStatus).toBe('PROCESSING');
     await act(staff, { action: 'GUEST', guestId, status: 'PROCESSING' }, 422);
     await act(staff, { action: 'GUEST', guestId, status: 'RESULT_READY' });
+    // Khách cần visa chưa được bàn giao visa → Seller chưa được cho đoàn chạy tour.
+    const blocked = await sale.post(`/group-operations/${gid}/status`, { to: 'RUNNING' }).expect(422);
+    expect(blocked.body.message).toMatch(/Chưa thể chạy tour/);
     await act(staff, { action: 'STATUS', status: 'COMPLETED' }, 422);
     await act(seller, { action: 'GUEST', guestId, status: 'DELIVERED' });
     await act(staff, { action: 'STATUS', status: 'COMPLETED' });

@@ -202,6 +202,25 @@ describe('group-operations.service', () => {
       expect(statusRepo.set).toHaveBeenCalledWith(expect.anything(), 5, 'COMPLETED', 'ok', SELLER);
       expect(txHelper.actors).toEqual([SELLER]);
     });
+
+    it('blocks starting the tour while a guest needing visa has no delivered visa', async () => {
+      const { service } = setup();
+      (r.guests as ReturnType<typeof vi.fn>).mockResolvedValue([
+        { id: 1, fullName: 'CHEN YU-TING', needsVisa: true, visaStatus: 'RESULT_READY' },
+        { id: 2, fullName: 'NGUYEN THU LAN', needsVisa: false, visaStatus: 'MISSING' },
+      ]);
+      await expect(service.setStatus(SELLER, 5, { to: 'RUNNING' } as never)).rejects.toBeInstanceOf(BusinessRuleError);
+      expect(statusRepo.set).not.toHaveBeenCalled();
+    });
+
+    it('starts the tour once every guest needing visa has it delivered', async () => {
+      const { service } = setup();
+      (r.guests as ReturnType<typeof vi.fn>).mockResolvedValue([
+        { id: 1, fullName: 'CHEN YU-TING', needsVisa: true, visaStatus: 'DELIVERED' },
+      ]);
+      await service.setStatus(SELLER, 5, { to: 'RUNNING' } as never);
+      expect(statusRepo.set).toHaveBeenCalledWith(expect.anything(), 5, 'RUNNING', null, SELLER);
+    });
   });
 
   describe('guest delegation', () => {
