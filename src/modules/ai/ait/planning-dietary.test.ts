@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dietaryNotices, preferDietaryDining } from './planning-dietary.js';
+import { dietaryFromText, dietaryNotices, preferDietaryDining } from './planning-dietary.js';
 import type { PlanCandidate } from './planning.types.js';
 
 const c = (id: number, kind: PlanCandidate['kind'], areaId: number, tags: string[] = []): PlanCandidate => ({
@@ -59,5 +59,17 @@ describe('dietaryNotices', () => {
   });
   it('says nothing without a dietary need', () => {
     expect(dietaryNotices(areas, [], [])).toEqual([]);
+  });
+});
+
+describe('dietaryFromText', () => {
+  it('reads a clearly stated diet from the free-text requirements', () => {
+    expect(dietaryFromText('Đoàn hưu trí. 3 khách ăn chay. Muốn ngủ 1 đêm du thuyền')).toEqual([
+      'VEGETARIAN_OK',
+    ]);
+    expect(dietaryFromText('2 khách thuần chay, cả đoàn ăn Halal')).toEqual(['VEGAN_OK', 'HALAL']);
+    expect(dietaryFromText('Khách không ăn chay, thích hải sản')).toEqual([]);
+    expect(dietaryFromText('Thăm chùa Bái Đính, nhà hàng Chay Bồ Đề')).toEqual([]);
+    expect(dietaryFromText(null)).toEqual([]);
   });
 });

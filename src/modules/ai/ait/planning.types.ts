@@ -69,6 +69,8 @@ export interface PlanRules {
   maxAttractions: number;
   guests: number;
   musts: { day: number; targetId: number; name: string }[];
+  /** FROM_CUSTOMER: bữa trưa/tối khách xin theo ngày (bữa sáng tính vào khách sạn đêm trước). */
+  meals?: { day: number; meals: Meal[] }[];
   expectedAreas: { day: number; areaId: number; overnightAreaId: number | null }[];
   /** Request areas for customerMatch outside FROM_CUSTOMER (§9.4: Jaccard with the request). */
   requestAreaIds?: number[];

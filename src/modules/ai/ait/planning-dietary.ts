@@ -1,4 +1,4 @@
-import type { PlanCandidate, PlanIssue } from './planning.types.js';
+import { nameKey, type PlanCandidate, type PlanIssue } from './planning.types.js';
 
 /** Tên tiếng Việt của nhãn ăn uống, dùng trong thông báo cho Sale (mã lạ thì giữ nguyên mã). */
 export const DIETARY_LABEL: Record<string, string> = {
@@ -38,4 +38,17 @@ export function dietaryNotices(
       code: 'DIETARY_UNAVAILABLE',
       message: `${a.name}: chưa có nhà hàng nào được xác nhận phục vụ ${label}, nên nháp để trống bữa trưa/tối ở đây. Sale chọn nhà hàng sau khi tạo lịch trình, hoặc duyệt nhãn ${label} cho nhà hàng rồi dựng lại.`,
     }));
+}
+
+/**
+ * Yêu cầu nhập tay không có trường ăn kiêng: lấy từ ghi chú khi ghi rõ ("3 khách ăn chay", "halal"…).
+ * Chỉ dùng khi extraction chưa có ăn kiêng, để không đè lên kết quả đọc email.
+ */
+export function dietaryFromText(text: string | null | undefined): string[] {
+  const key = nameKey(text ?? '');
+  const tags: string[] = [];
+  if (/\b(thuan chay|vegan)\b/.test(key)) tags.push('VEGAN_OK');
+  else if (/\b(an chay|vegetarian)\b/.test(key) && !/khong an chay/.test(key)) tags.push('VEGETARIAN_OK');
+  if (/\bhalal\b/.test(key)) tags.push('HALAL');
+  return tags;
 }

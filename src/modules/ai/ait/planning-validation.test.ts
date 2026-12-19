@@ -164,6 +164,23 @@ describe('BE-AIT hard planning validation', () => {
     hotel.days[0]!.items[1] = mappedItem(list[5]!);
     expect(areaIssues(hotel, 1).map((v) => v.ref)).toEqual(['H2']);
   });
+  it('requires a restaurant for each lunch or dinner the customer asked for, when one can serve', () => {
+    const codes = (p: ItineraryPlan, r: PlanRules, list = candidates) =>
+      validatePlan(p, list, r).violations.filter((v) => v.code === 'CUSTOMER_MEALS');
+    const asked: PlanRules = { ...rules, meals: [{ day: 2, meals: ['L', 'D'] }] };
+    // Ngày 2 chỉ có bữa trưa: thiếu bữa tối.
+    expect(codes(plan(), asked).map((v) => [v.day, v.message])).toEqual([
+      [2, 'Thiếu bữa khách yêu cầu: tối.'],
+    ]);
+    const both = plan();
+    both.days[1]!.items.push(mappedItem(candidate({ ref: 'R2', id: 7, targetId: 7 }), '', ['D']));
+    expect(codes(both, asked, [...candidates, candidate({ ref: 'R2', id: 7, targetId: 7 })])).toEqual([]);
+    // Khu vực không có nhà hàng nào phục vụ được thì không bắt (đã có cảnh báo chế độ ăn riêng).
+    const noRestaurant = candidates.filter((c) => c.kind !== 'DINING');
+    const empty = plan();
+    empty.days[1]!.items = [];
+    expect(codes(empty, asked, noRestaurant)).toEqual([]);
+  });
   it('rejects excess drive hours but unknown hours only warn', () => {
     // Ngày 2 chuyển Hà Nội → Quảng Ninh bằng tuyến nối đúng hai tỉnh.
     const leg = { origin: 'Hà Nội', destination: 'Quảng Ninh' };

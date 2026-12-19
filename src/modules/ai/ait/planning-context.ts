@@ -1,4 +1,4 @@
-import { dietaryNotices } from './planning-dietary.js';
+import { dietaryFromText, dietaryNotices } from './planning-dietary.js';
 import { z } from '../../../docs/zod.js';
 import { BusinessRuleError } from '../../../shared/errors/index.js';
 import type { Executor } from '../../../db/database.js';
@@ -26,6 +26,8 @@ const extractionSchema = z.object({
         province: z.string().catch(''),
         places: z.array(z.string()).catch([]),
         hotel: z.string().catch(''),
+        // Bữa khách xin từng ngày: thiếu trường này thì mô hình không biết khách cần bữa nào.
+        meals: z.array(z.enum(['B', 'L', 'D'])).catch([]),
       }),
     )
     .catch([]),
@@ -122,7 +124,9 @@ export async function planningContext(
     expectedAreas.push({ day, areaId, overnightAreaId: day < durationDays ? areaId : null });
   }
   const areaIds = [...new Set(expectedAreas.map((d) => d.areaId))];
-  const dietary = extraction.dietary.map((d) => dietaryTag(typeof d === 'string' ? d : d.type));
+  const dietary = extraction.dietary.length
+    ? extraction.dietary.map((d) => dietaryTag(typeof d === 'string' ? d : d.type))
+    : dietaryFromText(request.requirements);
   const candidates = await repo.list(
     db,
     areaIds,
@@ -163,6 +167,11 @@ export async function planningContext(
     maxAttractions: Number(parameters.find((p) => p.code === 'AIT_MAX_ATTRACTIONS_PER_DAY')?.value ?? 4),
     guests: request.guestCount ?? 0,
     musts,
+    ...(body.mode === 'FROM_CUSTOMER' && {
+      meals: extraction.itinerary
+        .map((d) => ({ day: d.dayNumber, meals: d.meals.filter((m) => m !== 'B') }))
+        .filter((d) => d.meals.length),
+    }),
     expectedAreas,
     requestAreaIds,
     mode: body.mode,

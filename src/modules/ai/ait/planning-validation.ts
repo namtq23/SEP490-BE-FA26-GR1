@@ -103,6 +103,20 @@ export function validatePlan(plan: ItineraryPlan, candidates: PlanCandidate[], r
           issue('WRONG_AREA', 'Tuyến xe không nối đúng hai khu vực liên tiếp.', day.dayNumber, item.ref);
       }
     }
+    // Bữa trưa/tối khách xin phải có nhà hàng, khi khu vực của ngày có nhà hàng phục vụ được.
+    const missing = (rules.meals?.find((m) => m.day === day.dayNumber)?.meals ?? []).filter(
+      (m) => !mealSlots.has(m),
+    );
+    const servable = (areaId: number | undefined) =>
+      candidates.some(
+        (c) => c.kind === 'DINING' && c.areaId === areaId && c.validDays.includes(day.dayNumber),
+      );
+    if (missing.length && (servable(day.area.id) || servable(departed)))
+      issue(
+        'CUSTOMER_MEALS',
+        `Thiếu bữa khách yêu cầu: ${missing.map((m) => (m === 'L' ? 'trưa' : 'tối')).join(', ')}.`,
+        day.dayNumber,
+      );
     if (drive > rules.maxDriveHours)
       issue('TRANSFER_TIME', `Thời gian xe ${drive} giờ vượt ${rules.maxDriveHours} giờ.`, day.dayNumber);
     const prev = plan.days.find((d) => d.dayNumber === day.dayNumber - 1);
