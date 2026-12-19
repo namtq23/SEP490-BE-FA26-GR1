@@ -3,7 +3,7 @@ import type { Kysely } from 'kysely';
 import type { DB } from '../../../db/database.js';
 import type { TxRunner } from '../../../db/transaction.js';
 import { buildOpinionContext, validateOpinion, type ContextItem } from './opinions-context.js';
-import { OpinionSchema } from './opinions.schemas.js';
+import { BulkReviewOpinionSchema, OpinionSchema } from './opinions.schemas.js';
 import { opinionsRepository as repo } from './opinions.repository.js';
 import { createOpinionsService } from './opinions.service.js';
 
@@ -21,15 +21,18 @@ vi.mock('./opinions.repository.js', () => ({
       'replaceAutomatic',
       'list',
       'find',
+      'findMany',
       'review',
+      'reviewMany',
       'pending',
       'queue',
       'reextractIds',
     ].map((k) => [k, vi.fn()]),
   ),
 }));
+const recompute = vi.hoisted(() => vi.fn(async () => 1));
 vi.mock('./preferences.service.js', () => ({
-  createPreferencesService: () => ({ recompute: vi.fn(async () => 1) }),
+  createPreferencesService: () => ({ recompute }),
 }));
 vi.mock('./service-tags.repository.js', () => ({
   serviceTagsRepository: { suggestWithdrawals: vi.fn(async () => {}) },
@@ -224,5 +227,56 @@ describe('opinion extraction orchestration with fake model', () => {
       1,
       expect.objectContaining({ reviewStatus: 'CONFIRMED', reviewedBy: 9 }),
     );
+  });
+  it('bulk review writes every id in one call and recomputes each quotation once', async () => {
+    vi.mocked(repo.findMany).mockResolvedValue([
+      { id: 1, quotationId: 341 },
+      { id: 2, quotationId: 341 },
+      { id: 3, quotationId: 342 },
+    ]);
+    vi.mocked(repo.reviewMany).mockResolvedValue([{ id: 1 }, { id: 2 }, { id: 3 }]);
+    const { service } = setup();
+    const result = await service.reviewMany(9, { ids: [1, 2, 3, 2], reviewStatus: 'REJECTED' });
+    expect(repo.findMany).toHaveBeenCalledWith(db, [1, 2, 3]);
+    expect(repo.reviewMany).toHaveBeenCalledTimes(1);
+    expect(repo.reviewMany).toHaveBeenCalledWith(
+      db,
+      [1, 2, 3],
+      expect.objectContaining({ reviewStatus: 'REJECTED', reviewedBy: 9 }),
+    );
+    expect(recompute.mock.calls).toEqual([
+      [9, 341],
+      [9, 342],
+    ]);
+    expect(result).toEqual({ updated: 3, quotationIds: [341, 342] });
+  });
+  it('bulk aspect change confirms the opinions, like a single manual correction', async () => {
+    vi.mocked(repo.findMany).mockResolvedValue([{ id: 1, quotationId: 341 }]);
+    vi.mocked(repo.reviewMany).mockResolvedValue([{ id: 1 }]);
+    const { service } = setup();
+    await service.reviewMany(9, { ids: [1], aspect: 'FOOD_TASTE' });
+    expect(repo.reviewMany).toHaveBeenCalledWith(
+      db,
+      [1],
+      expect.objectContaining({ reviewStatus: 'CONFIRMED', aspect: 'FOOD_TASTE' }),
+    );
+  });
+  it('bulk review writes nothing when any id is missing', async () => {
+    vi.mocked(repo.findMany).mockResolvedValue([{ id: 1, quotationId: 341 }]);
+    const { service } = setup();
+    await expect(service.reviewMany(9, { ids: [1, 404], reviewStatus: 'CONFIRMED' })).rejects.toThrow('404');
+    expect(repo.reviewMany).not.toHaveBeenCalled();
+    expect(recompute).not.toHaveBeenCalled();
+  });
+  it('bulk schema needs a change and caps the batch size', () => {
+    expect(BulkReviewOpinionSchema.safeParse({ ids: [1] }).success).toBe(false);
+    expect(BulkReviewOpinionSchema.safeParse({ ids: [], reviewStatus: 'CONFIRMED' }).success).toBe(false);
+    expect(
+      BulkReviewOpinionSchema.safeParse({
+        ids: Array.from({ length: 1001 }, (_, i) => i + 1),
+        aspect: 'PACE',
+      }).success,
+    ).toBe(false);
+    expect(BulkReviewOpinionSchema.safeParse({ ids: [1, 2], reviewStatus: 'CONFIRMED' }).success).toBe(true);
   });
 });

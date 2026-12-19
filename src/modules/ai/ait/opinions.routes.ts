@@ -4,7 +4,7 @@ import { defineRoute } from '../../../shared/http/route.js';
 import { Permission } from '../../../shared/permissions.js';
 import { createAiCore } from '../ai-core.js';
 import { requireAiEnabled } from '../ai-guard.js';
-import { ReextractSchema, ReviewOpinionSchema } from './opinions.schemas.js';
+import { BulkReviewOpinionSchema, ReextractSchema, ReviewOpinionSchema } from './opinions.schemas.js';
 import { createOpinionsService } from './opinions.service.js';
 
 export function aitOpinionRoutes(ctx: AppContext) {
@@ -26,6 +26,18 @@ export function aitOpinionRoutes(ctx: AppContext) {
       request: { params: IdParamSchema },
       response: { status: 200 },
       handler: ({ params }) => service.list(params.id),
+    }),
+    defineRoute({
+      method: 'patch',
+      path: '/feedback-opinions',
+      summary: 'Duyệt hàng loạt ý kiến đã tách',
+      description:
+        'Xác nhận, loại hoặc đổi khía cạnh cho nhiều ý trong một giao dịch (tối đa 1000). Thiếu id nào thì không ghi gì (404).',
+      permissions: [Permission.QuotationManage],
+      middlewares: guard,
+      request: { body: BulkReviewOpinionSchema },
+      response: { status: 200 },
+      handler: ({ user, body }) => service.reviewMany(user.id, body),
     }),
     defineRoute({
       method: 'patch',
