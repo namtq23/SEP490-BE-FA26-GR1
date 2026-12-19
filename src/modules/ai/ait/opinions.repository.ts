@@ -141,6 +141,13 @@ export const opinionsRepository = {
     },
   ) =>
     db.updateTable('feedbackOpinion').set(row).where('id', '=', id).returningAll().executeTakeFirstOrThrow(),
+  findMany: (db: Executor, ids: number[]) =>
+    db.selectFrom('feedbackOpinion').select(['id', 'quotationId']).where('id', 'in', ids).execute(),
+  reviewMany: (
+    db: Executor,
+    ids: number[],
+    row: { reviewStatus: string; aspect?: string; reviewedBy: number; reviewedAt: Date },
+  ) => db.updateTable('feedbackOpinion').set(row).where('id', 'in', ids).returning('id').execute(),
   pending: async (db: Executor, quotationId: number) =>
     !!(await db
       .selectFrom('aiIndexJob')

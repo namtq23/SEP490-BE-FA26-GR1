@@ -11,7 +11,11 @@ import { ratingOpinions } from './rating-opinions.js';
 import { createPreferencesService } from './preferences.service.js';
 import { buildOpinionContext, OPINION_PROMPT_V1, validateOpinion } from './opinions-context.js';
 import { opinionsRepository as repo } from './opinions.repository.js';
-import { FeedbackOpinionExtractionSchema, type ReviewOpinionSchema } from './opinions.schemas.js';
+import {
+  FeedbackOpinionExtractionSchema,
+  type BulkReviewOpinionSchema,
+  type ReviewOpinionSchema,
+} from './opinions.schemas.js';
 import { serviceTagsRepository } from './service-tags.repository.js';
 
 export function createOpinionsService(deps: {
@@ -212,6 +216,25 @@ export function createOpinionsService(deps: {
       );
       await createPreferencesService({ db, runInTx }).recompute(actorId, opinion.quotationId);
       return result;
+    },
+    /** Một giao dịch cho cả lô: thiếu bất kỳ id nào thì không ghi gì. Tính lại sở thích mỗi báo giá một lần. */
+    async reviewMany(actorId: number, body: z.infer<typeof BulkReviewOpinionSchema>) {
+      const ids = [...new Set(body.ids)];
+      const found = await repo.findMany(db, ids);
+      const missing = ids.find((id) => !found.some((o) => o.id === id));
+      if (missing !== undefined) throw new NotFoundError('ý kiến', missing);
+      const updated = await runInTx(actorId, (trx) =>
+        repo.reviewMany(trx, ids, {
+          reviewStatus: body.reviewStatus ?? 'CONFIRMED',
+          ...(body.aspect ? { aspect: body.aspect } : {}),
+          reviewedBy: actorId,
+          reviewedAt: new Date(),
+        }),
+      );
+      const quotationIds = [...new Set(found.map((o) => o.quotationId))];
+      const preferences = createPreferencesService({ db, runInTx });
+      for (const quotationId of quotationIds) await preferences.recompute(actorId, quotationId);
+      return { updated: updated.length, quotationIds };
     },
     async reextract(actorId: number, filter: { quotationIds?: number[]; since?: string; all?: boolean }) {
       const ids = await repo.reextractIds(db, filter);

@@ -41,6 +41,14 @@ export const ReviewOpinionSchema = z
       .optional(),
   })
   .refine((v) => Object.keys(v).length > 0, 'Cần ít nhất một thay đổi');
+/** Duyệt nhiều ý một lần (vd các khách cùng nói một ý, hoặc "Xác nhận tất cả"). Không sửa thực thể/cực ở đây. */
+export const BulkReviewOpinionSchema = z
+  .object({
+    ids: z.array(z.number().int().positive()).min(1).max(1000),
+    reviewStatus: z.enum(['CONFIRMED', 'REJECTED']).optional(),
+    aspect: z.enum(OPINION_ASPECTS).optional(),
+  })
+  .refine((v) => !!v.reviewStatus || !!v.aspect, 'Cần trạng thái duyệt hoặc khía cạnh mới');
 export const ReextractSchema = z
   .object({
     quotationIds: z.array(z.number().int().positive()).max(1000).optional(),
