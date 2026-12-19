@@ -257,6 +257,7 @@ export function createOperationsService(db: Executor, tx: TxRunner) {
           });
         } else if (input.action === 'STATUS') {
           checkTransition(req.status, input.status, a.seller, staff, req.customerConfirmed);
+          let submitted: number[] = [];
           if (req.kind === 'VISA' && ['PROCESSING', 'COMPLETED'].includes(input.status)) {
             if (!details.rateId || !details.guestIds.length)
               throw new BusinessRuleError('Chưa chuẩn bị danh sách và giá visa');
@@ -269,7 +270,11 @@ export function createOperationsService(db: Executor, tx: TxRunner) {
               throw new BusinessRuleError(
                 input.status === 'COMPLETED' ? 'Cần bàn giao đủ kết quả từng khách' : 'Còn khách thiếu hồ sơ',
               );
+            // Hồ sơ đoàn nộp một lượt: khách đã đủ hồ sơ chuyển luôn sang Đang xử lý cùng phiếu.
+            if (input.status === 'PROCESSING')
+              submitted = guests.filter((g) => g.visaStatus === 'READY').map((g) => g.id);
           }
+          for (const guestId of submitted) await r.guestStatus(ex, guestId, 'PROCESSING');
           await r.updateRequest(ex, id, {
             status: input.status,
             ...(claiming ? { assignedTo: actor } : {}),

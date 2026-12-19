@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeDb, fakeTxRunner } from '../../../test/helpers/fakes.js';
-import { BusinessRuleError, ConflictError, ForbiddenError, NotFoundError } from '../../shared/errors/index.js';
+import {
+  BusinessRuleError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from '../../shared/errors/index.js';
 
 vi.mock('./group-operations.repository.js', () => ({
   operationsRepository: {
@@ -66,7 +71,11 @@ function baseReq(overrides: Record<string, unknown> = {}) {
   };
 }
 
-let guestsServiceStub: { add: ReturnType<typeof vi.fn>; edit: ReturnType<typeof vi.fn>; remove: ReturnType<typeof vi.fn> };
+let guestsServiceStub: {
+  add: ReturnType<typeof vi.fn>;
+  edit: ReturnType<typeof vi.fn>;
+  remove: ReturnType<typeof vi.fn>;
+};
 let ratesServiceStub: { create: ReturnType<typeof vi.fn> };
 let txHelper: ReturnType<typeof fakeTxRunner>;
 
@@ -93,7 +102,11 @@ function setup() {
   (snapshotTransport as ReturnType<typeof vi.fn>).mockResolvedValue({ foo: 'bar' });
   (transportOptions as ReturnType<typeof vi.fn>).mockResolvedValue([]);
 
-  guestsServiceStub = { add: vi.fn(async () => {}), edit: vi.fn(async () => {}), remove: vi.fn(async () => {}) };
+  guestsServiceStub = {
+    add: vi.fn(async () => {}),
+    edit: vi.fn(async () => {}),
+    remove: vi.fn(async () => {}),
+  };
   (createGroupGuestsService as ReturnType<typeof vi.fn>).mockReturnValue(guestsServiceStub);
   ratesServiceStub = { create: vi.fn(async () => ({ id: 1 })) };
   (createInternalVisaRatesService as ReturnType<typeof vi.fn>).mockReturnValue(ratesServiceStub);
@@ -178,9 +191,9 @@ describe('group-operations.service', () => {
       const { service } = setup();
       (r.isSeller as ReturnType<typeof vi.fn>).mockResolvedValue(false);
       (r.staff as ReturnType<typeof vi.fn>).mockResolvedValue([{ id: STAFF }]);
-      await expect(
-        service.setStatus(STAFF, 5, { to: 'COMPLETED' } as never),
-      ).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(service.setStatus(STAFF, 5, { to: 'COMPLETED' } as never)).rejects.toBeInstanceOf(
+        ForbiddenError,
+      );
     });
 
     it('seller sets status and the transaction is recorded under the actor', async () => {
@@ -459,9 +472,7 @@ describe('group-operations.service', () => {
           body: 'ok',
           revision: 1,
         } as never);
-        const payload = JSON.parse(
-          (r.updateRequest as ReturnType<typeof vi.fn>).mock.calls[0]![2].details,
-        );
+        const payload = JSON.parse((r.updateRequest as ReturnType<typeof vi.fn>).mock.calls[0]![2].details);
         expect(payload).toMatchObject({ rateId: 5, guestIds: [1], unitPrice: 10, totalAmount: 10 });
       });
     });
@@ -595,6 +606,30 @@ describe('group-operations.service', () => {
         );
       });
 
+      it('moves every READY guest to PROCESSING together with the request (one submission)', async () => {
+        const { service } = setup();
+        (r.request as ReturnType<typeof vi.fn>).mockResolvedValue(
+          baseReq({ details: { title: 't', rateId: 5, guestIds: [1, 2, 3] } }),
+        );
+        (r.guests as ReturnType<typeof vi.fn>).mockResolvedValue([
+          { id: 1, visaStatus: 'READY' },
+          { id: 2, visaStatus: 'PROCESSING' },
+          { id: 3, visaStatus: 'READY' },
+          { id: 4, visaStatus: 'READY' },
+        ]);
+        await service.action(SELLER, 10, {
+          action: 'STATUS',
+          status: 'PROCESSING',
+          body: '',
+          revision: 1,
+        } as never);
+        const moved = (r.guestStatus as ReturnType<typeof vi.fn>).mock.calls.map((c) => [c[1], c[2]]);
+        expect(moved).toEqual([
+          [1, 'PROCESSING'],
+          [3, 'PROCESSING'],
+        ]);
+      });
+
       it('claiming an open request also assigns it to the actor', async () => {
         const { service } = setup();
         (r.request as ReturnType<typeof vi.fn>).mockResolvedValue(
@@ -640,7 +675,12 @@ describe('group-operations.service', () => {
           baseReq({ details: { title: 't', guestIds: [1] } }),
         );
         (r.guests as ReturnType<typeof vi.fn>).mockResolvedValue([{ id: 1, fullName: 'Nguyễn' }]);
-        await service.action(SELLER, 10, { action: 'DOCUMENT', guestId: 1, body: 'note', revision: 1 } as never);
+        await service.action(SELLER, 10, {
+          action: 'DOCUMENT',
+          guestId: 1,
+          body: 'note',
+          revision: 1,
+        } as never);
         expect(r.message).toHaveBeenCalledWith(
           expect.anything(),
           10,

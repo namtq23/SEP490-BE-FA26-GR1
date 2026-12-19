@@ -504,7 +504,9 @@ describe('Group operations persisted workflow', () => {
     await act(staff, { action: 'STATUS', status: 'PROCESSING' }, 422);
     await act(staff, { action: 'GUEST', guestId, status: 'READY' });
     await act(staff, { action: 'STATUS', status: 'PROCESSING' });
-    await act(staff, { action: 'GUEST', guestId, status: 'PROCESSING' });
+    // Nộp phiếu chuyển luôn khách đủ hồ sơ sang Đang xử lý, không bấm lại từng khách.
+    expect(group.guests.find((g: { id: number }) => g.id === guestId).visaStatus).toBe('PROCESSING');
+    await act(staff, { action: 'GUEST', guestId, status: 'PROCESSING' }, 422);
     await act(staff, { action: 'GUEST', guestId, status: 'RESULT_READY' });
     await act(staff, { action: 'STATUS', status: 'COMPLETED' }, 422);
     await act(seller, { action: 'GUEST', guestId, status: 'DELIVERED' });
